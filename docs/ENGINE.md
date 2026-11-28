@@ -253,7 +253,7 @@ spritec writes one for every halo sprite.
 | Module | What it gives |
 |---|---|
 | `text.asm` | `txt_char`, `txt_str`, `txt_bcd`, double-height `txt_char2` / `txt_str2`, with the 3x5 font in `font.asm` (ASCII 32-90).  32 characters a line; `TXT_AT(row, col)` assembles a screen address.  `txt_col` picks the color: `COLOR_BYTE(c)`, or `TXT_WHITE` / `TXT_ORANGE` / `TXT_BLUE` in artifact mode.  Letters draw onto the background color. |
-| `input.asm` | `kbd_read`: W A S Z and SPACE into `joy` (`J_UP`, `J_DOWN`, `J_LEFT`, `J_RIGHT`, `J_FIRE`).  The emulator maps the arrow keys to W A S Z, and a PI-KEY10's joystick 1 sends the same keys. |
+| `input.asm` | `kbd_read`: W A S Z and SPACE into `joy` (`J_UP`, `J_DOWN`, `J_LEFT`, `J_RIGHT`, `J_FIRE`), merged with the joysticks of an Alice/Extension Multiport (`$BF34` left, `$BF30` right, the same bits; either port; a reading no stick can give, up and down at once, is ignored, which is how the ports read without the Multiport).  The emulator maps the arrow keys to W A S Z, and a PI-KEY10's joystick 1 sends the same keys. |
 | `flight.asm` | scripted flight paths: an object flies by heading and turn rate, driven by a few bytes of script, so a swooping attack path is tiny.  `#define FL_HALFX 1` in the 4-color modes. |
 | `stars.asm` | a falling parallax star field (`stars_init`, `stars_update`), optionally passing behind text (`st_behind`).  Needs a background of 0. |
 | `colswap.asm` | `col_swap`: swaps orange and blue in compiled artifact sprites, for NTSC machines that start in the other color phase. |
