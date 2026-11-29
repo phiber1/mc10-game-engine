@@ -447,8 +447,10 @@ sk_stop:        ldd     #0              ; (no more watching)
                 std     to_km
                 ldd     to_stop         ; its stop list next
                 std     to_list
-                ldaa    #$FF            ; (its fade out to come)
-                staa    to_stopf
+                ldaa    to_tailv+1      ; (its fade out to come: if it has
+                beq     sk_nf           ; ... one, not the quiet's loop)
+                ldaa    #$FF
+sk_nf:          staa    to_stopf
                 ldab    to_pass         ; times round done: 0 - left (a
                 negb                    ; ... list's tone plays 256: 0)
                 cmpb    to_least
