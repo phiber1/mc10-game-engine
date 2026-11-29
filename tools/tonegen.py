@@ -186,7 +186,7 @@ def make(job):
 # seamless (the noise shaping of things made apart would not join: a burst
 # of hiss), and taking the speaker's mean from off to the middle and back
 # under the fading tone.
-BRIDGE_G = 12                   # 4,217 cycles: 4.7 ms
+BRIDGE_G = 20                   # 7,017 cycles: 7.8 ms
 CONTEXT_G = 16                  # groups either side it is chosen with
 
 
