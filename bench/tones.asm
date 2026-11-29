@@ -57,6 +57,13 @@ to_stop         equ     $92             ; ... the list if a key stops it,
 to_least        equ     $94             ; ... least times round first,
 to_lp           equ     $95             ; (sd_chain: the entry)
 to_scan         equ     $97             ; sd_key: the column it looks at
+to_hand         equ     $98             ; sd_chain: its bit ($80 or 0)
+to_tail         equ     $99             ; the tone's fade out: groups, now,
+to_tailv        equ     $9B             ; ... if a key stops it
+to_tnow         equ     $9D             ; ... (now: $FF, or 0)
+to_first        equ     $9E             ; the first time round's start,
+to_fcnt         equ     $A0             ; ... its groups
+to_wbit         equ     $A2             ; the loop's wrap bit ($80 or 0)
 
                 org     CODE
 
@@ -353,8 +360,9 @@ sn_r:           rts
 ;
 ; The timing is tools/tonegen.py's (it chooses the bits for it): from one
 ; speaker write to the next 10 cycles within a byte, 12 to the next byte,
-; 34 to the next group of 4 bytes, 51 round to the loop's start, HANDOVER
-; (153) from one loop to the next (sd_chain: keep the two in step).
+; 34 to the next group of 4 bytes; at the loop's end 35 to the wrap bit,
+; 23 on to the loop's start (40 on into its fade out); from one loop to
+; the next, the wrap bit, then sd_chain's writes (tonegen.py's HAND).
 SDBYTE          macro
                 pulb                    ; 4
                 tba                     ; 2
@@ -374,6 +382,7 @@ sd_run:
                 anda    KBD             ; ... a change from (kept from loop to
                 staa    to_kq           ; ... loop: a key pressed is pressed)
                 clr     to_scan
+                clr     to_hand         ; (at rest before it)
                 ldaa    #ROWS           ; (no key found yet)
                 staa    to_krow
                 jmp     sd_chain
@@ -388,46 +397,26 @@ sd_top:         SDBYTE
 sd_cont:        dex                     ; 3
                 beq     sd_wrap         ; 3
                 jmp     sd_top          ; 3   (34)
-sd_wrap:        lds     to_st           ; 4   the loop again
-                ldx     to_cnt          ; 4
-                dec     to_pass         ; 6
-                beq     sd_chain        ; 3
-                jmp     sd_top          ; 3   (51)
-; sd_chain: on to the list's next entry (cycles from the last write before
-; it: 13+6+17 to here, 105 here, 12 to the next write: HANDOVER 153)
-sd_chain:       ldx     to_list         ; 4
-sc_b1:          ldd     0,x             ; 5
-                beq     sd_end          ; 3
-                cmpa    #$FF            ; 2
-                bne     sc_ent          ; 3
-                ldx     2,x             ; (a jump: to another list)
-                bra     sc_b1
-sc_ent:         ldaa    2,x             ; 4  times round
-                staa    to_pass         ; 3
-                ldaa    3,x             ; 4  the keys watched
-                staa    to_km           ; 3
-                ldaa    4,x             ; 4  let go: on?
-                staa    to_rel          ; 3
-                ldaa    7,x             ; 4  least times round
-                staa    to_least        ; 3
-                ldd     5,x             ; 5  if stopped
-                std     to_stop         ; 4
-                stx     to_lp           ; 4
-                ldx     0,x             ; 5  the loop
-                ldd     0,x             ; 5
-                std     to_st           ; 4
-                ldd     2,x             ; 5
-                std     to_cnt          ; 4
-                ldx     to_lp           ; 4
-                ldab    #8              ; 2
-                abx                     ; 3
-                stx     to_list         ; 4
+; sd_wrap: the loop again.  Its last bit is held 35 cycles, then one more,
+; the loop's own (to_wbit, chosen with its bits), 23 to the loop's first.
+sd_wrap:        dec     to_pass         ; 6
+                beq     sd_last         ; 3
+                ldaa    to_wbit         ; 3
+                staa    VDG             ; 4   (35)
                 lds     to_st           ; 4
                 ldx     to_cnt          ; 4
+                jmp     sd_top          ; 3   (23)
+; sd_last: its times round done (its last bit and to_wbit as at a wrap):
+; the tone's fade out follows in memory, played on (to_wbit held 40); else,
+; or after it, the next entry (to_wbit held 14 to the handover's first)
+sd_last:        ldaa    to_wbit         ; 3
+                staa    VDG             ; 4   (35)
+                ldx     to_tail         ; 4
+                beq     sd_chain        ; 3
+                clr     to_tail         ; 6
+                clr     to_tail+1       ; 6
+                inc     to_pass         ; 6   (once more round: the tail)
                 jmp     sd_top          ; 3
-sd_end:         lds     to_sp
-                clr     VDG
-                rts
 ; sd_key: the keys changed (A: the rows as now).  A key let go, where that
 ; goes on: watched as now.  Else the list stops: this time round finished
 ; (or its least times round), then its stop list; and which key it was is
@@ -444,6 +433,8 @@ sd_key:         tst     to_scan
                 jmp     sd_cont
 sk_stop:        ldd     to_stop
                 std     to_list
+                ldd     to_tailv        ; (the tone's fade out after)
+                std     to_tail
                 ldab    to_pass         ; times round done: 0 - left (a
                 negb                    ; ... list's tone plays 256: 0)
                 cmpb    to_least
@@ -479,6 +470,84 @@ sk_end:         clr     to_scan
                 clr     P1DAT           ; (all columns strobed again)
                 jmp     sd_cont
 
+; sd_chain: on to the list's next entry (only ever where the sound is at
+; rest or faded out).  The speaker isn't left at one level while it works:
+; the last bit (always 0, held HAND_LAST) is followed by alternating
+; writes (HON: to_hand, 1 within a sound, 0 at rest; HOFF: 0).  tonegen.py
+; reads the cycles below (the comments) for its HAND list: keep them true.
+HON             macro                   ; 7: a 1 (within a sound)
+                ldaa    to_hand
+                staa    VDG
+                endm
+HOFF            macro                   ; 6: a 0
+                clr     VDG
+                endm
+; HANDOVER BEGIN (7 cycles from the last write to here)
+sd_chain:       HON                     ; 7
+                ldx     to_list         ; 4
+sc_b1:          ldd     0,x             ; 5
+                beq     sc_end          ; 3
+                cmpa    #$FF            ; 2
+                bne     sc_ent          ; 3
+                ldx     2,x             ; (a jump: to another list)
+                bra     sc_b1
+sc_end:         jmp     sd_end          ; (the list's end: not timed)
+sc_ent:         HOFF                    ; 6
+                ldaa    2,x             ; 4  times round
+                staa    to_pass         ; 3
+                HON                     ; 7
+                ldaa    3,x             ; 4  the keys watched
+                staa    to_km           ; 3
+                ldaa    4,x             ; 4  let go: on?
+                staa    to_rel          ; 3
+                HOFF                    ; 6
+                ldaa    7,x             ; 4  least times round
+                staa    to_least        ; 3
+                HON                     ; 7
+                ldd     5,x             ; 5  if stopped
+                std     to_stop         ; 4
+                HOFF                    ; 6
+                ldaa    9,x             ; 4  its tail at its end?
+                staa    to_tnow         ; 3
+                HON                     ; 7
+                stx     to_lp           ; 4
+                ldx     0,x             ; 5  its loop
+                HOFF                    ; 6
+                ldd     4,x             ; 5
+                std     to_st           ; 4
+                HON                     ; 7
+                ldd     6,x             ; 5
+                std     to_cnt          ; 4
+                HOFF                    ; 6
+                ldd     8,x             ; 5  the tail
+                std     to_tailv        ; 4
+                anda    to_tnow         ; 3
+                andb    to_tnow         ; 3
+                std     to_tail         ; 4
+                HON                     ; 7
+                ldd     0,x             ; 5  the first time round
+                std     to_first        ; 4
+                HOFF                    ; 6
+                ldd     2,x             ; 5
+                std     to_fcnt         ; 4
+                HON                     ; 7
+                ldaa    10,x            ; 4  the loop's own wrap bit
+                staa    to_wbit         ; 3
+                ldx     to_lp           ; 4
+                ldab    8,x             ; 4  its handover's bit (at its end)
+                HOFF                    ; 6
+                stab    to_hand         ; 3
+                ldab    #10             ; 2  (an entry: 10 bytes)
+                abx                     ; 3
+                stx     to_list         ; 4
+                HON                     ; 7
+                lds     to_first        ; 4
+                ldx     to_fcnt         ; 4
+                jmp     sd_top          ; 3
+; HANDOVER END (12 cycles from here to the next write)
+sd_end:         lds     to_sp
+                clr     VDG
+                rts
 ; tone2: X = loops (not 0): the two square voices (to_i1, to_i2), 58 cycles
 ; a loop, while (KBD and to_km) = to_kq.  Carry clear: the loops done; set:
 ; the keys changed (X: the loops left).  Voice 1 shows 33 cycles a loop,

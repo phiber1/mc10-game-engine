@@ -29,8 +29,12 @@ CLOCK = 3579545 / 4             # the MC-10's E clock (Hz)
 # The player's timing, in cycles from one speaker write to the next: bits
 # 0-6 of a byte 10 (aslb tba anda staa); a byte's last bit 12 to the next
 # byte (pulb tba anda staa); 34 after a group's 4th byte (the key test,
-# dex beq jmp as well); 51 at the end of the loop (lds ldx dec beq too).
-BIT, NEXT, GROUP, WRAP = 10, 12, 34, 51
+# dex beq jmp as well); 51 at the end of the loop (dec beq lds ldx too).
+BIT, NEXT, GROUP = 10, 12, 34
+WRAP_A, WRAP_B, TAIL_B = 35, 23, 40   # at a loop's end: its last bit held
+#   WRAP_A, then the loop's wrap bit, WRAP_B to its start again (TAIL_B on
+#   into a tone's fade out); see sd_wrap, sd_last
+WRAP = WRAP_A                   # (holds(): a loop's last bit)
 GROUP_CYCLES = 4 * (7 * BIT + NEXT) - NEXT + GROUP     # 350
 
 # The bits' noise must go somewhere; it is put where it is heard least:
@@ -53,7 +57,7 @@ def holds(groups):
 
 
 def loop_cycles(groups):
-    return groups * GROUP_CYCLES + (WRAP - GROUP)
+    return groups * GROUP_CYCLES - GROUP + WRAP_A + WRAP_B
 
 
 def cents(f, groups):
@@ -120,18 +124,48 @@ SPECIAL = {'rampup': 1, 'rampdn': 2}
 RAMP_LF, RAMP_GLF = 300, 100    # sdopt's low path for a ramp (Hz, weight)
 RAMP_P = 2                      # its curve (see sdopt.c)
 
-# sd_run goes from one passage to the next within its loop, never pausing:
-# from the last speaker write of one to the first of the next is HANDOVER
-# cycles (sd_chain in bench/tones.asm; check it there).  A loop's last bit
-# is 0, held HANDOVER - WRAP cycles longer than at a wrap: the ramp down
-# that follows allows for it.  A ramp's own last bit is held HANDOVER.
-HANDOVER = 153
+# sd_run goes from one passage to the next within its loop, never pausing
+# (sd_chain in bench/tones.asm; check these there): a passage's last bit,
+# always 0, is held HAND_LAST cycles; then the player writes HAND's bits
+# (within a sound; at rest all 0) while it works, so the speaker is never
+# left at one level long.  The bridges are chosen knowing them.
+def read_hand(path=os.path.join(os.path.dirname(__file__), '..', 'bench', 'tones.asm')):
+    """sd_chain's writes and their cycles, from its comments in tones.asm:
+    the last bit's hold, then (bit within a sound, cycles held) each."""
+    import re
+    s = open(path).read()
+    blk = s[s.index('; HANDOVER BEGIN'):s.index('; HANDOVER END')]
+    t = int(re.search(r'BEGIN \((\d+) cycles', blk).group(1))
+    end_extra = int(re.search(r'HANDOVER END \((\d+) cycles', s).group(1))
+    writes = []
+    for line in blk.splitlines()[1:]:
+        code = line.split(';')[0]
+        if 'ldx     2,x' in code or 'bra     sc_b1' in code or 'jmp     sd_end' in code:
+            continue                            # (a list's jump: not timed)
+        if 'HON' in code:
+            t += 7
+            writes.append((t, 1))
+        elif 'HOFF' in code:
+            t += 6
+            writes.append((t, 0))
+        else:
+            m = re.search(r';\s*(\d+)', line)
+            if code.strip() and m:
+                t += int(m.group(1))
+    end = t + end_extra
+    segs = [(b, (writes[i + 1][0] if i + 1 < len(writes) else end) - w)
+            for i, (w, b) in enumerate(writes)]
+    return writes[0][0], segs
+
+
+HAND_LAST, HAND = read_hand()
 
 
 def make(job):
+    """A loop: (name, groups, its bytes, its wrap bit)."""
     sdopt, name, tl = job
     if name == 'off':
-        return name, OFF_G, [0] * (4 * OFF_G)
+        return name, OFF_G, [0] * (4 * OFF_G), 0
     mode = SPECIAL.get(name, 0)
     if mode:
         g = RAMP_G
@@ -141,8 +175,9 @@ def make(job):
     h = holds(g)
     pre = 0
     if mode:
-        h[-1] = HANDOVER
-        pre = 0
+        h[-1] = WRAP_A + HAND_LAST      # (its last bit and wrap bit both 0)
+    else:
+        h.append(WRAP_B)                # (the wrap bit: chosen too)
     cyc = loop_cycles(g)
     inp = ['%d %d %r %r %r %r %r %d %r %r %d %r' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
                                                    mode, RAMP_LF, RAMP_GLF, pre, RAMP_P),
@@ -151,8 +186,9 @@ def make(job):
     out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,
                          capture_output=True, text=True).stdout.strip()
     assert len(out) == len(h)
-    by = [int(out[i:i + 8], 2) for i in range(0, len(out), 8)]
-    return name, g, by
+    wbit = 0 if mode else int(out[-1])
+    by = [int(out[i:i + 8], 2) for i in range(0, 32 * g, 8)]
+    return name, g, by, wbit
 
 
 # A bridge joins a ramp and a tone seamlessly (the noise shaping of things
@@ -178,48 +214,56 @@ def ramp_target(n_cycles, up):
 def bridge(job):
     """A bridge for loop `name`: up (ramp up, it, the loop) or down."""
     sdopt, name, tl, loops, up = job
-    g, by = loops[name]
+    g, by, wb = loops[name]
     T = loop_cycles(g)
     ks = [(round(f * T / CLOCK), a) for f, a in tl]
 
     def tone(t):
         return sum(a * math.sin(2 * math.pi * k * (t + 0.5) / T) for k, a in ks)
     hb = holds(BRIDGE_G)
-    hb[-1] = HANDOVER
     nb = len(hb)
-    cb = sum(hb)
     ctx = CONTEXT_G * 32
     hl, bl = holds(g), bits_of(by)
     gr, br = RAMP_G, bits_of(loops['rampup' if up else 'rampdn'][1])
     hr = holds(gr)
-    hr[-1] = HANDOVER
+    hr[-1] = WRAP_A + HAND_LAST
     rt = ramp_target(sum(hr), up)
+    hh, hbits = [d for _, d in HAND], [b for b, _ in HAND]
+    ch = sum(hh)
     if up:
-        # before: the ramp up's end; after: the loop's start
-        h0, b0 = hr[-ctx:], br[-ctx:]
-        x0 = rt[sum(hr) - sum(h0):]
-        h1, b1 = hl[:ctx], bl[:ctx]
-        x1 = [tone(t) for t in range(sum(h1))]
+        # it is played just before the loop, as part of its first time round
+        # (its last bit held GROUP); before it: the ramp up, a handover
+        hb[-1] = GROUP
+        cb = sum(hb)
+        h0, b0 = hr[-ctx:] + hh, br[-ctx:] + hbits
+        x0 = rt[sum(hr) - sum(hr[-ctx:]):] + [0.0] * ch
         xb = []
         for c in range(cb):
             u = (c + 0.5) / cb
             xb.append((0.5 - 0.5 * math.cos(math.pi * u)) * tone(c - cb))
+        h1, b1 = hl[:ctx], bl[:ctx]
+        x1 = [tone(t) for t in range(sum(h1))]
+        fix = b0 + [2] * nb + b1
     else:
-        # before: the loop's end (its last bit held HANDOVER); after: the
-        # ramp down's start
-        h0, b0 = hl[-ctx:], bl[-ctx:]
-        h0 = h0[:-1] + [HANDOVER]
-        t0 = T - sum(hl[-ctx:])
+        # it follows the loop's last time round in memory (the loop's wrap
+        # bit held TAIL_B); after it: the loop's wrap bit again (14 cycles),
+        # a handover, the ramp down
+        hb[-1] = WRAP_A
+        hb.append(HAND_LAST)
+        cb = sum(hb)
+        h0 = hl[-ctx:] + [TAIL_B]
+        b0 = bl[-ctx:] + [wb]
+        t0 = sum(hl) - sum(hl[-ctx:])
         x0 = [tone(t0 + t) for t in range(sum(h0))]
-        tb = T - WRAP + HANDOVER
+        tb = sum(hl) + TAIL_B
         xb = []
         for c in range(cb):
             u = (c + 0.5) / cb
             xb.append((0.5 + 0.5 * math.cos(math.pi * u)) * tone(tb + c))
-        h1, b1 = hr[:ctx], br[:ctx]
-        x1 = rt[:sum(h1)]
+        h1, b1 = hh + hr[:ctx], hbits + br[:ctx]
+        x1 = [0.0] * ch + rt[:sum(hr[:ctx])]
+        fix = b0 + [2] * nb + [wb] + b1
     h = h0 + hb + h1
-    fix = b0 + [2] * nb + b1
     x = x0 + xb + x1
     inp = ['%d 0 %r %r %r %r %r 3 %r %r 0 %r' % (len(h), FC, BAND, TOP, WOUT, CLOCK,
                                               RAMP_LF, RAMP_GLF, RAMP_P),
@@ -227,10 +271,10 @@ def bridge(job):
            ' '.join('%.5f' % v for v in x)]
     out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,
                          capture_output=True, text=True).stdout.strip()
-    bits = out[len(h0):len(h0) + nb]
+    bits = out[len(h0):len(h0) + nb]          # (not the wrap bit after bd)
     assert out[:len(h0)] == ''.join(map(str, b0))
     by = [int(bits[i:i + 8], 2) for i in range(0, nb, 8)]
-    return ('bu_' if up else 'bd_') + name, BRIDGE_G, by
+    return ('bu_' if up else 'bd_') + name, BRIDGE_G, by, 0
 
 
 def nice():
@@ -242,51 +286,69 @@ def main():
     report = '--report' in sys.argv
     jobs = int(os.environ.get('GEODE_JOBS', '8'))
     with Pool(min(jobs, 8), initializer=nice) as pool:
-        loops = {name: (g, by) for name, g, by in
+        loops = {name: (g, by, wb) for name, g, by, wb in
                  pool.map(make, [(sdopt, n, tl) for n, tl in LOOPS])}
         tones = [(n, tl) for n, tl in LOOPS if tl]
         bridges = pool.map(bridge, [(sdopt, n, tl, loops, up)
                                     for n, tl in tones for up in (True, False)])
-    for name, g, by in bridges:
-        loops[name] = (g, by)
-    allloops = [n for n, _ in LOOPS] + [n for n, _, _ in bridges]
+    for name, g, by, wb in bridges:
+        loops[name] = (g, by, wb)
     if report:
         size = 0
         for name, tl in LOOPS:
-            g, by = loops[name]
+            g, by, _ = loops[name]
             size += len(by)
             print('%-10s %3d groups %4d bytes %5.2f ms  %s' % (
                 name, g, len(by), loop_cycles(g) / CLOCK * 1000, '  '.join(
                     '%d %+.1fc' % (f, cents(f, g)) for f, _ in tl)))
         print('total %d bytes' % size)
         return
-    ms = {name: loop_cycles(g) / CLOCK * 1000 for name, (g, _) in loops.items()}
+    ms = {name: loop_cycles(g) / CLOCK * 1000 for name, (g, _, _) in loops.items()}
     out = ['; tones_sd.inc: made by tools/tonegen.py (do not edit)',
            ';',
-           '; sdr_LOOP: a loop: fdb its bits (less 1: the player pulls them),',
-           '; its groups of 4 bytes.',
+           '; sdr_LOOP: fdb its first time round (less 1: the player pulls it)',
+           '; and its groups of 4 bytes (a tone: its fade in, then the loop);',
+           '; the loop again, its groups; the fade out after it, its groups;',
+           '; fcb the loop\'s wrap bit.',
+           '; sdr_LOOPn: a tone without its fade in.',
            ';',
            '; Play lists, for sd_run (see bench/tones.asm): each entry fdb a',
            '; loop; fcb times round (0: 256), the keys watched (mask), a key',
            '; let go goes on (1) or stops (0); fdb the list to go on with if a',
-           '; key stops it; fcb the least times round before stopping.',
+           '; key stops it; fcb the least times round before stopping, the',
+           '; handover\'s bit at its end ($80 within a sound, 0 at rest), its',
+           '; fade out at its end ($FF) or only if stopped (0).',
            '; fdb $FF00, LIST: go on with LIST.  fdb 0: the end.']
-    for name in allloops:
-        out.append('%-15s fdb     sdl_%s-1, %d' % ('sdr_' + name + ':', name, loops[name][0]))
+    tones = [n for n, tl in LOOPS if tl]
+    for name in [n for n, _ in LOOPS]:
+        g = loops[name][0]
+        if name in tones:
+            wb = '$80' if loops[name][2] else '0'
+            out.append('%-15s fdb     sdl_bu_%s-1, %d, sdl_%s-1, %d, %d' % (
+                'sdr_' + name + ':', name, BRIDGE_G + g, name, g, BRIDGE_G))
+            out.append('                fcb     %s' % wb)
+            out.append('%-15s fdb     sdl_%s-1, %d, sdl_%s-1, %d, %d' % (
+                'sdr_' + name + 'n:', name, g, name, g, BRIDGE_G))
+            out.append('                fcb     %s' % wb)
+        else:
+            out.append('%-15s fdb     sdl_%s-1, %d, sdl_%s-1, %d, 0' % (
+                'sdr_' + name + ':', name, g, name, g))
+            out.append('                fcb     0')
 
-    def entry(loop, times, km, rel, stop, least):
+    def entry(loop, times, km, rel, stop, least, tnow=0):
+        hand = 0 if loop in ('rampdn', 'off') else 0x80     # (at its end)
         out.append('                fdb     sdr_%s' % loop)
         out.append('                fcb     %d, $%02X, %d' % (times, km, rel))
         out.append('                fdb     %s' % stop)
-        out.append('                fcb     %d' % least)
+        out.append('                fcb     %d, $%02X, $%02X' % (least, hand, tnow))
 
     def goto(label):
         out.append('                fdb     $FF00, %s' % label)
 
     def end():
         out.append('                fdb     0')
-    out.append('SDD_HELD        equ     42              ; (a digit\'s list held)')
-    out.append('sd_stopdn:')                        # stopped in a ramp up
+    out.append('SDD_HELD        equ     32              ; (a digit\'s list held)')
+    out.append('sd_stopdn:')                        # stopped: ramp down
     entry('rampdn', 1, 0, 0, 'sd_endl', 0)
     out.append('sd_endl:        fdb     0')
     out.append('sd_upl:')                           # the ramps alone (square)
@@ -295,69 +357,60 @@ def main():
     out.append('sd_dnl:')
     entry('rampdn', 1, 0, 0, 'sd_endl', 0)
     end()
-    for name, _ in LOOPS:                           # stopped in a tone: its
-        if name in loops and ('bd_' + name) in loops:   # ... bridge down
-            out.append('sds_%s:' % name)
-            entry('bd_' + name, 1, 0, 0, 'sd_endl', 0)
-            entry('rampdn', 1, 0, 0, 'sd_endl', 0)
-            end()
     for name, loop, least in DIGITS:
         n = max(1, math.ceil(least / ms[loop]))
         out.append('; %s: at least %d times round (%.0f ms)' % (name, n, n * ms[loop]))
         out.append('sdd_%s:' % name)                   # (its key up already)
         entry('rampup', 1, 0, 0, 'sd_endl', 0)
-        entry('bu_' + loop, 1, 0, 0, 'sd_endl', 0)
-        entry(loop, n, 0, 0, 'sd_endl', 0)
-        entry('bd_' + loop, 1, 0, 0, 'sd_endl', 0)
+        entry(loop, n, 0, 0, 'sd_endl', 0, 0xFF)
         entry('rampdn', 1, 0, 0, 'sd_endl', 0)
         end()
         out.append('sdd_%s_h:' % name)                 # (held: SDD_HELD on)
         entry('rampup', 1, ROWS, 0, 'sdd_%s_s' % name, 0)
-        entry('bu_' + loop, 1, ROWS, 0, 'sdd_%s_s2' % name, 0)
-        out.append('sdd_%s_t:' % name)
-        entry(loop, 0, ROWS, 0, 'sds_' + loop, n)
+        entry(loop, 0, ROWS, 0, 'sd_stopdn', n)
+        out.append('sdd_%s_t:' % name)                 # (held 256 times round)
+        entry(loop + 'n', 0, ROWS, 0, 'sd_stopdn', 0)
         goto('sdd_%s_t' % name)
         out.append('sdd_%s_s:' % name)                 # (let go in the ramp up)
-        entry('bu_' + loop, 1, 0, 0, 'sd_endl', 0)
-        out.append('sdd_%s_s2:' % name)                # (... in the bridge up)
-        entry(loop, n, 0, 0, 'sd_endl', 0)
-        entry('bd_' + loop, 1, 0, 0, 'sd_endl', 0)
+        entry(loop, n, 0, 0, 'sd_endl', 0, 0xFF)
         entry('rampdn', 1, 0, 0, 'sd_endl', 0)
         end()
     for name, loop, on, off in CADENCES:
         out.append('sdc_%s:' % name)
         entry('rampup', 1, ROWS, 1, 'sd_stopdn', 0)
-        entry('bu_' + loop, 1, ROWS, 1, 'sds_' + loop, 0)
         if not on:
+            entry(loop, 0, ROWS, 1, 'sd_stopdn', 0)
             out.append('sdc_%s_t:' % name)
-            entry(loop, 0, ROWS, 1, 'sds_' + loop, 0)
+            entry(loop + 'n', 0, ROWS, 1, 'sd_stopdn', 0)
             goto('sdc_%s_t' % name)
             continue
-        n = round(on / ms[loop])
         tb = loop_cycles(BRIDGE_G) / CLOCK * 1000
-        q = round((off - 2 * ms['rampup'] - 2 * tb) / ms['off'])
-        out.append('; %.1f ms on (and %.1f of bridges), %.1f off' % (
-            n * ms[loop], 2 * tb, q * ms['off'] + 2 * ms['rampup']))
-        entry(loop, n, ROWS, 1, 'sds_' + loop, 0)
-        entry('bd_' + loop, 1, ROWS, 1, 'sd_stopdn', 0)
+        n = round((on - 2 * tb) / ms[loop])
+        q = round((off - 2 * ms['rampup']) / ms['off'])
+        out.append('; %.1f ms on (fades included), %.1f off (ramps included)' % (
+            n * ms[loop] + 2 * tb, q * ms['off'] + 2 * ms['rampup']))
+        entry(loop, n, ROWS, 1, 'sd_stopdn', 0, 0xFF)
         entry('rampdn', 1, ROWS, 1, 'sd_endl', 0)
         while q > 0:
             entry('off', min(q, 255), ROWS, 1, 'sd_endl', 0)
             q -= min(q, 255)
         goto('sdc_%s' % name)
-    # the loops: as many as fit in the low segment (7K), the rest here
+    # the loops (a tone's fade in, loop, fade out together): as many as fit
+    # in the low segment (7K), the rest here
+    blocks = [[n] if n not in tones else ['bu_' + n, n, 'bd_' + n]
+              for n, _ in LOOPS]
     low, here, room = [], [], LOW_SIZE
-    for name in allloops:
-        n = len(loops[name][1])
-        if n <= room:
-            low.append(name)
-            room -= n
+    for blk in blocks:
+        size = sum(len(loops[n][1]) for n in blk)
+        if size <= room:
+            low += blk
+            room -= size
         else:
-            here.append(name)
+            here += blk
 
     def emit(names):
         for name in names:
-            _, by = loops[name]
+            by = loops[name][1]
             out.append('sdl_%s:' % name)
             for i in range(0, len(by), 16):
                 out.append('                fcb     ' + ','.join('$%02X' % v for v in by[i:i + 16]))

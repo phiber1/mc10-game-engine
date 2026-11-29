@@ -26,8 +26,7 @@
  * feels the mean drifting off (the first path alone can't: it would rather
  * leave the speaker off than add the lone pulses a low mean needs).
  *
- * A loop's last bit is always 0 (the player's handover to what follows
- * holds it longer: knowing its level, the next passage can allow for it);
+ * A passage's last bit is always 0 (a handover follows: see sd_chain);
  * `pre` cycles of the speaker off are taken to come before a passage.
  *
  * Mode 3, a bridge: free bits between fixed ones (what is played before
@@ -155,7 +154,7 @@ int main(void)
         int i = s % n, nn = 0;
         for (int p = 0; p < ncur; p++)
             for (int b = 0; b < 2; b++) {
-                if (!mode && i == n - 1 && b) continue;   /* (a loop ends on 0) */
+                if (mode && fix[i] == 2 && i == n - 1 && b) continue; /* (a ramp ends on 0) */
                 if (fix[i] != 2 && b != fix[i]) continue; /* (a fixed bit) */
                 path q = cur[p];
                 double y = b ? 1.0 : -1.0;
@@ -213,7 +212,7 @@ int main(void)
     }
     for (int pass = 0; pass < 200; pass++) {
         int flips = 0;
-        for (int i = 0; i < n - 1; i++) {       /* single bits (not the last) */
+        for (int i = 0; i < n; i++) {           /* single bits */
             const double complex *e = E + (size_t)i * H;
             double dot = 0;
             for (int k = 0; k < H; k++) dot += W[k] * creal(conj(R[k]) * e[k]);
@@ -223,8 +222,8 @@ int main(void)
                 flips++;
             }
         }
-        for (int i = 0; i < n - 2; i++) {       /* neighbors swapped (not the last) */
-            int j = i + 1;
+        for (int i = 0; i < n; i++) {           /* neighbors swapped */
+            int j = (i + 1) % n;
             if (s[i] == s[j]) continue;
             const double complex *e = E + (size_t)i * H, *f = E + (size_t)j * H;
             double dot = 0, qq = 0;

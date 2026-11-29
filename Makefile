@@ -55,7 +55,7 @@ build/spritec: tools/spritec.c | build
 # the telephone tones' 1-bit loops, made ahead (bench/tones.asm)
 build/sdopt: tools/sdopt.c | build
 	$(CC) -O2 -o $@ $< -lm
-build/tones_sd.inc: tools/tonegen.py build/sdopt
+build/tones_sd.inc: tools/tonegen.py build/sdopt bench/tones.asm
 	python3 tools/tonegen.py build/sdopt > $@.tmp && mv $@.tmp $@
 build/tones.s: build/tones_sd.inc
 
