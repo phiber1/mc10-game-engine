@@ -20,7 +20,7 @@
  *    from the trellis's bits: only their amplitudes matter.
  *
  * A ramp (mode 1 up, 2 down; flf, glf) is not a loop but a passage: the
- * speaker's mean eased (smootherstep) from off (-1) to the middle (0) or
+ * speaker's mean eased from off (-1) to the middle (0) or
  * back, with no tones.  Only the trellis runs, once, from rest; its error
  * filter gains a second path, a low-pass at flf Hz weighed glf, so that it
  * feels the mean drifting off (the first path alone can't: it would rather
@@ -41,7 +41,11 @@
  * TV's de-emphasis and the ear's falling keenness, and a second-order one
  * at top), in both stages; `band` unused.
  *
- * stdin (text):  n ntones fc band top wout clock mode flf glf pre
+ * A ramp's curve: off + (1 - u)^rp up, -u^rp down (u: 0 to 1 over it):
+ * gentle where it meets the tone, quick near off, where the speaker can
+ * only give lone pulses (each a tick, heard through the TV's coupling).
+ *
+ * stdin (text):  n ntones fc band top wout clock mode flf glf pre rp
  *                d[0..n-1]                   (cycles a bit)
  *                ntones lines: cycles amplitude   (sine cycles a loop)
  * stdout:        the n bits, 0/1, one line
@@ -89,9 +93,9 @@ static int bycost(const void *a, const void *b)
 int main(void)
 {
     int n, nt, mode, pre;
-    double fc, band, top, wout, clock, flf, glf;
-    if (scanf("%d %d %lf %lf %lf %lf %lf %d %lf %lf %d", &n, &nt, &fc, &band, &top, &wout,
-              &clock, &mode, &flf, &glf, &pre) != 11)
+    double fc, band, top, wout, clock, flf, glf, rp;
+    if (scanf("%d %d %lf %lf %lf %lf %lf %d %lf %lf %d %lf", &n, &nt, &fc, &band, &top, &wout,
+              &clock, &mode, &flf, &glf, &pre, &rp) != 12)
         return 1;
     int *d = malloc(n * sizeof *d), *start = malloc(n * sizeof *start);
     int cycles = 0;
@@ -116,8 +120,8 @@ int main(void)
     for (int c = 0; c < cycles && mode != 3; c++) {
         double v = 0;
         for (int j = 0; j < nt; j++) v += ta[j] * sin(2 * M_PI * tc[j] * (c + 0.5) / cycles);
-        double u = (c + 0.5) / cycles, r = u * u * u * (u * (6 * u - 15) + 10);
-        x[c] = mode == 1 ? v - 1 + r : mode == 2 ? v - r : v;
+        double u = (c + 0.5) / cycles;
+        x[c] = mode == 1 ? v - pow(1 - u, rp) : mode == 2 ? v - pow(u, rp) : v;
     }
     /* the filters (bilinear transform, prewarped): 4th-order Butterworth,
        and for a ramp the low path (2nd order) */

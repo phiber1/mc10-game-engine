@@ -110,14 +110,15 @@ CADENCES = [('dial', 'dial', 0, 0), ('ring', 'ring', 2000, 4000),
             ('2600', '2600', 0, 0)]
 
 # Not tones.  The ramps before and after each sound ease the speaker's mean
-# level (smootherstep) between off (-1), where it rests, and the middle (0),
+# level between off (-1), where it rests, and the middle (0),
 # where a tone's bits sit: a jump would be a thump through the speaker's
 # capacitor.  Their bits come from sdopt too (modes 1 and 2), noise shaped
 # as a tone's.  'off' is a loop of the speaker off: a cadence's quiet.
-RAMP_G = 51                     # 17,867 cycles: 20.0 ms
+RAMP_G = 128                    # 44,817 cycles: 50.1 ms
 OFF_G = 16                      # 5,617 cycles: 6.28 ms
 SPECIAL = {'rampup': 1, 'rampdn': 2}
 RAMP_LF, RAMP_GLF = 300, 100    # sdopt's low path for a ramp (Hz, weight)
+RAMP_P = 2                      # its curve (see sdopt.c)
 
 # sd_run goes from one passage to the next within its loop, never pausing:
 # from the last speaker write of one to the first of the next is HANDOVER
@@ -143,8 +144,8 @@ def make(job):
         h[-1] = HANDOVER
         pre = 0
     cyc = loop_cycles(g)
-    inp = ['%d %d %r %r %r %r %r %d %r %r %d' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
-                                                mode, RAMP_LF, RAMP_GLF, pre),
+    inp = ['%d %d %r %r %r %r %r %d %r %r %d %r' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
+                                                   mode, RAMP_LF, RAMP_GLF, pre, RAMP_P),
            ' '.join(map(str, h))]
     inp += ['%d %r' % (round(f * cyc / CLOCK), a) for f, a in tl]
     out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,
@@ -170,8 +171,7 @@ def ramp_target(n_cycles, up):
     out = []
     for c in range(n_cycles):
         u = (c + 0.5) / n_cycles
-        r = u * u * u * (u * (6 * u - 15) + 10)
-        out.append(r - 1 if up else -r)
+        out.append(-(1 - u) ** RAMP_P if up else -u ** RAMP_P)
     return out
 
 
@@ -221,8 +221,8 @@ def bridge(job):
     h = h0 + hb + h1
     fix = b0 + [2] * nb + b1
     x = x0 + xb + x1
-    inp = ['%d 0 %r %r %r %r %r 3 %r %r 0' % (len(h), FC, BAND, TOP, WOUT, CLOCK,
-                                           RAMP_LF, RAMP_GLF),
+    inp = ['%d 0 %r %r %r %r %r 3 %r %r 0 %r' % (len(h), FC, BAND, TOP, WOUT, CLOCK,
+                                              RAMP_LF, RAMP_GLF, RAMP_P),
            ' '.join(map(str, h)), ' '.join(map(str, fix)),
            ' '.join('%.5f' % v for v in x)]
     out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,
