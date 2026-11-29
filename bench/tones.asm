@@ -50,11 +50,13 @@ to_kq           equ     $87             ; ... and what they read when begun
 to_st           equ     $88             ; sine: the loop's start (less 1),
 to_cnt          equ     $8A             ; ... its groups,
 to_sp           equ     $8C             ; ... the stack while it plays,
-to_rsp          equ     $8E             ; ... where it stopped (a key): its
-to_rx           equ     $90             ; place in the loop, and group count
-to_pass         equ     $92             ; ... times round still to go
-to_gap          equ     $93             ; a pause in the sound (see GAP),
-to_t0           equ     $94             ; ... begun then (FRC)
+to_pass         equ     $8E             ; ... times round still to go,
+to_rel          equ     $8F             ; ... a key let go goes on (not 0),
+to_list         equ     $90             ; ... the play list's next entry,
+to_stop         equ     $92             ; ... the list if a key stops it,
+to_least        equ     $94             ; ... least times round first,
+to_lp           equ     $95             ; (sd_chain: the entry)
+to_scan         equ     $97             ; sd_key: the column it looks at
 
                 org     CODE
 
@@ -66,7 +68,6 @@ start:
                 clr     to_mf
                 clr     to_sq
                 clr     to_up
-                clr     to_gap
                 clr     to_n
                 clr     to_was
                 jsr     draw
@@ -188,49 +189,47 @@ keytab:         fcb     'S'
                 fdb     k_2600
                 fcb     0
 
-; Every sound starts and ends with a ramp (snd_up, snd_dn): the speaker's
-; mean level eased over 40 ms between off, where it rests, and the middle,
-; where a tone's (or quiet's) bits sit; a jump would be a thump through
-; the speaker's capacitor.  A sine tone ends only at the end of its loop,
-; where its sines cross zero.  A cadence's off is a ramp down, the speaker
-; off, and a ramp up, all in its time off.
+; SINE: a sound is a play list (tools/tonegen.py writes them: see
+; tones_sd.inc) of loops of bits, each played some times round: a ramp up
+; (the speaker's mean eased from off, where it rests, to the middle, where
+; a tone's bits sit: a jump would thump through the speaker's capacitor),
+; the tone, a ramp down; a cadence's quiet is a loop of the speaker off.
+; sd_run plays a list from start to end without a pause: from one loop to
+; the next, and when a key comes, within its own loop (a pause would leave
+; the speaker at its last bit: off the mean, a click).
+;
+; SQUARE: tone2, between the ramps (sd_upl, sd_dnl).
 
 ; digit: X = a digit's tone (square: two steps, least length in loops; then
-; its sine tone): it, while its key is held (or its least length, if longer)
+; its play list): it, while its key is held (or its least length, if longer)
 digit:
-                stx     to_p
-                jsr     snd_up
-                ldx     to_p
-                clr     to_km           ; the least length: keys not watched
-                clr     to_kq
                 tst     to_sq
                 bne     dg_sq
-                ldx     6,x             ; sine
-                stx     to_sd
-                ldaa    4,x
-                staa    to_pass
-                jsr     sd_play
-dg_b1:          bsr     dg_held         ; then while the rows read as now
-                beq     dg_end
-                clr     to_pass         ; (256 times round, then again)
-                ldx     to_sd
-                jsr     sd_play
-                bcc     dg_b1
-                jsr     sd_finish       ; (let go: to the loop's end)
-dg_end:         jmp     snd_dn
-dg_sq:          clr     to_gap          ; square (its pauses not seen to)
+                ldx     6,x             ; sine: its list
+                ldab    KBD
+                andb    #ROWS
+                cmpb    #ROWS
+                beq     dg_s1           ; (its key up already: the least)
+                ldab    #SDD_HELD       ; (held: while held)
+                abx
+dg_s1:          jmp     sd_run
+dg_sq:          stx     to_p            ; square
+                jsr     snd_up
+                ldx     to_p
+                clr     to_km           ; (the least length: keys not watched)
+                clr     to_kq
                 ldd     0,x
                 std     to_i1
                 ldd     2,x
                 std     to_i2
                 ldx     4,x
                 jsr     tone2
-dg_b2:          bsr     dg_held
+dg_b2:          bsr     dg_held         ; then while the rows read as now
                 beq     dg_end
                 ldx     #$FFFF          ; (4 s at a time)
                 jsr     tone2
                 bcc     dg_b2
-                bra     dg_end
+dg_end:         jmp     snd_dn
 ; dg_held: watch the rows as they read now; Z set: no key down
 dg_held:        ldaa    #ROWS
                 staa    to_km
@@ -240,43 +239,37 @@ dg_held:        ldaa    #ROWS
                 cmpb    #ROWS
                 rts
 
-; cadence: X = a call progress tone (square: steps, on in loops; then its
-; sine tone, with its times round on and its off: 0, steady): until a key
-; is pressed, then that key is done
+; cadence: X = a call progress tone (square: steps, on in loops, off in
+; loops; then its play list): until a key is pressed, then that key is done
 cadence:
-                stx     to_cp
+                tst     to_sq
+                bne     cd_sq
+                ldx     8,x             ; sine
+                ldaa    #ROWS           ; (no key pressed yet)
+                staa    to_krow
+                jsr     sd_run
+                ldaa    to_krow
+                cmpa    #ROWS
+                bne     cd_key          ; (one was: done next)
+                rts
+cd_sq:          stx     to_cp           ; square
                 jsr     snd_up
                 bsr     dg_held         ; (the key that chose it, still down?)
 cd_b0:          ldx     to_cp
-                tst     to_sq
-                bne     cd_sq
-                ldx     6,x             ; sine: on
-                ldaa    4,x
-                staa    to_pass
-                jsr     sd_play
-                bsr     cd_wait
-                bra     cd_off
-cd_sq:          clr     to_gap          ; square: on
-                ldd     0,x
+                ldd     0,x             ; on
                 std     to_i1
                 ldd     2,x
                 std     to_i2
                 ldx     4,x
 cd_b1:          jsr     tone2
                 bcc     cd_off          ; (its time up)
-                ldab    KBD             ; (the keys changed)
-                andb    #ROWS
-                cmpb    #ROWS
-                bne     cq_stop         ; (one pressed)
-                stab    to_kq           ; (let go: on)
+                bsr     cd_chg
                 bra     cd_b1
 cd_off:         ldx     to_cp
-                ldx     6,x
-                ldx     5,x             ; off (0: steady)
+                ldx     6,x             ; off (0: steady)
                 beq     cd_b0
                 stx     to_off
-                jsr     snd_dn          ; the speaker off,
-                bsr     cd_keys         ; (a key pressed meanwhile?)
+                jsr     snd_dn
                 clra
                 clrb
                 std     to_i1           ; (silence: steps 0, phases 0)
@@ -284,51 +277,32 @@ cd_off:         ldx     to_cp
                 std     to_a1
                 std     to_a2
                 ldx     to_off
-cd_b2:          jsr     tone2           ; ... for the off's time
+cd_b2:          jsr     tone2
                 bcc     cd_up
-                ldab    KBD             ; (the keys changed)
-                andb    #ROWS
-                cmpb    #ROWS
-                bne     cq_stop         ; (one pressed)
-                stab    to_kq           ; (let go: on)
+                bsr     cd_chg
                 cpx     #0
                 bne     cd_b2
-cd_up:          jsr     snd_up          ; ... and up again
-                bsr     cd_keys
+cd_up:          jsr     snd_up
                 jmp     cd_b0
-; cd_keys: after a ramp (keys not watched): a key pressed meanwhile ends
-; the cadence; one let go changes nothing
-cd_keys:        ldab    KBD
+; cd_chg: the keys changed: one let go, on; one pressed, the cadence ends
+cd_chg:         ldab    KBD
                 andb    #ROWS
-                cmpb    to_kq
-                beq     ck_r
                 cmpb    #ROWS
                 bne     cq_stop         ; (one pressed)
-                stab    to_kq
-ck_r:           rts
-; cd_wait: after sd_play: until its times round are done (a key let go
-; changes nothing); a key pressed: to the loop's end, and the cadence ends
-cd_wait:        bcc     cw_r
-                ldab    KBD
-                andb    #ROWS
-                cmpb    #ROWS
-                bne     cw_stop         ; (one pressed)
                 stab    to_kq           ; (let go: on)
-                jsr     sd_resume
-                bra     cd_wait
-cw_r:           rts
-cw_stop:        bsr     key_grab        ; (which, at once: it may be a tap)
-                jsr     sd_finish
-                bra     cd_stop
-cq_stop:        bsr     key_grab
-cd_stop:        jsr     snd_dn
+                rts
+cq_stop:        bsr     key_grab        ; (which, at once: it may be a tap)
+                jsr     snd_dn
                 lds     #STACK_TOP-2    ; (main's return only: start over)
                 jsr     key_got         ; (the key pressed, done as if now)
                 staa    to_was
                 jmp     dokey
+cd_key:         lds     #STACK_TOP-2    ; (sine: sd_key found the key)
+                jsr     key_got
+                staa    to_was
+                jmp     dokey
 
 ; key_grab: the first column with a key down, and its rows, kept for key_got
-; (quick: a tone stops for it)
 key_grab:       ldaa    #$FE
 kg_b1:          staa    P1DAT
                 ldab    KBD
@@ -358,43 +332,29 @@ kt_f1:          inx
 kt_hit:         ldaa    2,x
 kt_r:           rts
 
-; snd_up, snd_dn: the ramps (see above); snd_dn leaves the speaker off
+; snd_up, snd_dn (square): the ramps alone; snd_dn leaves the speaker off
 snd_up:         ldaa    #$FF
                 staa    to_up
-                ldx     #sd_rampup
+                ldx     #sd_upl
                 bra     sn_go
 snd_dn:         tst     to_up           ; (once: it may be off already)
-                beq     sd_r
+                beq     sn_r
                 clr     to_up
-                ldx     #sd_rampdn
-                bsr     sn_go
-                clr     VDG
-sd_r:           rts
+                ldx     #sd_dnl
 sn_go:          ldd     to_km           ; (the keys watched: kept)
                 std     to_kk
-                clr     to_km           ; (not watched in a ramp)
-                clr     to_kq
-                ldaa    #1
-                staa    to_pass
-                jsr     sd_play
+                jsr     sd_run
                 ldd     to_kk
                 std     to_km
-                rts
-; sd_finish: after sd_play stopped on a key: on to its loop's end
-sd_finish:      clr     to_km
-                clr     to_kq
-                ldaa    #1
-                staa    to_pass
-                jmp     sd_resume
+sn_r:           rts
 
-; sd_play: X = a sine tone (its loop less 1, groups; then times round, not
-; used here): to_pass times round its loop (0: 256), while (KBD and to_km)
-; = to_kq.  Carry clear: done; set: the keys changed (sd_resume goes on).
-; Interrupts must be off: the stack pointer reads the loop (pulb).
+; sd_run: X = a play list: it, start to end (the speaker off at the end).
+; Interrupts must be off: the stack pointer reads the loops (pulb).
 ;
 ; The timing is tools/tonegen.py's (it chooses the bits for it): from one
 ; speaker write to the next 10 cycles within a byte, 12 to the next byte,
-; 34 to the next group of 4 bytes, 51 round to the loop's start.
+; 34 to the next group of 4 bytes, 51 round to the loop's start, HANDOVER
+; (153) from one loop to the next (sd_chain: keep the two in step).
 SDBYTE          macro
                 pulb                    ; 4
                 tba                     ; 2
@@ -407,38 +367,16 @@ SDBYTE          macro
                 staa    VDG             ; 4
                 endm
                 endm
-; A pause mid-sound (the player stopped: a key to see to, or one loop
-; done and the next to start) would leave the speaker at its last bit for
-; the pause: off the middle, a pulse, a click.  So a pause is begun with
-; the speaker on (GAPON) and ended (GAPOFF) with it off for as long again,
-; timed by the free-running counter: on and off, the mean stays put.
-GAPON           macro
-                ldaa    #$80
-                staa    VDG
-                staa    to_gap
-                ldd     FRC
-                std     to_t0
-                endm
-GAPOFF          macro
-                tst     to_gap
-                beq     .none
-                clr     to_gap
-                ldd     FRC
-                subd    to_t0           ; (the pause so far)
-                clr     VDG
-.wait:          subd    #7              ; (7 cycles a time round)
-                bcc     .wait
-.none:
-                endm
-sd_play:
-                ldd     0,x
-                std     to_st
-                ldd     2,x
-                std     to_cnt
+sd_run:
                 sts     to_sp
-                lds     to_st
-                ldx     to_cnt
-                GAPOFF
+                stx     to_list
+                ldaa    3,x             ; the keys as now: what to watch for
+                anda    KBD             ; ... a change from (kept from loop to
+                staa    to_kq           ; ... loop: a key pressed is pressed)
+                clr     to_scan
+                ldaa    #ROWS           ; (no key found yet)
+                staa    to_krow
+                jmp     sd_chain
 sd_top:         SDBYTE
                 SDBYTE
                 SDBYTE
@@ -453,25 +391,92 @@ sd_cont:        dex                     ; 3
 sd_wrap:        lds     to_st           ; 4   the loop again
                 ldx     to_cnt          ; 4
                 dec     to_pass         ; 6
-                beq     sd_done         ; 3
+                beq     sd_chain        ; 3
                 jmp     sd_top          ; 3   (51)
-sd_done:        tst     to_up           ; (mid-sound: a pause begins)
-                beq     sdd_f1
-                GAPON
-sdd_f1:         lds     to_sp
-                clc
+; sd_chain: on to the list's next entry (cycles from the last write before
+; it: 13+6+17 to here, 105 here, 12 to the next write: HANDOVER 153)
+sd_chain:       ldx     to_list         ; 4
+sc_b1:          ldd     0,x             ; 5
+                beq     sd_end          ; 3
+                cmpa    #$FF            ; 2
+                bne     sc_ent          ; 3
+                ldx     2,x             ; (a jump: to another list)
+                bra     sc_b1
+sc_ent:         ldaa    2,x             ; 4  times round
+                staa    to_pass         ; 3
+                ldaa    3,x             ; 4  the keys watched
+                staa    to_km           ; 3
+                ldaa    4,x             ; 4  let go: on?
+                staa    to_rel          ; 3
+                ldaa    7,x             ; 4  least times round
+                staa    to_least        ; 3
+                ldd     5,x             ; 5  if stopped
+                std     to_stop         ; 4
+                stx     to_lp           ; 4
+                ldx     0,x             ; 5  the loop
+                ldd     0,x             ; 5
+                std     to_st           ; 4
+                ldd     2,x             ; 5
+                std     to_cnt          ; 4
+                ldx     to_lp           ; 4
+                ldab    #8              ; 2
+                abx                     ; 3
+                stx     to_list         ; 4
+                lds     to_st           ; 4
+                ldx     to_cnt          ; 4
+                jmp     sd_top          ; 3
+sd_end:         lds     to_sp
+                clr     VDG
                 rts
-sd_key:         sts     to_rsp
-                stx     to_rx
-                GAPON
-                lds     to_sp
+; sd_key: the keys changed (A: the rows as now).  A key let go, where that
+; goes on: watched as now.  Else the list stops: this time round finished
+; (or its least times round), then its stop list; and which key it was is
+; found, one column a group of bytes (to_kq made $FF: sd_key every group),
+; for key_got (a tap may be over before the sound is).  All within the
+; loop: a few cycles' hold of a bit now and then, never a pause.
+sd_key:         tst     to_scan
+                bne     sk_scan
+                tst     to_rel
+                beq     sk_stop
+                cmpa    #ROWS
+                bne     sk_stop
+                staa    to_kq           ; (let go: on)
+                jmp     sd_cont
+sk_stop:        ldd     to_stop
+                std     to_list
+                ldab    to_pass         ; times round done: 0 - left (a
+                negb                    ; ... list's tone plays 256: 0)
+                cmpb    to_least
+                bcc     sk_one          ; (enough)
+                ldaa    to_least
+                sba                     ; (the rest of the least)
+                bra     sk_f1
+sk_one:         ldaa    #1              ; (this one, to its end)
+sk_f1:          staa    to_pass
+                ldaa    #$FE            ; which key: the first column
+                staa    to_scan
+                staa    P1DAT
+                ldaa    #ROWS
+                staa    to_km
+                ldaa    #$FF            ; (never so: here again next group)
+                staa    to_kq
+                jmp     sd_cont
+sk_scan:        cmpa    #ROWS           ; a key down in this column?
+                bne     sk_hit
+                ldaa    to_scan         ; no: the next
                 sec
-                rts
-; sd_resume: on from where sd_play stopped (as sd_play)
-sd_resume:      sts     to_sp
-                lds     to_rsp
-                ldx     to_rx
-                GAPOFF
+                rola
+                staa    to_scan
+                bcc     sk_end          ; (none: all eight seen)
+                staa    P1DAT
+                jmp     sd_cont
+sk_hit:         staa    to_krow         ; its rows,
+                ldaa    to_scan
+                staa    to_kcol         ; ... its column
+sk_end:         clr     to_scan
+                clr     to_km           ; (no more watching)
+                clr     to_kq
+                clr     P1DAT           ; (all columns strobed again)
                 jmp     sd_cont
 
 ; tone2: X = loops (not 0): the two square voices (to_i1, to_i2), 58 cycles
@@ -664,51 +669,51 @@ s_square:       fcc     "WAVE: SQUARE"
                 fcb     0
 
 ; ---------------------------------------------------------------- the tones
-; a digit: the square voices' steps and least length in loops; its sine tone
+; a digit: the square voices' steps and least length in loops; its play list
 DTMF            macro   lo,hi,sd
                 fdb     STEP(hi), STEP(lo), LOOPS(60), sd  ; (voice 1: high group)
                 endm
-dtmf_dig:       DTMF    941,1336,sd_dtmf_0
-                DTMF    697,1209,sd_dtmf_1
-                DTMF    697,1336,sd_dtmf_2
-                DTMF    697,1477,sd_dtmf_3
-                DTMF    770,1209,sd_dtmf_4
-                DTMF    770,1336,sd_dtmf_5
-                DTMF    770,1477,sd_dtmf_6
-                DTMF    852,1209,sd_dtmf_7
-                DTMF    852,1336,sd_dtmf_8
-                DTMF    852,1477,sd_dtmf_9
-dtmf_star:      DTMF    941,1209,sd_dtmf_star
-dtmf_hash:      DTMF    941,1477,sd_dtmf_hash
-dtmf_a:         DTMF    697,1633,sd_dtmf_a
-dtmf_b:         DTMF    770,1633,sd_dtmf_b
-dtmf_c:         DTMF    852,1633,sd_dtmf_c
-dtmf_d:         DTMF    941,1633,sd_dtmf_d
+dtmf_dig:       DTMF    941,1336,sdd_dtmf_0
+                DTMF    697,1209,sdd_dtmf_1
+                DTMF    697,1336,sdd_dtmf_2
+                DTMF    697,1477,sdd_dtmf_3
+                DTMF    770,1209,sdd_dtmf_4
+                DTMF    770,1336,sdd_dtmf_5
+                DTMF    770,1477,sdd_dtmf_6
+                DTMF    852,1209,sdd_dtmf_7
+                DTMF    852,1336,sdd_dtmf_8
+                DTMF    852,1477,sdd_dtmf_9
+dtmf_star:      DTMF    941,1209,sdd_dtmf_star
+dtmf_hash:      DTMF    941,1477,sdd_dtmf_hash
+dtmf_a:         DTMF    697,1633,sdd_dtmf_a
+dtmf_b:         DTMF    770,1633,sdd_dtmf_b
+dtmf_c:         DTMF    852,1633,sdd_dtmf_c
+dtmf_d:         DTMF    941,1633,sdd_dtmf_d
 MF              macro   a,b,ms,sd
                 fdb     STEP(a), STEP(b), LOOPS(ms), sd
                 endm
-mf_dig:         MF      1300,1500,68,sd_mf_0
-                MF      700,900,68,sd_mf_1
-                MF      700,1100,68,sd_mf_2
-                MF      900,1100,68,sd_mf_3
-                MF      700,1300,68,sd_mf_4
-                MF      900,1300,68,sd_mf_5
-                MF      1100,1300,68,sd_mf_6
-                MF      700,1500,68,sd_mf_7
-                MF      900,1500,68,sd_mf_8
-                MF      1100,1500,68,sd_mf_9
-mf_kp:          MF      1100,1700,100,sd_mf_kp
-mf_st:          MF      1500,1700,68,sd_mf_st
-; a call progress tone: the square voices' steps and time on in loops; its
-; sine tone (times round on, and quiet's loops off: the off for both)
-CP              macro   a,b,on,sd
-                fdb     STEP(a), STEP(b), LOOPS(on), sd
+mf_dig:         MF      1300,1500,68,sdd_mf_0
+                MF      700,900,68,sdd_mf_1
+                MF      700,1100,68,sdd_mf_2
+                MF      900,1100,68,sdd_mf_3
+                MF      700,1300,68,sdd_mf_4
+                MF      900,1300,68,sdd_mf_5
+                MF      1100,1300,68,sdd_mf_6
+                MF      700,1500,68,sdd_mf_7
+                MF      900,1500,68,sdd_mf_8
+                MF      1100,1500,68,sdd_mf_9
+mf_kp:          MF      1100,1700,100,sdd_mf_kp
+mf_st:          MF      1500,1700,68,sdd_mf_st
+; a call progress tone: the square voices' steps, on and off in loops (off
+; less the ramps); its play list
+CP              macro   a,b,on,off,list
+                fdb     STEP(a), STEP(b), LOOPS(on), LOOPS(off), list
                 endm
-cp_dial:        CP      350,440,4000,sd_dial            ; steady
-cp_ring:        CP      440,480,2000,sd_ring            ; 2 s on, 4 s off
-cp_busy:        CP      480,620,500,sd_busy             ; 0.5 s, 0.5 s
-cp_reorder:     CP      480,620,250,sd_reorder          ; 0.25 s, 0.25 s
-cp_2600:        CP      2600,2600,4000,sd_2600          ; steady
+cp_dial:        CP      350,440,4000,0,sdc_dial         ; steady
+cp_ring:        CP      440,480,2000,3960,sdc_ring      ; 2 s on, 4 s off
+cp_busy:        CP      480,620,500,460,sdc_busy        ; 0.5 s, 0.5 s
+cp_reorder:     CP      480,620,250,210,sdc_reorder     ; 0.25 s, 0.25 s
+cp_2600:        CP      2600,2600,4000,0,sdc_2600       ; steady
 
 ; the sine tones and their loops (20K, some in the low segment): made by
 ; tools/tonegen.py
@@ -721,14 +726,13 @@ to_n            rmb     1               ; characters on the dialed line
 to_was          rmb     1               ; the key down last time
 to_p            rmb     2
 to_cp           rmb     2               ; the call progress tone playing
-to_sd           rmb     2               ; the sine tone playing
 to_s            rmb     2               ; puts: the string,
 to_d            rmb     2               ; ... the screen
 to_l            rmb     2               ; draw: the line table
 to_up           rmb     1               ; the sound up ($FF) or off (0)
 to_kk           rmb     2               ; the ramps: to_km and to_kq, kept
 to_off          rmb     2               ; a cadence's off
-to_kcol         rmb     1               ; key_grab: the column,
+to_kcol         rmb     1               ; key_grab, sd_key: the column,
 to_krow         rmb     1               ; ... its rows
 to_i2           rmb     2               ; voice 2's step (extended: the loop's
                                         ; cycle count needs it so)

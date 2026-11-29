@@ -33,11 +33,11 @@ CLOCK = 3579545 / 4             # the MC-10's E clock (Hz)
 BIT, NEXT, GROUP, WRAP = 10, 12, 34, 51
 GROUP_CYCLES = 4 * (7 * BIT + NEXT) - NEXT + GROUP     # 350
 
-# The bits' noise must go somewhere: kept low below 4 kHz, and lowish to
-# 12 kHz (sdopt's trellis filters at FC, its polish weighs the error fully
-# to BAND and at WOUT to TOP); above 12 kHz, where ears and small speakers
-# are least keen, it can't be helped.
-FC, BAND, TOP, WOUT = 6000, 4000, 12000, 0.03
+# The bits' noise must go somewhere: kept low below 4 kHz and lowish to
+# 8 kHz (sdopt's trellis filters at FC, its polish weighs the error fully
+# to BAND and at WOUT to TOP); above 8 kHz it can't be helped.  (Pushing it
+# above 12 kHz instead costs 6 dB more at 4-8 kHz: louder to the ear.)
+FC, BAND, TOP, WOUT = 4000, 4000, 8000, 0.1
 
 
 def holds(groups):
@@ -76,7 +76,8 @@ def best_groups(freqs, lo, hi, tol, durs=()):
     return best[1]
 
 
-G_LO, G_HI, TOL = 80, 260, 2.0
+G_LO, G_HI, TOL = 80, 260, 2.5
+ROWS = 0x3F                     # the keyboard's row bits
 LOW_SIZE = 0x2000 - 0x0400       # the low segment (layout.inc LOW..LOW_END)
 
 # The loops: name, then (frequency, amplitude).  DTMF's high group is sent
@@ -96,42 +97,52 @@ LOOPS = ([('dtmf_' + n, [(hi, HI), (lo, LO)]) for n, lo, hi in DTMF] +
          [('mf_' + n, [(a, EQ), (b, EQ)]) for n, a, b in MF] +
          [('dial', [(350, EQ), (440, EQ)]), ('ring', [(440, EQ), (480, EQ)]),
           ('busy', [(480, EQ), (620, EQ)]), ('2600', [(2600, 0.8)]),
-          ('rampup', []), ('rampdn', [])])
+          ('rampup', []), ('rampdn', []), ('off', [])])
 
-# The tones the program plays: name, its loop, how long (ms): a digit's
-# least length, or a call progress tone's time on (0: steady); and its time
-# off: the speaker off, between a ramp down and a ramp up.
-TONES = ([('dtmf_' + n, 'dtmf_' + n, 60, 0) for n, _, _ in DTMF] +
-         [('mf_' + n, 'mf_' + n, 100 if n == 'kp' else 68, 0) for n, _, _ in MF] +
-         [('dial', 'dial', 0, 0), ('ring', 'ring', 2000, 4000),
-          ('busy', 'busy', 500, 500), ('reorder', 'busy', 250, 250),
-          ('2600', '2600', 0, 0),
-          ('rampup', 'rampup', 1, 0), ('rampdn', 'rampdn', 1, 0)])
+# The digits: name, loop, least length (ms).  The call progress tones:
+# name, loop, time on (0: steady), time off (ms).
+DIGITS = ([('dtmf_' + n, 'dtmf_' + n, 60) for n, _, _ in DTMF] +
+          [('mf_' + n, 'mf_' + n, 100 if n == 'kp' else 68) for n, _, _ in MF])
+CADENCES = [('dial', 'dial', 0, 0), ('ring', 'ring', 2000, 4000),
+            ('busy', 'busy', 500, 500), ('reorder', 'busy', 250, 250),
+            ('2600', '2600', 0, 0)]
 
-
-# Not tones: the ramps before and after each tone.  A ramp eases the
-# speaker's mean level (smootherstep) between off (-1), where it rests, and
-# the middle (0), where a tone's bits sit: a jump would be a thump through
-# the speaker's capacitor.  Its bits come from sdopt too (modes 1 and 2), so
-# its noise lies as high as a tone's: a plain sigma-delta's ramp hisses.
-RAMP_G = 204                    # 71,417 cycles: 79.8 ms
+# Not tones.  The ramps before and after each sound ease the speaker's mean
+# level (smootherstep) between off (-1), where it rests, and the middle (0),
+# where a tone's bits sit: a jump would be a thump through the speaker's
+# capacitor.  Their bits come from sdopt too (modes 1 and 2), noise shaped
+# as a tone's.  'off' is a loop of the speaker off: a cadence's quiet.
+RAMP_G = 51                     # 17,867 cycles: 20.0 ms
+OFF_G = 16                      # 5,617 cycles: 6.28 ms
 SPECIAL = {'rampup': 1, 'rampdn': 2}
 RAMP_LF, RAMP_GLF = 300, 100    # sdopt's low path for a ramp (Hz, weight)
-SQ_LOOP = 58                    # cycles a loop of tone2 (the off's silence)
+
+# sd_run goes from one passage to the next within its loop, never pausing:
+# from the last speaker write of one to the first of the next is HANDOVER
+# cycles (sd_chain in bench/tones.asm; check it there).  A loop's last bit
+# is 0, held HANDOVER - WRAP cycles longer than at a wrap: the ramp down
+# that follows allows for it.  A ramp's own last bit is held HANDOVER.
+HANDOVER = 153
 
 
 def make(job):
     sdopt, name, tl = job
+    if name == 'off':
+        return name, OFF_G, [0] * (4 * OFF_G)
     mode = SPECIAL.get(name, 0)
     if mode:
         g = RAMP_G
     else:
-        durs = [ms for _, loop, ms, _ in TONES if loop == name and ms >= 200]
+        durs = [ms for _, loop, ms, _ in CADENCES if loop == name and ms >= 200]
         g = best_groups([f for f, _ in tl], G_LO, G_HI, TOL, durs)
     h = holds(g)
+    pre = 0
+    if mode:
+        h[-1] = HANDOVER
+        pre = 0
     cyc = loop_cycles(g)
-    inp = ['%d %d %r %r %r %r %r %d %r %r' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
-                                             mode, RAMP_LF, RAMP_GLF),
+    inp = ['%d %d %r %r %r %r %r %d %r %r %d' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
+                                                mode, RAMP_LF, RAMP_GLF, pre),
            ' '.join(map(str, h))]
     inp += ['%d %r' % (round(f * cyc / CLOCK), a) for f, a in tl]
     out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,
@@ -139,6 +150,85 @@ def make(job):
     assert len(out) == len(h)
     by = [int(out[i:i + 8], 2) for i in range(0, len(out), 8)]
     return name, g, by
+
+
+# A bridge joins a ramp and a tone seamlessly (the noise shaping of things
+# made apart would not join: a burst of hiss): free bits between the bits
+# played before and after it, chosen knowing both, and fading the tone in
+# (or out) over its length: a soft start (and end), no edge to click.
+BRIDGE_G = 8                    # 2,817 cycles: 3.15 ms
+CONTEXT_G = 16                  # groups either side it is chosen with
+
+
+def bits_of(by):
+    return [(v >> (7 - i)) & 1 for v in by for i in range(8)]
+
+
+def ramp_target(n_cycles, up):
+    out = []
+    for c in range(n_cycles):
+        u = (c + 0.5) / n_cycles
+        r = u * u * u * (u * (6 * u - 15) + 10)
+        out.append(r - 1 if up else -r)
+    return out
+
+
+def bridge(job):
+    """A bridge for loop `name`: up (ramp up, it, the loop) or down."""
+    sdopt, name, tl, loops, up = job
+    g, by = loops[name]
+    T = loop_cycles(g)
+    ks = [(round(f * T / CLOCK), a) for f, a in tl]
+
+    def tone(t):
+        return sum(a * math.sin(2 * math.pi * k * (t + 0.5) / T) for k, a in ks)
+    hb = holds(BRIDGE_G)
+    hb[-1] = HANDOVER
+    nb = len(hb)
+    cb = sum(hb)
+    ctx = CONTEXT_G * 32
+    hl, bl = holds(g), bits_of(by)
+    gr, br = RAMP_G, bits_of(loops['rampup' if up else 'rampdn'][1])
+    hr = holds(gr)
+    hr[-1] = HANDOVER
+    rt = ramp_target(sum(hr), up)
+    if up:
+        # before: the ramp up's end; after: the loop's start
+        h0, b0 = hr[-ctx:], br[-ctx:]
+        x0 = rt[sum(hr) - sum(h0):]
+        h1, b1 = hl[:ctx], bl[:ctx]
+        x1 = [tone(t) for t in range(sum(h1))]
+        xb = []
+        for c in range(cb):
+            u = (c + 0.5) / cb
+            xb.append((0.5 - 0.5 * math.cos(math.pi * u)) * tone(c - cb))
+    else:
+        # before: the loop's end (its last bit held HANDOVER); after: the
+        # ramp down's start
+        h0, b0 = hl[-ctx:], bl[-ctx:]
+        h0 = h0[:-1] + [HANDOVER]
+        t0 = T - sum(hl[-ctx:])
+        x0 = [tone(t0 + t) for t in range(sum(h0))]
+        tb = T - WRAP + HANDOVER
+        xb = []
+        for c in range(cb):
+            u = (c + 0.5) / cb
+            xb.append((0.5 + 0.5 * math.cos(math.pi * u)) * tone(tb + c))
+        h1, b1 = hr[:ctx], br[:ctx]
+        x1 = rt[:sum(h1)]
+    h = h0 + hb + h1
+    fix = b0 + [2] * nb + b1
+    x = x0 + xb + x1
+    inp = ['%d 0 %r %r %r %r %r 3 %r %r 0' % (len(h), FC, BAND, TOP, WOUT, CLOCK,
+                                           RAMP_LF, RAMP_GLF),
+           ' '.join(map(str, h)), ' '.join(map(str, fix)),
+           ' '.join('%.5f' % v for v in x)]
+    out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,
+                         capture_output=True, text=True).stdout.strip()
+    bits = out[len(h0):len(h0) + nb]
+    assert out[:len(h0)] == ''.join(map(str, b0))
+    by = [int(bits[i:i + 8], 2) for i in range(0, nb, 8)]
+    return ('bu_' if up else 'bd_') + name, BRIDGE_G, by
 
 
 def nice():
@@ -152,6 +242,12 @@ def main():
     with Pool(min(jobs, 8), initializer=nice) as pool:
         loops = {name: (g, by) for name, g, by in
                  pool.map(make, [(sdopt, n, tl) for n, tl in LOOPS])}
+        tones = [(n, tl) for n, tl in LOOPS if tl]
+        bridges = pool.map(bridge, [(sdopt, n, tl, loops, up)
+                                    for n, tl in tones for up in (True, False)])
+    for name, g, by in bridges:
+        loops[name] = (g, by)
+    allloops = [n for n, _ in LOOPS] + [n for n, _, _ in bridges]
     if report:
         size = 0
         for name, tl in LOOPS:
@@ -162,26 +258,94 @@ def main():
                     '%d %+.1fc' % (f, cents(f, g)) for f, _ in tl)))
         print('total %d bytes' % size)
         return
+    ms = {name: loop_cycles(g) / CLOCK * 1000 for name, (g, _) in loops.items()}
     out = ['; tones_sd.inc: made by tools/tonegen.py (do not edit)',
            ';',
-           '; a tone: fdb its loop (less 1: the player pulls it), the loop\'s',
-           '; groups of 4 bytes; fcb times round on (0: 256); fdb the off\'s',
-           '; silence between its ramps, in tone2\'s loops (0: none)']
-    tr = loop_cycles(RAMP_G) / CLOCK * 1000
-    for name, loop, ms, off in TONES:
-        g, _ = loops[loop]
-        t = loop_cycles(g) / CLOCK * 1000
-        # (a digit: at least its least length; a cadence: nearest its time)
-        times = 0 if ms == 0 else max(1, math.ceil(ms / t) if ms < 200 else round(ms / t))
-        offs = round((off - 2 * tr) * CLOCK / 1000 / SQ_LOOP) if off else 0
-        out.append('%-15s fdb     sdl_%s-1, %d' % ('sd_' + name + ':', loop, g))
-        out.append('                fcb     %d' % times)
-        out.append('                fdb     %d%s' % (offs, '' if ms < 2 else
-                   '               ; %.1f ms on, %.1f off' % (
-                       times * t, offs * SQ_LOOP / CLOCK * 1000 + 2 * tr)))
+           '; sdr_LOOP: a loop: fdb its bits (less 1: the player pulls them),',
+           '; its groups of 4 bytes.',
+           ';',
+           '; Play lists, for sd_run (see bench/tones.asm): each entry fdb a',
+           '; loop; fcb times round (0: 256), the keys watched (mask), a key',
+           '; let go goes on (1) or stops (0); fdb the list to go on with if a',
+           '; key stops it; fcb the least times round before stopping.',
+           '; fdb $FF00, LIST: go on with LIST.  fdb 0: the end.']
+    for name in allloops:
+        out.append('%-15s fdb     sdl_%s-1, %d' % ('sdr_' + name + ':', name, loops[name][0]))
+
+    def entry(loop, times, km, rel, stop, least):
+        out.append('                fdb     sdr_%s' % loop)
+        out.append('                fcb     %d, $%02X, %d' % (times, km, rel))
+        out.append('                fdb     %s' % stop)
+        out.append('                fcb     %d' % least)
+
+    def goto(label):
+        out.append('                fdb     $FF00, %s' % label)
+
+    def end():
+        out.append('                fdb     0')
+    out.append('SDD_HELD        equ     42              ; (a digit\'s list held)')
+    out.append('sd_stopdn:')                        # stopped in a ramp up
+    entry('rampdn', 1, 0, 0, 'sd_endl', 0)
+    out.append('sd_endl:        fdb     0')
+    out.append('sd_upl:')                           # the ramps alone (square)
+    entry('rampup', 1, 0, 0, 'sd_endl', 0)
+    end()
+    out.append('sd_dnl:')
+    entry('rampdn', 1, 0, 0, 'sd_endl', 0)
+    end()
+    for name, _ in LOOPS:                           # stopped in a tone: its
+        if name in loops and ('bd_' + name) in loops:   # ... bridge down
+            out.append('sds_%s:' % name)
+            entry('bd_' + name, 1, 0, 0, 'sd_endl', 0)
+            entry('rampdn', 1, 0, 0, 'sd_endl', 0)
+            end()
+    for name, loop, least in DIGITS:
+        n = max(1, math.ceil(least / ms[loop]))
+        out.append('; %s: at least %d times round (%.0f ms)' % (name, n, n * ms[loop]))
+        out.append('sdd_%s:' % name)                   # (its key up already)
+        entry('rampup', 1, 0, 0, 'sd_endl', 0)
+        entry('bu_' + loop, 1, 0, 0, 'sd_endl', 0)
+        entry(loop, n, 0, 0, 'sd_endl', 0)
+        entry('bd_' + loop, 1, 0, 0, 'sd_endl', 0)
+        entry('rampdn', 1, 0, 0, 'sd_endl', 0)
+        end()
+        out.append('sdd_%s_h:' % name)                 # (held: SDD_HELD on)
+        entry('rampup', 1, ROWS, 0, 'sdd_%s_s' % name, 0)
+        entry('bu_' + loop, 1, ROWS, 0, 'sdd_%s_s2' % name, 0)
+        out.append('sdd_%s_t:' % name)
+        entry(loop, 0, ROWS, 0, 'sds_' + loop, n)
+        goto('sdd_%s_t' % name)
+        out.append('sdd_%s_s:' % name)                 # (let go in the ramp up)
+        entry('bu_' + loop, 1, 0, 0, 'sd_endl', 0)
+        out.append('sdd_%s_s2:' % name)                # (... in the bridge up)
+        entry(loop, n, 0, 0, 'sd_endl', 0)
+        entry('bd_' + loop, 1, 0, 0, 'sd_endl', 0)
+        entry('rampdn', 1, 0, 0, 'sd_endl', 0)
+        end()
+    for name, loop, on, off in CADENCES:
+        out.append('sdc_%s:' % name)
+        entry('rampup', 1, ROWS, 1, 'sd_stopdn', 0)
+        entry('bu_' + loop, 1, ROWS, 1, 'sds_' + loop, 0)
+        if not on:
+            out.append('sdc_%s_t:' % name)
+            entry(loop, 0, ROWS, 1, 'sds_' + loop, 0)
+            goto('sdc_%s_t' % name)
+            continue
+        n = round(on / ms[loop])
+        tb = loop_cycles(BRIDGE_G) / CLOCK * 1000
+        q = round((off - 2 * ms['rampup'] - 2 * tb) / ms['off'])
+        out.append('; %.1f ms on (and %.1f of bridges), %.1f off' % (
+            n * ms[loop], 2 * tb, q * ms['off'] + 2 * ms['rampup']))
+        entry(loop, n, ROWS, 1, 'sds_' + loop, 0)
+        entry('bd_' + loop, 1, ROWS, 1, 'sd_stopdn', 0)
+        entry('rampdn', 1, ROWS, 1, 'sd_endl', 0)
+        while q > 0:
+            entry('off', min(q, 255), ROWS, 1, 'sd_endl', 0)
+            q -= min(q, 255)
+        goto('sdc_%s' % name)
     # the loops: as many as fit in the low segment (7K), the rest here
     low, here, room = [], [], LOW_SIZE
-    for name, _ in LOOPS:
+    for name in allloops:
         n = len(loops[name][1])
         if n <= room:
             low.append(name)

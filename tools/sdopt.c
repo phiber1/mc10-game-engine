@@ -26,7 +26,18 @@
  * feels the mean drifting off (the first path alone can't: it would rather
  * leave the speaker off than add the lone pulses a low mean needs).
  *
- * stdin (text):  n ntones fc band top wout clock mode flf glf
+ * A loop's last bit is always 0 (the player's handover to what follows
+ * holds it longer: knowing its level, the next passage can allow for it);
+ * `pre` cycles of the speaker off are taken to come before a passage.
+ *
+ * Mode 3, a bridge: free bits between fixed ones (what is played before
+ * and after it), aiming at a target given cycle by cycle (a tone faded in
+ * or out): the joins are seamless, the noise shaping running through them.
+ *   stdin:  n 0 fc band top wout clock 3 flf glf 0
+ *           d[0..n-1]; then n codes (0, 1: a fixed bit; 2: free); then
+ *           the target, one value a cycle
+ *
+ * stdin (text):  n ntones fc band top wout clock mode flf glf pre
  *                d[0..n-1]                   (cycles a bit)
  *                ntones lines: cycles amplitude   (sine cycles a loop)
  * stdout:        the n bits, 0/1, one line
@@ -37,9 +48,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef M
-#define M 64                    /* paths kept */
-#endif
+#define MMAX 512                /* paths kept, at most */
+static int M = 64;              /* paths kept (a bridge: MMAX) */
 #define PASSES 3                /* the trellis's times round the loop */
 
 typedef struct { double z[3][2]; double cost; int node; } path;
@@ -74,10 +84,10 @@ static int bycost(const void *a, const void *b)
 
 int main(void)
 {
-    int n, nt, mode;
+    int n, nt, mode, pre;
     double fc, band, top, wout, clock, flf, glf;
-    if (scanf("%d %d %lf %lf %lf %lf %lf %d %lf %lf", &n, &nt, &fc, &band, &top, &wout,
-              &clock, &mode, &flf, &glf) != 10)
+    if (scanf("%d %d %lf %lf %lf %lf %lf %d %lf %lf %d", &n, &nt, &fc, &band, &top, &wout,
+              &clock, &mode, &flf, &glf, &pre) != 11)
         return 1;
     int *d = malloc(n * sizeof *d), *start = malloc(n * sizeof *start);
     int cycles = 0;
@@ -86,13 +96,20 @@ int main(void)
         start[i] = cycles;
         cycles += d[i];
     }
-    int *tc = malloc(nt * sizeof *tc);
-    double *ta = malloc(nt * sizeof *ta);
+    int *tc = malloc((nt + 1) * sizeof *tc);
+    double *ta = malloc((nt + 1) * sizeof *ta);
     for (int j = 0; j < nt; j++) if (scanf("%d %lf", &tc[j], &ta[j]) != 2) return 1;
+    int *fix = malloc(n * sizeof *fix);
+    for (int i = 0; i < n; i++) fix[i] = 2;
+    double *x = malloc(cycles * sizeof *x);
+    if (mode == 3) {                            /* a bridge */
+        M = MMAX;
+        for (int i = 0; i < n; i++) if (scanf("%d", &fix[i]) != 1) return 1;
+        for (int c = 0; c < cycles; c++) if (scanf("%lf", &x[c]) != 1) return 1;
+    }
 
     /* the target, cycle by cycle */
-    double *x = malloc(cycles * sizeof *x);
-    for (int c = 0; c < cycles; c++) {
+    for (int c = 0; c < cycles && mode != 3; c++) {
         double v = 0;
         for (int j = 0; j < nt; j++) v += ta[j] * sin(2 * M_PI * tc[j] * (c + 0.5) / cycles);
         double u = (c + 0.5) / cycles, r = u * u * u * (u * (6 * u - 15) + 10);
@@ -103,20 +120,29 @@ int main(void)
     for (int q = 0; q < 2; q++)
         lowpass(B[q], fc, 1 / (2 * cos(M_PI * (2 * q + 1) / 8)), clock);
     if (mode) lowpass(B[2], flf, M_SQRT1_2, clock);
+    if (mode == 3) mode = 1;                    /* (a passage, as a ramp) */
 
     /* ---- 1: the trellis */
     long steps = (long)n * (mode ? 1 : PASSES);
     int *par = malloc(steps * 2 * M * sizeof *par);
     unsigned char *bit = malloc(steps * 2 * M);
-    static path cur[M], nxt[2 * M];
+    static path cur[MMAX], nxt[2 * MMAX];
     int ncur = 1;
     memset(cur, 0, sizeof cur);
     cur[0].node = -1;
+    for (int c = 0; c < pre; c++) {             /* what came before: off */
+        double u = -1.0 - x[0];
+        double e = filt(cur[0].z, u);
+        if (mode) biquad(B[2], cur[0].z[2], u);
+        (void)e;
+    }
     long nodes = 0;
     for (long s = 0; s < steps; s++) {
         int i = s % n, nn = 0;
         for (int p = 0; p < ncur; p++)
             for (int b = 0; b < 2; b++) {
+                if (!mode && i == n - 1 && b) continue;   /* (a loop ends on 0) */
+                if (fix[i] != 2 && b != fix[i]) continue; /* (a fixed bit) */
                 path q = cur[p];
                 double y = b ? 1.0 : -1.0;
                 for (int c = 0; c < d[i]; c++) {
@@ -169,7 +195,7 @@ int main(void)
     }
     for (int pass = 0; pass < 200; pass++) {
         int flips = 0;
-        for (int i = 0; i < n; i++) {           /* single bits */
+        for (int i = 0; i < n - 1; i++) {       /* single bits (not the last) */
             const double complex *e = E + (size_t)i * H;
             double dot = 0;
             for (int k = 0; k < H; k++) dot += W[k] * creal(conj(R[k]) * e[k]);
@@ -179,8 +205,8 @@ int main(void)
                 flips++;
             }
         }
-        for (int i = 0; i < n; i++) {           /* neighbors swapped */
-            int j = (i + 1) % n;
+        for (int i = 0; i < n - 2; i++) {       /* neighbors swapped (not the last) */
+            int j = i + 1;
             if (s[i] == s[j]) continue;
             const double complex *e = E + (size_t)i * H, *f = E + (size_t)j * H;
             double dot = 0, qq = 0;
