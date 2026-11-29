@@ -112,45 +112,26 @@ TONES = ([('dtmf_' + n, 'dtmf_' + n, 60, 0) for n, _, _ in DTMF] +
 # Not tones: the ramps before and after each tone.  A ramp eases the
 # speaker's mean level (smootherstep) between off (-1), where it rests, and
 # the middle (0), where a tone's bits sit: a jump would be a thump through
-# the speaker's capacitor.  Its bits come from a first-order sigma-delta
-# worked in true time (so the mean follows exactly), lightly dithered (so a
-# thin stream of bits doesn't sing as it thickens).
+# the speaker's capacitor.  Its bits come from sdopt too (modes 1 and 2), so
+# its noise lies as high as a tone's: a plain sigma-delta's ramp hisses.
 RAMP_G = 204                    # 71,417 cycles: 79.8 ms
-SPECIAL = {'rampup': 1, 'rampdn': -1}
+SPECIAL = {'rampup': 1, 'rampdn': 2}
+RAMP_LF, RAMP_GLF = 300, 100    # sdopt's low path for a ramp (Hz, weight)
 SQ_LOOP = 58                    # cycles a loop of tone2 (the off's silence)
-ORDER2, DITHER = 1.5, 0.0
-
-
-def ramp(g, way):
-    import random
-    rnd = random.Random(1)
-    h = holds(g)
-    total = sum(h)
-    bits, u1, u2, y, t = [], 0.0, 0.0, -1, 0
-    for d in h:
-        u = (t + d / 2) / total
-        r = u * u * u * (u * (6 * u - 15) + 10)
-        x = (r - 1) if way > 0 else -r
-        w = d / BIT                         # (a bit's weight: how long held)
-        u1 += w * (x - y)
-        u2 += w * (u1 - ORDER2 * y)
-        y = 1 if u2 + rnd.uniform(-DITHER, DITHER) > 0 else -1
-        bits.append(1 if y > 0 else 0)
-        t += d
-    # (a bit chosen at the end of one hold is held through the next)
-    bits = bits[:1] * 0 + [0] + bits[:-1]
-    return [int(''.join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8)]
 
 
 def make(job):
     sdopt, name, tl = job
-    if name in SPECIAL:
-        return name, RAMP_G, ramp(RAMP_G, SPECIAL[name])
-    durs = [ms for _, loop, ms, _ in TONES if loop == name and ms >= 200]
-    g = best_groups([f for f, _ in tl], G_LO, G_HI, TOL, durs)
+    mode = SPECIAL.get(name, 0)
+    if mode:
+        g = RAMP_G
+    else:
+        durs = [ms for _, loop, ms, _ in TONES if loop == name and ms >= 200]
+        g = best_groups([f for f, _ in tl], G_LO, G_HI, TOL, durs)
     h = holds(g)
     cyc = loop_cycles(g)
-    inp = ['%d %d %r %r %r %r %r' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK),
+    inp = ['%d %d %r %r %r %r %r %d %r %r' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
+                                             mode, RAMP_LF, RAMP_GLF),
            ' '.join(map(str, h))]
     inp += ['%d %r' % (round(f * cyc / CLOCK), a) for f, a in tl]
     out = subprocess.run([sdopt], input='\n'.join(inp) + '\n', check=True,

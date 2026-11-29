@@ -19,7 +19,14 @@
  *    swapped, while that lowers the total.  The tones' phases are taken
  *    from the trellis's bits: only their amplitudes matter.
  *
- * stdin (text):  n ntones fc band top wout clock
+ * A ramp (mode 1 up, 2 down; flf, glf) is not a loop but a passage: the
+ * speaker's mean eased (smootherstep) from off (-1) to the middle (0) or
+ * back, with no tones.  Only the trellis runs, once, from rest; its error
+ * filter gains a second path, a low-pass at flf Hz weighed glf, so that it
+ * feels the mean drifting off (the first path alone can't: it would rather
+ * leave the speaker off than add the lone pulses a low mean needs).
+ *
+ * stdin (text):  n ntones fc band top wout clock mode flf glf
  *                d[0..n-1]                   (cycles a bit)
  *                ntones lines: cycles amplitude   (sine cycles a loop)
  * stdout:        the n bits, 0/1, one line
@@ -35,19 +42,28 @@
 #endif
 #define PASSES 3                /* the trellis's times round the loop */
 
-typedef struct { double z[2][2]; double cost; int node; } path;
+typedef struct { double z[3][2]; double cost; int node; } path;
 
-static double B[2][5];          /* the filter: two biquads, b0 b1 b2 a1 a2 */
+static double B[3][5];          /* the filters: biquads, b0 b1 b2 a1 a2 */
 
-static double filt(double z[2][2], double u)
+static double biquad(const double *b, double *z, double u)
 {
-    for (int q = 0; q < 2; q++) {
-        double y = B[q][0] * u + z[q][0];
-        z[q][0] = B[q][1] * u - B[q][3] * y + z[q][1];
-        z[q][1] = B[q][2] * u - B[q][4] * y;
-        u = y;
-    }
-    return u;
+    double y = b[0] * u + z[0];
+    z[0] = b[1] * u - b[3] * y + z[1];
+    z[1] = b[2] * u - b[4] * y;
+    return y;
+}
+
+static double filt(double z[3][2], double u)
+{
+    return biquad(B[1], z[1], biquad(B[0], z[0], u));
+}
+
+static void lowpass(double *b, double fc, double Q, double clock)
+{
+    double K = tan(M_PI * fc / clock), nm = 1 / (1 + K / Q + K * K);
+    b[0] = K * K * nm; b[1] = 2 * b[0]; b[2] = b[0];
+    b[3] = 2 * (K * K - 1) * nm; b[4] = (1 - K / Q + K * K) * nm;
 }
 
 static int bycost(const void *a, const void *b)
@@ -58,9 +74,10 @@ static int bycost(const void *a, const void *b)
 
 int main(void)
 {
-    int n, nt;
-    double fc, band, top, wout, clock;
-    if (scanf("%d %d %lf %lf %lf %lf %lf", &n, &nt, &fc, &band, &top, &wout, &clock) != 7)
+    int n, nt, mode;
+    double fc, band, top, wout, clock, flf, glf;
+    if (scanf("%d %d %lf %lf %lf %lf %lf %d %lf %lf", &n, &nt, &fc, &band, &top, &wout,
+              &clock, &mode, &flf, &glf) != 10)
         return 1;
     int *d = malloc(n * sizeof *d), *start = malloc(n * sizeof *start);
     int cycles = 0;
@@ -78,19 +95,17 @@ int main(void)
     for (int c = 0; c < cycles; c++) {
         double v = 0;
         for (int j = 0; j < nt; j++) v += ta[j] * sin(2 * M_PI * tc[j] * (c + 0.5) / cycles);
-        x[c] = v;
+        double u = (c + 0.5) / cycles, r = u * u * u * (u * (6 * u - 15) + 10);
+        x[c] = mode == 1 ? v - 1 + r : mode == 2 ? v - r : v;
     }
-    /* the filter (bilinear transform, prewarped) */
-    double K = tan(M_PI * fc / clock);
-    for (int q = 0; q < 2; q++) {
-        double Q = 1 / (2 * cos(M_PI * (2 * q + 1) / 8));
-        double nm = 1 / (1 + K / Q + K * K), b0 = K * K * nm;
-        B[q][0] = b0; B[q][1] = 2 * b0; B[q][2] = b0;
-        B[q][3] = 2 * (K * K - 1) * nm; B[q][4] = (1 - K / Q + K * K) * nm;
-    }
+    /* the filters (bilinear transform, prewarped): 4th-order Butterworth,
+       and for a ramp the low path (2nd order) */
+    for (int q = 0; q < 2; q++)
+        lowpass(B[q], fc, 1 / (2 * cos(M_PI * (2 * q + 1) / 8)), clock);
+    if (mode) lowpass(B[2], flf, M_SQRT1_2, clock);
 
     /* ---- 1: the trellis */
-    long steps = (long)n * PASSES;
+    long steps = (long)n * (mode ? 1 : PASSES);
     int *par = malloc(steps * 2 * M * sizeof *par);
     unsigned char *bit = malloc(steps * 2 * M);
     static path cur[M], nxt[2 * M];
@@ -105,8 +120,13 @@ int main(void)
                 path q = cur[p];
                 double y = b ? 1.0 : -1.0;
                 for (int c = 0; c < d[i]; c++) {
-                    double e = filt(q.z, y - x[start[i] + c]);
+                    double u = y - x[start[i] + c];
+                    double e = filt(q.z, u);
                     q.cost += e * e;
+                    if (mode) {
+                        double l = biquad(B[2], q.z[2], u);
+                        q.cost += glf * l * l;
+                    }
                 }
                 par[nodes] = q.node;
                 bit[nodes] = b;
@@ -120,6 +140,8 @@ int main(void)
     int *s = malloc(n * sizeof *s);
     long node = cur[0].node;
     for (int i = n - 1; i >= 0; i--) { s[i] = bit[node] ? 1 : -1; node = par[node]; }
+
+    if (mode) goto done;
 
     /* ---- 2: the polish */
     int H = (int)(top * cycles / clock);       /* harmonics weighed */
@@ -176,6 +198,7 @@ int main(void)
         }
         if (!flips) break;
     }
+done:
     for (int i = 0; i < n; i++) putchar(s[i] > 0 ? '1' : '0');
     putchar('\n');
     return 0;
