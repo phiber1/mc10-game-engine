@@ -197,15 +197,15 @@ keytab:         fcb     'S'
                 fcb     0
 
 ; SINE: a sound is a play list (tools/tonegen.py writes them: see
-; tones_sd.inc) of loops of bits, each played some times round: a ramp up
-; (the speaker's mean eased from off, where it rests, to the middle, where
-; a tone's bits sit: a jump would thump through the speaker's capacitor),
-; the tone, a ramp down; a cadence's quiet is a loop of the speaker off.
-; sd_run plays a list from start to end without a pause: from one loop to
-; the next, and when a key comes, within its own loop (a pause would leave
-; the speaker at its last bit: off the mean, a click).
+; tones_sd.inc) of loops of bits, each played some times round: a tone
+; (its fade in, from the speaker off, where it rests, to the tone around
+; the middle, played as part of its first time round; its loop; its fade
+; out back to off, run on into after its last); a cadence's quiet is a
+; loop of the speaker off.  sd_run plays a list from start to end without
+; a pause: from one loop to the next, and when a key comes, within its own
+; loop (a pause would leave the speaker at its last bit: a click).
 ;
-; SQUARE: tone2, between the ramps (sd_upl, sd_dnl).
+; SQUARE: tone2, started and stopped as it is (as Geode Runner's jingle).
 
 ; digit: X = a digit's tone (square: two steps, least length in loops; then
 ; its play list): it, while its key is held (or its least length, if longer)
@@ -339,21 +339,11 @@ kt_f1:          inx
 kt_hit:         ldaa    2,x
 kt_r:           rts
 
-; snd_up, snd_dn (square): the ramps alone; snd_dn leaves the speaker off
-snd_up:         ldaa    #$FF
-                staa    to_up
-                ldx     #sd_upl
-                bra     sn_go
-snd_dn:         tst     to_up           ; (once: it may be off already)
-                beq     sn_r
-                clr     to_up
-                ldx     #sd_dnl
-sn_go:          ldd     to_km           ; (the keys watched: kept)
-                std     to_kk
-                jsr     sd_run
-                ldd     to_kk
-                std     to_km
-sn_r:           rts
+; snd_up, snd_dn (square): a square tone starts and stops as it is (its
+; own harmonics cover the step); snd_dn leaves the speaker off
+snd_up:         rts
+snd_dn:         clr     VDG
+                rts
 
 ; sd_run: X = a play list: it, start to end (the speaker off at the end).
 ; Interrupts must be off: the stack pointer reads the loops (pulb).
@@ -361,7 +351,7 @@ sn_r:           rts
 ; The timing is tools/tonegen.py's (it chooses the bits for it): from one
 ; speaker write to the next 10 cycles within a byte, 12 to the next byte,
 ; 34 to the next group of 4 bytes; at the loop's end 35 to the wrap bit,
-; 23 on to the loop's start (40 on into its fade out); from one loop to
+; 23 on to the loop's start (46 on into its fade out); from one loop to
 ; the next, the wrap bit, then sd_chain's writes (tonegen.py's HAND).
 SDBYTE          macro
                 pulb                    ; 4
@@ -407,7 +397,7 @@ sd_wrap:        dec     to_pass         ; 6
                 ldx     to_cnt          ; 4
                 jmp     sd_top          ; 3   (23)
 ; sd_last: its times round done (its last bit and to_wbit as at a wrap):
-; the tone's fade out follows in memory, played on (to_wbit held 40); else,
+; the tone's fade out follows in memory, played on (to_wbit held 46); else,
 ; or after it, the next entry (to_wbit held 14 to the handover's first)
 sd_last:        ldaa    to_wbit         ; 3
                 staa    VDG             ; 4   (35)
@@ -416,6 +406,7 @@ sd_last:        ldaa    to_wbit         ; 3
                 clr     to_tail         ; 6
                 clr     to_tail+1       ; 6
                 inc     to_pass         ; 6   (once more round: the tail)
+                clr     to_wbit         ; 6   (after it: at rest)
                 jmp     sd_top          ; 3
 ; sd_key: the keys changed (A: the rows as now).  A key let go, where that
 ; goes on: watched as now.  Else the list stops: this time round finished
