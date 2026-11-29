@@ -11,6 +11,9 @@
 #   make run-view        a still display of every sprite in a sprite file
 #                        (VIEW=sprites/NAME.spr, default sprites/waves.spr)
 #   make run-cg6demo     CG6 (real colors, NTSC and PAL) on a blue background
+#   make run-split4k     a CG6 band over a CG3 one on a stock 4K MC-10 (no 8K
+#                        mod): the VDG's mode changed mid-picture by the timer
+#                        (A/S, W/Z move the split; see bench/split.asm)
 #
 # StarFall, the first full game built on the engine, lives in its own
 # repository (github phiber1/proj-starfall), with this one as a submodule.
@@ -78,6 +81,12 @@ build/%.c10: build/%.raw build/mkc10
 SEGMENTS := 0400-1FFF 6000-ADFF
 build/%.bin: build/%.p build/p2decb
 	build/p2decb $< $@ $(LOAD) $(SEGMENTS)
+
+# The split-screen demo on a stock 4K machine (no --8k: the VDG sees 4K)
+run-split4k: build/split.bin
+	mkdir -p $(SD)
+	cp $< $(SD)/SPLIT.BIN
+	$(EMU) --mcx32sd --sd $(SD) --type 'RUNM"SPLIT"\n'
 
 # Sprite test variants for visual checking: build/sp_<art><mode>.c10
 #   art m = 16x16 mono (shown without artifact colors), a = 8x8 artifact
