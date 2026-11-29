@@ -35,9 +35,13 @@
 
 #include "layout.inc"
 
-; a frequency (Hz) as the square loop's phase step: f * 65536 * 58 / 894886
-STEP            function f,(f*42475+5000)/10000
-LOOPS           function ms,(ms*15429+500)/1000  ; a length (ms) in loops
+; the square loop: L cycles a time round (58 + a pad, chosen per tone so
+; its harmonics' aliases fall clear of its tones: tn_pad); a frequency (Hz)
+; as its phase step (f * 65536 * L / 894886), a length (ms) in its loops
+STEP            function f,L,(f*L*7323363+50000000)/100000000
+LOOPS           function ms,L,(ms*8949/L+5)/10
+; tn_pad's displacement for a loop of L cycles (61, 63-68)
+PAD             function L,(L=61)*10+(L=63)*9+(L=64)*3+(L=65)*8+(L=66)*2+(L=67)*7+(L=68)*1
 TXT_ON          equ     $40             ; (MC-10 text: bit 6 set shows normally)
 ROWS            equ     $3F             ; the keyboard's row bits at KBD
 
@@ -91,7 +95,7 @@ dokey:
                 cmpa    #'9'
                 bhi     dk_f1
                 suba    #'0'            ; a digit: its tone
-                ldab    #8
+                ldab    #9
                 mul
                 tst     to_mf
                 bne     dk_mf
@@ -223,6 +227,8 @@ dg_s1:          jmp     sd_run
 dg_sq:          stx     to_p            ; square
                 jsr     snd_up
                 ldx     to_p
+                ldaa    8,x             ; (its loop's length)
+                staa    tn_pad+1
                 clr     to_km           ; (the least length: keys not watched)
                 clr     to_kq
                 ldd     0,x
@@ -260,6 +266,8 @@ cadence:
                 bne     cd_key          ; (one was: done next)
                 rts
 cd_sq:          stx     to_cp           ; square
+                ldaa    10,x            ; (its loop's length)
+                staa    tn_pad+1
                 jsr     snd_up
                 bsr     dg_held         ; (the key that chose it, still down?)
 cd_b0:          ldx     to_cp
@@ -539,11 +547,10 @@ sc_ent:         HOFF                    ; 6
 sd_end:         lds     to_sp
                 clr     VDG
                 rts
-; tone2: X = loops (not 0): the two square voices (to_i1, to_i2), 58 cycles
-; a loop, while (KBD and to_km) = to_kq.  Carry clear: the loops done; set:
-; the keys changed (X: the loops left).  Voice 1 shows 33 cycles a loop,
-; voice 2 25: voice 1 is 2.4 dB louder (DTMF's high group: telephones send
-; it about 2 dB hotter).
+; tone2: X = loops (not 0): the two square voices (to_i1, to_i2), L cycles
+; a loop (tn_pad set), while (KBD and to_km) = to_kq.  Carry clear: the
+; loops done; set: the keys changed (X: the loops left).  Voice 1 (the
+; higher) shows 33 cycles a loop, voice 2 the rest.
 tone2:
 tn_b1:          ldd     to_a1           ; 4
                 addd    to_i1           ; 5
@@ -559,8 +566,17 @@ tn_b1:          ldd     to_a1           ; 4
                 std     to_a2           ; 4
                 anda    #$80            ; 2
                 staa    VDG             ; 4
-                dex                     ; 3
-                bne     tn_b1           ; 3   (58)
+tn_pad:         bra     tn_end          ; 3  (patched: PAD(L), into one of
+tn_s2:          nop                     ;    ... two runs: 0, 2-7 cycles
+                nop                     ;    ... more)
+                nop
+                bra     tn_end
+tn_s1:          brn     *
+                nop
+                nop
+                nop
+tn_end:         dex                     ; 3
+                bne     tn_b1           ; 3   (58 + the pad)
                 clc
                 rts
 tn_key:         sec
@@ -729,51 +745,55 @@ s_square:       fcc     "WAVE: SQUARE"
                 fcb     0
 
 ; ---------------------------------------------------------------- the tones
-; a digit: the square voices' steps and least length in loops; its play list
-DTMF            macro   lo,hi,sd
-                fdb     STEP(hi), STEP(lo), LOOPS(60), sd  ; (voice 1: high group)
+; a digit: the square voices' steps (the higher first) and least length in
+; loops, its play list, its square loop's pad
+DTMF            macro   lo,hi,L,sd
+                fdb     STEP(hi,L), STEP(lo,L), LOOPS(60,L), sd
+                fcb     PAD(L)
                 endm
-dtmf_dig:       DTMF    941,1336,sdd_dtmf_0
-                DTMF    697,1209,sdd_dtmf_1
-                DTMF    697,1336,sdd_dtmf_2
-                DTMF    697,1477,sdd_dtmf_3
-                DTMF    770,1209,sdd_dtmf_4
-                DTMF    770,1336,sdd_dtmf_5
-                DTMF    770,1477,sdd_dtmf_6
-                DTMF    852,1209,sdd_dtmf_7
-                DTMF    852,1336,sdd_dtmf_8
-                DTMF    852,1477,sdd_dtmf_9
-dtmf_star:      DTMF    941,1209,sdd_dtmf_star
-dtmf_hash:      DTMF    941,1477,sdd_dtmf_hash
-dtmf_a:         DTMF    697,1633,sdd_dtmf_a
-dtmf_b:         DTMF    770,1633,sdd_dtmf_b
-dtmf_c:         DTMF    852,1633,sdd_dtmf_c
-dtmf_d:         DTMF    941,1633,sdd_dtmf_d
-MF              macro   a,b,ms,sd
-                fdb     STEP(a), STEP(b), LOOPS(ms), sd
+dtmf_dig:       DTMF    941,1336,64,sdd_dtmf_0
+                DTMF    697,1209,68,sdd_dtmf_1
+                DTMF    697,1336,63,sdd_dtmf_2
+                DTMF    697,1477,66,sdd_dtmf_3
+                DTMF    770,1209,68,sdd_dtmf_4
+                DTMF    770,1336,63,sdd_dtmf_5
+                DTMF    770,1477,67,sdd_dtmf_6
+                DTMF    852,1209,67,sdd_dtmf_7
+                DTMF    852,1336,63,sdd_dtmf_8
+                DTMF    852,1477,68,sdd_dtmf_9
+dtmf_star:      DTMF    941,1209,66,sdd_dtmf_star
+dtmf_hash:      DTMF    941,1477,67,sdd_dtmf_hash
+dtmf_a:         DTMF    697,1633,65,sdd_dtmf_a
+dtmf_b:         DTMF    770,1633,65,sdd_dtmf_b
+dtmf_c:         DTMF    852,1633,63,sdd_dtmf_c
+dtmf_d:         DTMF    941,1633,64,sdd_dtmf_d
+MF              macro   a,b,ms,L,sd
+                fdb     STEP(b,L), STEP(a,L), LOOPS(ms,L), sd
+                fcb     PAD(L)
                 endm
-mf_dig:         MF      1300,1500,68,sdd_mf_0
-                MF      700,900,68,sdd_mf_1
-                MF      700,1100,68,sdd_mf_2
-                MF      900,1100,68,sdd_mf_3
-                MF      700,1300,68,sdd_mf_4
-                MF      900,1300,68,sdd_mf_5
-                MF      1100,1300,68,sdd_mf_6
-                MF      700,1500,68,sdd_mf_7
-                MF      900,1500,68,sdd_mf_8
-                MF      1100,1500,68,sdd_mf_9
-mf_kp:          MF      1100,1700,100,sdd_mf_kp
-mf_st:          MF      1500,1700,68,sdd_mf_st
-; a call progress tone: the square voices' steps, on and off in loops (off
-; less the ramps); its play list
-CP              macro   a,b,on,off,list
-                fdb     STEP(a), STEP(b), LOOPS(on), LOOPS(off), list
+mf_dig:         MF      1300,1500,68,67,sdd_mf_0
+                MF      700,900,68,67,sdd_mf_1
+                MF      700,1100,68,63,sdd_mf_2
+                MF      900,1100,68,64,sdd_mf_3
+                MF      700,1300,68,63,sdd_mf_4
+                MF      900,1300,68,66,sdd_mf_5
+                MF      1100,1300,68,66,sdd_mf_6
+                MF      700,1500,68,66,sdd_mf_7
+                MF      900,1500,68,66,sdd_mf_8
+                MF      1100,1500,68,65,sdd_mf_9
+mf_kp:          MF      1100,1700,100,61,sdd_mf_kp
+mf_st:          MF      1500,1700,68,68,sdd_mf_st
+; a call progress tone: the square voices' steps (the higher first), on and
+; off in loops, its play list, its square loop's pad
+CP              macro   a,b,on,off,L,list
+                fdb     STEP(b,L), STEP(a,L), LOOPS(on,L), LOOPS(off,L), list
+                fcb     PAD(L)
                 endm
-cp_dial:        CP      350,440,4000,0,sdc_dial         ; steady
-cp_ring:        CP      440,480,2000,3960,sdc_ring      ; 2 s on, 4 s off
-cp_busy:        CP      480,620,500,460,sdc_busy        ; 0.5 s, 0.5 s
-cp_reorder:     CP      480,620,250,210,sdc_reorder     ; 0.25 s, 0.25 s
-cp_2600:        CP      2600,2600,4000,0,sdc_2600       ; steady
+cp_dial:        CP      350,440,4000,0,66,sdc_dial      ; steady
+cp_ring:        CP      440,480,2000,4000,65,sdc_ring   ; 2 s on, 4 s off
+cp_busy:        CP      480,620,500,500,68,sdc_busy     ; 0.5 s, 0.5 s
+cp_reorder:     CP      480,620,250,250,68,sdc_reorder  ; 0.25 s, 0.25 s
+cp_2600:        CP      2600,2600,4000,0,67,sdc_2600    ; steady
 
 ; the sine tones and their loops (20K, some in the low segment): made by
 ; tools/tonegen.py
