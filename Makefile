@@ -52,6 +52,13 @@ build/p2decb: tools/p2decb.c | build
 build/spritec: tools/spritec.c | build
 	$(CC) $(CFLAGS) -o $@ $<
 
+# the telephone tones' 1-bit loops, made ahead (bench/tones.asm)
+build/sdopt: tools/sdopt.c | build
+	$(CC) -O2 -o $@ $< -lm
+build/tones_sd.inc: tools/tonegen.py build/sdopt
+	python3 tools/tonegen.py build/sdopt > $@.tmp && mv $@.tmp $@
+build/tones.s: build/tones_sd.inc
+
 # compiled sprites: sprites/NAME.spr -> build/NAME_spr.inc (and only
 # their constants, NAME_equ.inc, for programs that load the code later)
 build/%_spr.inc: sprites/%.spr build/spritec
