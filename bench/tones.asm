@@ -5,9 +5,12 @@
 ; The two-voice loop is Geode Runner's jingle's: two 16-bit phase
 ; counters, the speaker taking the top bit of each in turn, 58 cycles a
 ; loop (15,429 a second), so a voice's frequency is steps * 15,429 / 65,536:
-; 0.24 Hz a step.  The tones play with interrupts off; between bursts of
-; 20 ms the keyboard is read, so a key stops a tone (a digit during dial
-; tone dials, as on a telephone).
+; 0.24 Hz a step.  The tones play with interrupts off.  The keyboard is
+; watched inside the loop itself (all columns strobed, one read of the rows
+; a loop), so a tone never stops to look at the keys: a steady tone stays
+; steady, and a key stops it at once (a digit during dial tone dials, as on
+; a telephone).  A digit sounds while its key is held, at least as long as
+; the standard asks.
 ;
 ;   0-9         DTMF digits (MF digits after M)
 ;   S  H        DTMF * and # (S star, H hash)
@@ -24,9 +27,16 @@
 
 ; a frequency (Hz) as the loop's phase step: f * 65536 * 58 / 894886
 STEP            function f,(f*42475+5000)/10000
-LOOPS_MS        equ     15              ; loops a millisecond (15.43: close)
-CHUNK           equ     309             ; loops in a 20 ms burst
+LOOPS           function ms,(ms*15429+500)/1000  ; a length (ms) in loops
 TXT_ON          equ     $40             ; (MC-10 text: bit 6 set shows normally)
+ROWS            equ     $3F             ; the keyboard's row bits at KBD
+
+; the loop's own variables: direct page, for its cycle count
+to_a1           equ     $80             ; the two voices' phases,
+to_a2           equ     $82
+to_i1           equ     $84             ; ... voice 1's step (voice 2's: BSS)
+to_km           equ     $86             ; the rows the loop watches (0: none),
+to_kq           equ     $87             ; ... and what they read when it began
 
                 org     CODE
 
@@ -34,6 +44,7 @@ start:
                 sei
                 lds     #STACK_TOP
                 clr     VDG             ; the text screen, the speaker low
+                clr     P1DAT           ; all columns strobed (key_scan too)
                 clr     to_mf
                 clr     to_n
                 clr     to_was
@@ -74,8 +85,9 @@ dk_b1:          ldab    0,x
 dk_hit:         ldx     1,x             ; (a routine)
                 jmp     0,x
 dk_r:           rts
-dk_beep:        std     to_p            ; a short tone (the digit shown)
-                jsr     show_dig
+dk_beep:        std     to_p            ; a digit's tone (the digit shown)
+                ldaa    to_was          ; (its key: the digit)
+                jsr     show_ch
                 ldx     to_p
                 jmp     beep
 
@@ -140,81 +152,100 @@ keytab:         fcb     'S'
                 fdb     k_2600
                 fcb     0
 
-; beep: X = a tone (two steps, then its length in loops): it, then a gap
+; beep: X = a tone (two steps, then its least length in loops): it, while
+; its key is held (or the least length, if longer)
 beep:
                 ldd     0,x
                 std     to_i1
                 ldd     2,x
                 std     to_i2
-                ldd     4,x
-                std     to_n16
-                ldx     to_n16
+                ldx     4,x
+                clr     to_km           ; the least length: keys not watched
+                clr     to_kq
                 jsr     tone2
-                ldx     #70*LOOPS_MS    ; (the gap between digits: 70 ms)
-                jmp     quiet
+                ldaa    #ROWS           ; then while the rows read as now
+                staa    to_km
+bp_b1:          ldab    KBD
+                andb    #ROWS
+                stab    to_kq
+                cmpb    #ROWS
+                beq     bp_r            ; (no key down: done)
+                ldx     #$FFFF          ; (4 s at a time)
+                jsr     tone2
+                bcc     bp_b1
+bp_r:           clr     VDG
+                rts
 
-; cadence: X = a call progress tone (steps, then on and off in 20 ms bursts;
-; off 0: steady): until a key comes, then that key is done
+; cadence: X = a call progress tone (steps, then on and off in loops; off 0:
+; steady): until a key comes, then that key is done
 cadence:
                 stx     to_cp
-                ldd     0,x
+                ldaa    #ROWS
+                staa    to_km
+                ldab    KBD             ; (the key that chose it, still down)
+                andb    #ROWS
+                stab    to_kq
+cd_b0:          ldx     to_cp
+                ldd     0,x             ; on: the tone
                 std     to_i1
                 ldd     2,x
                 std     to_i2
-cd_b0:          ldx     to_cp
-                ldaa    4,x             ; on: bursts of tone
-                staa    to_left
-cd_b1:          ldx     #CHUNK
-                jsr     tone2
-                jsr     key_new
-                bne     cd_key
-                dec     to_left
-                bne     cd_b1
+                ldx     4,x
+                bsr     cd_run
                 ldx     to_cp
-                ldaa    5,x             ; off: bursts of quiet
-                beq     cd_b0           ; (steady)
-                staa    to_left
-cd_b2:          ldx     #CHUNK
-                jsr     quiet
+                ldx     6,x             ; off: quiet (0: steady)
+                beq     cd_b0
+                clra
+                clrb
+                std     to_i1           ; (steps 0, phases 0: the speaker low)
+                std     to_i2
+                std     to_a1
+                std     to_a2
+                bsr     cd_run
+                bra     cd_b0
+; cd_run: X = loops of the voices as set: a key just pressed ends the
+; cadence (and is done); a key let go (or one not used) changes nothing
+cd_run:         jsr     tone2
+                bcc     cr_r            ; (its time up)
+                stx     to_p            ; (the loops left)
                 jsr     key_new
                 bne     cd_key
-                dec     to_left
-                bne     cd_b2
-                bra     cd_b0
-cd_key:         clr     VDG             ; (the speaker low)
+                ldab    KBD             ; the rows as now: go on
+                andb    #ROWS
+                stab    to_kq
+                ldx     to_p
+                bne     cd_run
+cr_r:           rts
+cd_key:         ins                     ; (cd_run's return)
+                ins
+                clr     VDG             ; (the speaker low)
                 jmp     dokey           ; (the new key, as if pressed now)
 
-; tone2: X = loops: the two voices (to_i1, to_i2), 58 cycles a loop
+; tone2: X = loops (not 0): the two voices (to_i1, to_i2), 58 cycles a loop,
+; while (KBD and to_km) = to_kq.  Carry clear: the loops done; set: the keys
+; changed (X: the loops left).  Voice 1 shows 33 cycles a loop, voice 2
+; 25: voice 1 is 2.4 dB louder (DTMF's high group: telephones send it
+; about 2 dB hotter).
 tone2:
-tn_b1:          ldd     to_a1           ; 5
-                addd    to_i1           ; 6
-                std     to_a1           ; 5
+tn_b1:          ldd     to_a1           ; 4
+                addd    to_i1           ; 5
+                std     to_a1           ; 4
                 anda    #$80            ; 2  (the speaker: bit 7, text mode)
                 staa    VDG             ; 4
-                nop                     ; 2  (to 58 cycles, as the jingle)
-                nop                     ; 2
-                ldd     to_a2           ; 5
-                addd    to_i2           ; 6
-                std     to_a2           ; 5
+                ldaa    KBD             ; 4  (the keys: all columns strobed)
+                anda    to_km           ; 3
+                cmpa    to_kq           ; 3
+                bne     tn_key          ; 3
+                ldd     to_a2           ; 4
+                addd    to_i2           ; 6  (extended)
+                std     to_a2           ; 4
                 anda    #$80            ; 2
                 staa    VDG             ; 4
-                nop                     ; 2
-                nop                     ; 2
                 dex                     ; 3
-                bne     tn_b1           ; 3
-                clr     VDG
+                bne     tn_b1           ; 3   (58)
+                clc
                 rts
-
-; quiet: X = loops of silence (58 cycles each, as tone2's)
-quiet:
-qt_b1:          ldaa    #10             ; 2
-qt_b2:          deca                    ; 2 x 10
-                bne     qt_b2           ; 3 x 10
-                nop                     ; 2
-                nop                     ; 2
-                nop                     ; 2
-                dex                     ; 3
-                bne     qt_b1           ; 3   (2+50+6+6 = 64: near enough)
+tn_key:         sec
                 rts
 
 ; key_new: A = a key just pressed (ASCII), 0 if none (Z set then)
@@ -242,11 +273,9 @@ ks_b1:          ldaa    0,x             ; (its column, low)
                 inx
                 bra     ks_b1
 ks_hit:         ldaa    2,x
-                ldab    #$FF
-                stab    P1DAT
+                clr     P1DAT           ; (all columns strobed again)
                 rts
-ks_r:           ldab    #$FF
-                stab    P1DAT
+ks_r:           clr     P1DAT
                 rts
 ; (column strobe, row bit, key): rows 0 @ A-G, 1 H-O, 2 P-W, 3 X Y Z .. SPACE,
 ; 4 0-7, 5 8 9 ...
@@ -310,8 +339,6 @@ dd_b1:          staa    0,x
                 bne     dd_b1
                 rts
 
-; show_dig: A = a digit (0-9): shown on the dialed line
-show_dig:       adda    #'0'
 ; show_ch: A = a character: on the dialed line (it starts again when full)
 show_ch:        ldab    to_n
                 cmpb    #31
@@ -371,9 +398,9 @@ s_mf:           fcc     "MODE: MF  "
                 fcb     0
 
 ; ---------------------------------------------------------------- the tones
-; a tone: its two steps, then its length in loops
+; a tone: its two steps, then its least length in loops
 DTMF            macro   lo,hi
-                fdb     STEP(lo), STEP(hi), 100*LOOPS_MS
+                fdb     STEP(hi), STEP(lo), LOOPS(60)   ; (voice 1: the high group)
                 endm
 dtmf_dig:       DTMF    941,1336        ; 0
                 DTMF    697,1209        ; 1
@@ -388,7 +415,7 @@ dtmf_dig:       DTMF    941,1336        ; 0
 dtmf_star:      DTMF    941,1209
 dtmf_hash:      DTMF    941,1477
 MF              macro   a,b,ms
-                fdb     STEP(a), STEP(b), ms*LOOPS_MS
+                fdb     STEP(a), STEP(b), LOOPS(ms)
                 endm
 mf_dig:         MF      1300,1500,68    ; 0
                 MF      700,900,68      ; 1
@@ -402,28 +429,23 @@ mf_dig:         MF      1300,1500,68    ; 0
                 MF      1100,1500,68    ; 9
 mf_kp:          MF      1100,1700,100
 mf_st:          MF      1500,1700,68
-; a call progress tone: its two steps, then on and off in 20 ms bursts
+; a call progress tone: its two steps, then on and off in loops
 CP              macro   a,b,on,off
-                fdb     STEP(a), STEP(b)
-                fcb     on, off
+                fdb     STEP(a), STEP(b), LOOPS(on), LOOPS(off)
                 endm
-cp_dial:        CP      350,440,50,0    ; steady
-cp_ring:        CP      440,480,100,200 ; 2 s on, 4 s off
-cp_busy:        CP      480,620,25,25   ; 0.5 s, 0.5 s
-cp_reorder:     CP      480,620,13,13   ; 0.25 s, 0.25 s (near enough)
-cp_2600:        CP      2600,2600,50,0  ; steady
+cp_dial:        CP      350,440,4000,0  ; steady
+cp_ring:        CP      440,480,2000,4000       ; 2 s on, 4 s off
+cp_busy:        CP      480,620,500,500 ; 0.5 s, 0.5 s
+cp_reorder:     CP      480,620,250,250 ; 0.25 s, 0.25 s
+cp_2600:        CP      2600,2600,4000,0        ; steady
 
                 org     BSS
 to_mf           rmb     1               ; the digit keys: 0 DTMF, $FF MF
 to_n            rmb     1               ; characters on the dialed line
 to_was          rmb     1               ; the key down last time
-to_left         rmb     1               ; bursts left in a cadence's half
 to_p            rmb     2
 to_cp           rmb     2               ; the call progress tone playing
-to_n16          rmb     2
 to_s            rmb     2               ; puts: the string,
 to_d            rmb     2               ; ... the screen
-to_i1           rmb     2               ; the two voices' steps,
-to_i2           rmb     2
-to_a1           rmb     2               ; ... and phases
-to_a2           rmb     2
+to_i2           rmb     2               ; voice 2's step (extended: the loop's
+                                        ; cycle count needs it so)
