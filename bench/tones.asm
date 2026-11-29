@@ -60,14 +60,16 @@ to_list         equ     $90             ; ... the play list's next entry,
 to_stop         equ     $92             ; ... the list if a key stops it,
 to_least        equ     $94             ; ... least times round first,
 to_lp           equ     $95             ; (sd_chain: the entry)
-to_scan         equ     $97             ; sd_key: the column it looks at
 to_hand         equ     $98             ; sd_chain: its bit ($80 or 0)
-to_tail         equ     $99             ; the tone's fade out: groups, now,
-to_tailv        equ     $9B             ; ... if a key stops it
-to_tnow         equ     $9D             ; ... (now: $FF, or 0)
+to_tailv        equ     $9B             ; the tone's fade out's groups
+to_stopf        equ     $9D             ; ... to come ($FF), or not (0)
 to_first        equ     $9E             ; the first time round's start,
 to_fcnt         equ     $A0             ; ... its groups
 to_wbit         equ     $A2             ; the loop's wrap bit ($80 or 0)
+to_stab         equ     $A3             ; its fade outs: a table (from its end,
+to_smax         equ     $A5             ; ... every 32 groups), the last one
+to_tmp          equ     $A7             ; where it stopped (X)
+to_tmp2         equ     $A9
 
                 org     CODE
 
@@ -258,13 +260,8 @@ cadence:
                 tst     to_sq
                 bne     cd_sq
                 ldx     8,x             ; sine
-                ldaa    #ROWS           ; (no key pressed yet)
-                staa    to_krow
-                jsr     sd_run
-                ldaa    to_krow
-                cmpa    #ROWS
-                bne     cd_key          ; (one was: done next)
-                rts
+                jsr     sd_run          ; (until a key stops it)
+                bra     cd_key
 cd_sq:          stx     to_cp           ; square
                 ldaa    10,x            ; (its loop's length)
                 staa    tn_pad+1
@@ -312,7 +309,8 @@ cq_stop:        bsr     key_grab        ; (which, at once: it may be a tap)
                 jsr     key_got         ; (the key pressed, done as if now)
                 staa    to_was
                 jmp     dokey
-cd_key:         lds     #STACK_TOP-2    ; (sine: sd_key found the key)
+cd_key:         jsr     key_grab        ; (sine: which, now, still down)
+                lds     #STACK_TOP-2
                 jsr     key_got
                 staa    to_was
                 jmp     dokey
@@ -359,7 +357,7 @@ snd_dn:         clr     VDG
 ; The timing is tools/tonegen.py's (it chooses the bits for it): from one
 ; speaker write to the next 10 cycles within a byte, 12 to the next byte,
 ; 34 to the next group of 4 bytes; at the loop's end 35 to the wrap bit,
-; 23 on to the loop's start (46 on into its fade out); from one loop to
+; 23 on to the loop's start (67 on into a fade out); from one loop to
 ; the next, the wrap bit, then sd_chain's writes (tonegen.py's HAND).
 SDBYTE          macro
                 pulb                    ; 4
@@ -379,10 +377,7 @@ sd_run:
                 ldaa    3,x             ; the keys as now: what to watch for
                 anda    KBD             ; ... a change from (kept from loop to
                 staa    to_kq           ; ... loop: a key pressed is pressed)
-                clr     to_scan
                 clr     to_hand         ; (at rest before it)
-                ldaa    #ROWS           ; (no key found yet)
-                staa    to_krow
                 jmp     sd_chain
 sd_top:         SDBYTE
                 SDBYTE
@@ -405,68 +400,75 @@ sd_wrap:        dec     to_pass         ; 6
                 ldx     to_cnt          ; 4
                 jmp     sd_top          ; 3   (23)
 ; sd_last: its times round done (its last bit and to_wbit as at a wrap):
-; the tone's fade out follows in memory, played on (to_wbit held 46); else,
-; or after it, the next entry (to_wbit held 14 to the handover's first)
+; if it is to fade out (to_stopf: stopped, or a cadence's tone at its
+; end) its fade out (after its end in memory, or one every 32 groups back
+; from it) is played on; else, or after it, the next entry (to_wbit held
+; 15 to the handover's first)
 sd_last:        ldaa    to_wbit         ; 3
                 staa    VDG             ; 4   (35)
-                ldx     to_tail         ; 4
-                beq     sd_chain        ; 3
-                clr     to_tail         ; 6
-                clr     to_tail+1       ; 6
+                tst     to_stopf        ; 6
+                beq     sl_ch           ; 3
+                clr     to_stopf        ; 6
+                ldd     to_tmp          ; 4   which fade out: groups left
+                subd    #1              ; 4   ... after where it stopped, / 32
+                asld                    ; 3
+                asld                    ; 3
+                asld                    ; 3
+                cmpa    to_smax         ; 3
+                bls     sl_ok           ; 3
+                ldaa    to_smax         ; 2   (in its fade in: the nearest)
+sl_ok:          tab                     ; 2
+                aslb                    ; 2
+                aba                     ; 2
+                tab                     ; 2   (3 bytes each)
+                ldx     to_stab         ; 4
+                abx                     ; 3
+                ldaa    2,x             ; 4   its first bit, written early
+                staa    VDG             ; 4   (to_wbit held 61)
+                lds     0,x             ; 5
+                ldx     to_tailv        ; 4   (its groups)
                 inc     to_pass         ; 6   (once more round: the tail)
                 clr     to_wbit         ; 6   (after it: at rest)
-                jmp     sd_top          ; 3
+                jmp     sd_top          ; 3   (that bit held 36)
+sl_ch:          jmp     sd_chain        ; 3
 ; sd_key: the keys changed (A: the rows as now).  A key let go, where that
 ; goes on: watched as now.  Else the list stops: this time round finished
 ; (or its least times round), then its stop list; and which key it was is
 ; found, one column a group of bytes (to_kq made $FF: sd_key every group),
 ; for key_got (a tap may be over before the sound is).  All within the
 ; loop: a few cycles' hold of a bit now and then, never a pause.
-sd_key:         tst     to_scan
-                bne     sk_scan
-                tst     to_rel
+sd_key:         tst     to_rel
                 beq     sk_stop
                 cmpa    #ROWS
                 bne     sk_stop
                 staa    to_kq           ; (let go: on)
                 jmp     sd_cont
-sk_stop:        ldd     to_stop
+sk_stop:        ldd     #0              ; (no more watching)
+                std     to_km
+                ldd     to_stop         ; its stop list next
                 std     to_list
-                ldd     to_tailv        ; (the tone's fade out after)
-                std     to_tail
+                ldaa    #$FF            ; (its fade out to come)
+                staa    to_stopf
                 ldab    to_pass         ; times round done: 0 - left (a
                 negb                    ; ... list's tone plays 256: 0)
                 cmpb    to_least
-                bcc     sk_one          ; (enough)
-                ldaa    to_least
-                sba                     ; (the rest of the least)
-                bra     sk_f1
-sk_one:         ldaa    #1              ; (this one, to its end)
-sk_f1:          staa    to_pass
-                ldaa    #$FE            ; which key: the first column
-                staa    to_scan
-                staa    P1DAT
-                ldaa    #ROWS
-                staa    to_km
-                ldaa    #$FF            ; (never so: here again next group)
-                staa    to_kq
+                bcs     sk_late         ; (not yet its least)
+                stx     to_tmp          ; this time round cut short at the
+                ldab    to_tmp+1        ; ... next of its fade outs (every 32
+                decb                    ; ... groups back from its end: the
+                andb    #31             ; ... groups left after this, mod 32;
+                incb                    ; ... sd_last finds which from to_tmp)
+                clra
+                std     to_tmp2
+                ldx     to_tmp2
+                ldaa    #1
+                staa    to_pass
                 jmp     sd_cont
-sk_scan:        cmpa    #ROWS           ; a key down in this column?
-                bne     sk_hit
-                ldaa    to_scan         ; no: the next
-                sec
-                rola
-                staa    to_scan
-                bcc     sk_end          ; (none: all eight seen)
-                staa    P1DAT
-                jmp     sd_cont
-sk_hit:         staa    to_krow         ; its rows,
-                ldaa    to_scan
-                staa    to_kcol         ; ... its column
-sk_end:         clr     to_scan
-                clr     to_km           ; (no more watching)
-                clr     to_kq
-                clr     P1DAT           ; (all columns strobed again)
+sk_late:        ldaa    to_least        ; (the rest of its least, then its
+                sba                     ; ... end's fade out)
+                staa    to_pass
+                ldd     #1
+                std     to_tmp
                 jmp     sd_cont
 
 ; sd_chain: on to the list's next entry (only ever where the sound is at
@@ -481,7 +483,7 @@ HON             macro                   ; 7: a 1 (within a sound)
 HOFF            macro                   ; 6: a 0
                 clr     VDG
                 endm
-; HANDOVER BEGIN (7 cycles from the last write to here)
+; HANDOVER BEGIN (12 cycles from the last write to here)
 sd_chain:       HON                     ; 7
                 ldx     to_list         ; 4
 sc_b1:          ldd     0,x             ; 5
@@ -506,8 +508,8 @@ sc_ent:         HOFF                    ; 6
                 ldd     5,x             ; 5  if stopped
                 std     to_stop         ; 4
                 HOFF                    ; 6
-                ldaa    9,x             ; 4  its tail at its end?
-                staa    to_tnow         ; 3
+                ldaa    9,x             ; 4  its fade out at its end?
+                staa    to_stopf        ; 3
                 HON                     ; 7
                 stx     to_lp           ; 4
                 ldx     0,x             ; 5  its loop
@@ -520,9 +522,8 @@ sc_ent:         HOFF                    ; 6
                 HOFF                    ; 6
                 ldd     8,x             ; 5  the tail
                 std     to_tailv        ; 4
-                anda    to_tnow         ; 3
-                andb    to_tnow         ; 3
-                std     to_tail         ; 4
+                ldd     #1              ; 3  (at its end: the first fade out)
+                std     to_tmp          ; 4
                 HON                     ; 7
                 ldd     0,x             ; 5  the first time round
                 std     to_first        ; 4
@@ -532,6 +533,11 @@ sc_ent:         HOFF                    ; 6
                 HON                     ; 7
                 ldaa    10,x            ; 4  the loop's own wrap bit
                 staa    to_wbit         ; 3
+                ldd     11,x            ; 5  its fade outs
+                std     to_stab         ; 4
+                HOFF                    ; 6
+                ldaa    13,x            ; 4
+                staa    to_smax         ; 3
                 ldx     to_lp           ; 4
                 ldab    8,x             ; 4  its handover's bit (at its end)
                 HOFF                    ; 6

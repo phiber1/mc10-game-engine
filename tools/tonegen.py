@@ -31,7 +31,8 @@ CLOCK = 3579545 / 4             # the MC-10's E clock (Hz)
 # byte (pulb tba anda staa); 34 after a group's 4th byte (the key test,
 # dex beq jmp as well); 51 at the end of the loop (dec beq lds ldx too).
 BIT, NEXT, GROUP = 10, 12, 34
-WRAP_A, WRAP_B, TAIL_B = 35, 23, 46   # at a loop's end: its last bit held
+WRAP_A, WRAP_B, TAIL_B = 35, 23, 61   # at a loop's end: its last bit held
+TAIL_P = 36                     # (into a fade out: an early bit of it, held so)
 #   WRAP_A, then the loop's wrap bit, WRAP_B to its start again (TAIL_B on
 #   into a tone's fade out); see sd_wrap, sd_last
 WRAP = WRAP_A                   # (holds(): a loop's last bit)
@@ -82,7 +83,7 @@ def best_groups(freqs, lo, hi, tol, durs=()):
     return best[1]
 
 
-G_LO, G_HI, TOL = 80, 260, 2.5
+G_LO, G_HI, TOL = 20, 260, 2.5
 ROWS = 0x3F                     # the keyboard's row bits
 LOW_SIZE = 0x2000 - 0x0400       # the low segment (layout.inc LOW..LOW_END)
 
@@ -186,6 +187,7 @@ def make(job):
 # seamless (the noise shaping of things made apart would not join: a burst
 # of hiss), and taking the speaker's mean from off to the middle and back
 # under the fading tone.
+STOP_G = 32                     # a tone can stop every 32 groups (12.5 ms)
 BRIDGE_G = 20                   # 7,017 cycles: 7.8 ms
 CONTEXT_G = 16                  # groups either side it is chosen with
 
@@ -197,6 +199,9 @@ def bits_of(by):
 def bridge(job):
     """A bridge for loop `name`: its fade in (up) or out."""
     sdopt, name, tl, loops, up = job
+    m = 0
+    if isinstance(up, tuple):                 # (a fade out at stop m)
+        up, m = False, up[1]
     g, by, wb = loops[name]
     T = loop_cycles(g)
     ks = [(round(f * T / CLOCK), a) for f, a in tl]
@@ -229,16 +234,24 @@ def bridge(job):
         x1 = [tone(t) for t in range(sum(h1))]
         fix = b0 + [2] * nb + b1
     else:
-        # it follows the loop's last time round in memory (the loop's wrap
-        # bit held TAIL_B); after it: a 0 (the wrap bit, cleared: 14
-        # cycles), a handover at rest, rest
+        # it follows the loop's time round cut at its stop m (32 m groups
+        # before its end; m 0: its end, after which it lies in memory): the
+        # last bit there held WRAP_A, the loop's wrap bit TAIL_B; after it:
+        # a 0 (the wrap bit, cleared: 14 cycles), a handover at rest, rest
         hb[-1] = WRAP_A
         cb = sum(hb)
-        h0 = hl[-ctx:] + [TAIL_B]
-        b0 = bl[-ctx:] + [wb]
-        t0 = sum(hl) - sum(hl[-ctx:])
+        q = 32 * (g - STOP_G * m)               # (bits played to the stop)
+        hc = (hl + hl)[len(hl) + q - ctx:len(hl) + q]   # (cyclic: the loop
+        bc = (bl + bl)[len(bl) + q - ctx:len(bl) + q]   # ... before it)
+        h0 = hc[:-1] + [WRAP_A, TAIL_B]
+        b0 = bc + [wb]
+        hb = [TAIL_P] + hb                      # (its early bit, then its own)
+        nb += 1
+        tq = sum(hl[:q]) - hl[q - 1] + WRAP_A   # (the time it is cut at)
+        t0 = tq - sum(h0[:-1])
         x0 = [tone(t0 + t) for t in range(sum(h0))]
-        tb = sum(hl) + TAIL_B
+        tb = tq + TAIL_B
+        cb = sum(hb)
         xb = []
         for c in range(cb):
             e = up_env(1 - (c + 0.5) / cb)
@@ -257,8 +270,11 @@ def bridge(job):
                          capture_output=True, text=True).stdout.strip()
     bits = out[len(h0):len(h0) + nb]          # (not the wrap bit after bd)
     assert out[:len(h0)] == ''.join(map(str, b0))
-    by = [int(bits[i:i + 8], 2) for i in range(0, nb, 8)]
-    return ('bu_' if up else 'bd_') + name, BRIDGE_G, by, 0
+    pre = 0
+    if not up:
+        pre, bits = int(bits[0]), bits[1:]      # (its early bit: in sds_)
+    by = [int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)]
+    return ('bu_' if up else 'bd_' if not m else 'bd%d_' % m) + name, BRIDGE_G, by, pre
 
 
 def nice():
@@ -273,8 +289,11 @@ def main():
         loops = {name: (g, by, wb) for name, g, by, wb in
                  pool.map(make, [(sdopt, n, tl) for n, tl in LOOPS])}
         tones = [(n, tl) for n, tl in LOOPS if tl]
-        bridges = pool.map(bridge, [(sdopt, n, tl, loops, up)
-                                    for n, tl in tones for up in (True, False)])
+        stops = {n: (loops[n][0] - 1) // STOP_G for n, _ in tones}
+        jobs = [(sdopt, n, tl, loops, True) for n, tl in tones]
+        jobs += [(sdopt, n, tl, loops, ('m', m) if m else False)
+                 for n, tl in tones for m in range(stops[n] + 1)]
+        bridges = pool.map(bridge, jobs)
     for name, g, by, wb in bridges:
         loops[name] = (g, by, wb)
     if report:
@@ -308,16 +327,29 @@ def main():
         g = loops[name][0]
         if name in tones:
             wb = '$80' if loops[name][2] else '0'
+            sm = stops[name]
             out.append('%-15s fdb     sdl_bu_%s-1, %d, sdl_%s-1, %d, %d' % (
                 'sdr_' + name + ':', name, BRIDGE_G + g, name, g, BRIDGE_G))
             out.append('                fcb     %s' % wb)
+            out.append('                fdb     sds_%s' % name)
+            out.append('                fcb     %d' % sm)
             out.append('%-15s fdb     sdl_%s-1, %d, sdl_%s-1, %d, %d' % (
                 'sdr_' + name + 'n:', name, g, name, g, BRIDGE_G))
             out.append('                fcb     %s' % wb)
+            out.append('                fdb     sds_%s' % name)
+            out.append('                fcb     %d' % sm)
+            out.append('sds_%s:' % name)               # (fade outs: start, early bit)
+            for k in range(sm + 1):
+                bn = 'bd_' + name if not k else 'bd%d_%s' % (k, name)
+                out.append('                fdb     sdl_%s-1' % bn)
+                out.append('                fcb     %s' % ('$80' if loops[bn][2] else '0'))
         else:
             out.append('%-15s fdb     sdl_%s-1, %d, sdl_%s-1, %d, 0' % (
                 'sdr_' + name + ':', name, g, name, g))
             out.append('                fcb     0')
+            out.append('                fdb     sds_none')
+            out.append('                fcb     0')
+    out.append('sds_none:       fdb     0')
 
     def entry(loop, times, km, rel, stop, least, tnow=0):
         hand = 0                            # (at its end: at rest)
@@ -366,6 +398,7 @@ def main():
     # in the low segment (7K), the rest here
     blocks = [[n] if n not in tones else ['bu_' + n, n, 'bd_' + n]
               for n, _ in LOOPS]
+    blocks += [['bd%d_%s' % (k, n)] for n in tones for k in range(1, stops[n] + 1)]
     low, here, room = [], [], LOW_SIZE
     for blk in blocks:
         size = sum(len(loops[n][1]) for n in blk)
