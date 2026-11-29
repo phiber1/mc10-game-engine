@@ -33,11 +33,13 @@ CLOCK = 3579545 / 4             # the MC-10's E clock (Hz)
 BIT, NEXT, GROUP, WRAP = 10, 12, 34, 51
 GROUP_CYCLES = 4 * (7 * BIT + NEXT) - NEXT + GROUP     # 350
 
-# The bits' noise must go somewhere: kept low below 4 kHz and lowish to
-# 8 kHz (sdopt's trellis filters at FC, its polish weighs the error fully
-# to BAND and at WOUT to TOP); above 8 kHz it can't be helped.  (Pushing it
-# above 12 kHz instead costs 6 dB more at 4-8 kHz: louder to the ear.)
-FC, BAND, TOP, WOUT = 4000, 4000, 8000, 0.1
+# The bits' noise must go somewhere; it is put where it is heard least:
+# the error is weighed as a TV and the ear hear it (sdopt's wout < 0: a
+# first-order low-pass at FC, as the TV's 75 us de-emphasis and the ear's
+# falling keenness above 2 kHz, and a second-order one at TOP).  Heard
+# through a modelled TV (VMC10's default) and A-weighted, that is 3 dB
+# quieter than a flat 4 kHz band with a step at 8 kHz.
+FC, BAND, TOP, WOUT = 2000, 0, 12000, -1
 
 
 def holds(groups):
@@ -82,7 +84,7 @@ LOW_SIZE = 0x2000 - 0x0400       # the low segment (layout.inc LOW..LOW_END)
 
 # The loops: name, then (frequency, amplitude).  DTMF's high group is sent
 # 2 dB hotter, as telephones do; the others' tones are equal.
-HI, LO, EQ = 0.46, 0.46 / 10 ** (2 / 20), 0.40
+HI, LO, EQ = 0.50, 0.50 / 10 ** (2 / 20), 0.44     # (peak about 0.9)
 DTMF = [('0', 941, 1336), ('1', 697, 1209), ('2', 697, 1336),
         ('3', 697, 1477), ('4', 770, 1209), ('5', 770, 1336),
         ('6', 770, 1477), ('7', 852, 1209), ('8', 852, 1336),
@@ -96,7 +98,7 @@ MF = [('0', 1300, 1500), ('1', 700, 900), ('2', 700, 1100),
 LOOPS = ([('dtmf_' + n, [(hi, HI), (lo, LO)]) for n, lo, hi in DTMF] +
          [('mf_' + n, [(a, EQ), (b, EQ)]) for n, a, b in MF] +
          [('dial', [(350, EQ), (440, EQ)]), ('ring', [(440, EQ), (480, EQ)]),
-          ('busy', [(480, EQ), (620, EQ)]), ('2600', [(2600, 0.8)]),
+          ('busy', [(480, EQ), (620, EQ)]), ('2600', [(2600, 0.88)]),
           ('rampup', []), ('rampdn', []), ('off', [])])
 
 # The digits: name, loop, least length (ms).  The call progress tones:

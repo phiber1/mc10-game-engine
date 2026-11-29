@@ -37,6 +37,10 @@
  *           d[0..n-1]; then n codes (0, 1: a fixed bit; 2: free); then
  *           the target, one value a cycle
  *
+ * wout < 0: the error weighed as heard (a first-order low-pass at fc, as a
+ * TV's de-emphasis and the ear's falling keenness, and a second-order one
+ * at top), in both stages; `band` unused.
+ *
  * stdin (text):  n ntones fc band top wout clock mode flf glf pre
  *                d[0..n-1]                   (cycles a bit)
  *                ntones lines: cycles amplitude   (sine cycles a loop)
@@ -117,8 +121,14 @@ int main(void)
     }
     /* the filters (bilinear transform, prewarped): 4th-order Butterworth,
        and for a ramp the low path (2nd order) */
-    for (int q = 0; q < 2; q++)
-        lowpass(B[q], fc, 1 / (2 * cos(M_PI * (2 * q + 1) / 8)), clock);
+    if (wout < 0) {                             /* the ear's (and a TV's) curve: */
+        double K = tan(M_PI * fc / clock);      /* 1st order at fc, 2nd at top */
+        B[0][0] = B[0][1] = K / (1 + K); B[0][2] = 0;
+        B[0][3] = (K - 1) / (1 + K); B[0][4] = 0;
+        lowpass(B[1], top, M_SQRT1_2, clock);
+    } else
+        for (int q = 0; q < 2; q++)
+            lowpass(B[q], fc, 1 / (2 * cos(M_PI * (2 * q + 1) / 8)), clock);
     if (mode) lowpass(B[2], flf, M_SQRT1_2, clock);
     if (mode == 3) mode = 1;                    /* (a passage, as a ramp) */
 
@@ -170,10 +180,14 @@ int main(void)
     if (mode) goto done;
 
     /* ---- 2: the polish */
-    int H = (int)(top * cycles / clock);       /* harmonics weighed */
+    int H = (int)(top * (wout < 0 ? 1.5 : 1) * cycles / clock);   /* harmonics weighed */
     double complex *E = malloc((size_t)n * H * sizeof *E);
     double *W = malloc(H * sizeof *W), *Q = malloc(n * sizeof *Q);
-    for (int k = 0; k < H; k++) W[k] = (k + 1) * clock / cycles <= band ? 1.0 : wout;
+    for (int k = 0; k < H; k++) {
+        double f = (k + 1) * clock / cycles;
+        W[k] = wout < 0 ? 1 / (1 + (f / fc) * (f / fc)) / (1 + pow(f / top, 4))
+                        : f <= band ? 1.0 : wout;
+    }
     for (int i = 0; i < n; i++) {
         double a = start[i], b = a + d[i], q = 0;
         for (int k = 0; k < H; k++) {
