@@ -31,6 +31,8 @@
 ;   W / Z   held: move it a CPU cycle every few frames (where in the
 ;           scanline the mode changes: right, it's in the line's blank)
 ;   1-4     the layouts above (the place set is kept)
+;   5       the hook's scanline as a rule, or not (see below)
+;   6       the hook: JMP $7E7E or JMP $8000
 ;
 ; The picture shows when it's right: red diagonals run straight across
 ; the split (off by a scanline, they jog 2 pixels there); above it fine
@@ -41,8 +43,10 @@
 ; edge.
 ;
 ; On a stock ROM the timer's interrupt goes through a hook in internal RAM
-; ($4206: in the CG6 band, scanline 16): a JMP to sp_isr stays there, a
-; few pixels of the picture.  In test builds each event writes its mode to
+; ($4206: in the CG6 band, scanline 16).  sp_isr is copied to $7E7E, so
+; the hook is JMP $7E7E: three bytes alike, a dash of 12 pixels (yellow,
+; red, red, blue, three times), which the whole scanline repeats as a
+; rule with key 5.  In test builds each event writes its mode to
 ; the debug port, so the emulator's log gives the scanline it happened on.
 ; Video only: no sound.
 
@@ -54,8 +58,12 @@ MODE_CG3        equ     VDG_AG|VDG_GM2
 MODE_CG2        equ     VDG_AG|VDG_GM1
 MODE_RG1        equ     VDG_AG|VDG_GM0
 MODE_TEXT       equ     0
-BUF             equ     CODE+$2000      ; a picture is drawn here (4K), then
+BUF             equ     CODE+$1000      ; a picture is drawn here (4K), then
                                         ; ... copied to the screen
+ISR             equ     $7E7E           ; sp_isr runs here: its hook is then
+                                        ; ... JMP $7E7E, three bytes alike
+ISR2            equ     $8000           ; ... or here (key 6): JMP $8000,
+                                        ; ... only 5 pixels not green
 
                 org     CODE
 
@@ -69,11 +77,27 @@ start:
                 staa    sp_want
                 ldx     #0              ; (no hook yet)
                 stx     sp_hook
+                clr     sp_rule
+                clr     sp_dkey
+                ldx     #sp_isr         ; sp_isr to ISR (its branches are
+                stx     sp_src          ; ... relative)
+                ldx     #ISR
+                stx     sp_dst
+                ldd     #sp_isr_end-sp_isr
+                std     sp_n2
+                jsr     cp_b1
+                ldx     #sp_isr         ; (and to ISR2)
+                stx     sp_src
+                ldx     #ISR2
+                stx     sp_dst
+                ldd     #sp_isr_end-sp_isr
+                std     sp_n2
+                jsr     cp_b1
                 jsr     layout
                 ldx     VEC_OCF         ; the RAM hook the ROM's vector uses
                 ldaa    #$7E            ; JMP sp_isr (on a stock ROM it is in
                 staa    0,x             ; ... the picture: layout redraws it)
-                ldd     #sp_isr
+                ldd     #ISR
                 std     1,x
                 stx     sp_hook
                 ldaa    #MODE_CG6
@@ -93,8 +117,31 @@ loop:           ldaa    sp_frame        ; (a frame: the next top event)
 lp_b1:          cmpa    sp_frame
                 beq     lp_b1
                 jsr     kbd_read
-                jsr     digit_key       ; 1-4: a layout
+                jsr     digit_key       ; 1-4: a layout, 5: the rule
+                cmpa    sp_dkey         ; (once a press)
                 beq     lp_f0
+                staa    sp_dkey
+                tsta
+                beq     lp_f0
+                cmpa    #6
+                bne     lp_f01
+                ldx     sp_hook         ; 6: the hook's other address
+                ldd     #ISR2
+                subd    1,x
+                bne     lp_f02
+                ldd     #ISR
+                bra     lp_f03
+lp_f02:         ldd     #ISR2
+lp_f03:         std     1,x             ; (one instruction: no interrupt
+                bra     lp_f0           ; ... between its bytes)
+lp_f01:         cmpa    #5
+                bne     lp_f00
+                com     sp_rule
+                ldaa    sp_cur
+                staa    sp_want
+                jsr     layout
+                bra     lp_f0
+lp_f00:
                 cmpa    sp_cur
                 beq     lp_f0
                 staa    sp_want
@@ -103,7 +150,7 @@ lp_f0:          ldaa    joy
                 anda    #J_LEFT|J_RIGHT|J_UP|J_DOWN
                 bne     lp_f1
                 clr     sp_held         ; (none held)
-                bra     loop
+                jmp     loop
 lp_f1:          inc     sp_held         ; (frames held: to 255)
                 bne     lp_f2
                 dec     sp_held
@@ -125,7 +172,9 @@ lp_f4:          bita    #J_RIGHT        ; S: down
                 bra     nudge
 lp_f5:          andb    #3              ; W / Z: a cycle every fourth frame
                 cmpb    #1
-                bne     loop
+                beq     lp_f6
+                jmp     loop
+lp_f6:
                 ldd     #-1
                 bita    #J_UP           ; W: a cycle earlier
                 bne     nudge
@@ -136,9 +185,9 @@ nudge:          std     sp_t
                 addd    sp_t
                 std     OCR
                 cli
-                bra     loop
+                jmp     loop
 
-; digit_key: A = 1-4 if that key is down (Z clear), else 0 (Z set)
+; digit_key: A = 1-6 if that key is down (Z clear), else 0 (Z set)
 digit_key:      ldab    #$FD            ; column 1 ('1')
                 ldaa    #1
 dk_b1:          stab    P1DAT
@@ -150,7 +199,7 @@ dk_b1:          stab    P1DAT
                 sec                     ; (the next column, the next digit)
                 rolb
                 inca
-                cmpa    #5
+                cmpa    #7
                 bne     dk_b1
                 clra
 dk_hit:         ldab    #$FF
@@ -191,6 +240,7 @@ si_low:         ldaa    sp_mlow         ; the split: the lower band's mode
                 DBGA
                 endif
                 rti
+sp_isr_end:
 
 ; ---------------------------------------------------------------- layouts
 ; a layout: CG6 scanlines, the lower band's mode, its rows, bytes a row,
@@ -231,6 +281,24 @@ layout:
                 ldx     sp_lay
                 ldx     5,x
                 jsr     0,x             ; the lower band
+                tst     sp_rule         ; the rule: the hook's scanline all
+                beq     ly_r0           ; ... $7E (if the hook is in the
+                ldd     sp_hook         ; ... screen)
+                subd    #SCREEN
+                bcs     ly_r0
+                cmpa    #$10
+                bcc     ly_r0
+                andb    #$E0
+                addd    #BUF
+                std     sp_t
+                ldx     sp_t
+                ldaa    #$7E
+                ldab    #32
+ly_r1:          staa    0,x
+                inx
+                decb
+                bne     ly_r1
+ly_r0:
                 ldx     #SCREEN         ; the copy: up to the hook (if it
                 ldd     sp_hook         ; ... lies in the screen),
                 subd    #SCREEN
@@ -587,3 +655,5 @@ sp_n            rmb     1
 sp_n2           rmb     2               ; copy
 sp_src          rmb     2
 sp_dst          rmb     2
+sp_rule         rmb     1               ; $FF: the hook's scanline a rule
+sp_dkey         rmb     1               ; the digit key down last frame
