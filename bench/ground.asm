@@ -49,7 +49,8 @@ BUF             equ     CODE+$1000      ; the CG6 band is drawn here, then
 ISR             equ     $8AAA           ; sp_isr runs here: the ROM's hook
                                         ; ... is then JMP $8AAA (7E 8A AA):
                                         ; ... on the blue sky, 5 pixels show
-HORIZON         equ     104             ; the sky's last scanline + 1
+HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
+                                        ; ... scanline, on the ground
 MAXSP           equ     192             ; speed: ground units a frame (a
 MINSP           equ     -64             ; ... band and a gap are 512)
 
@@ -476,7 +477,7 @@ fx_b1:          staa    0,x
                 decb
                 bne     fx_b1
                 rts
-; play_pic: the CG6 band in BUF: blue sky, a yellow horizon, far ground
+; play_pic: the CG6 band in BUF: blue sky down to a yellow horizon
 play_pic:       ldx     #BUF
                 clrb
 pp_b1:          ldaa    #$AA            ; (the sky: blue)
