@@ -1,7 +1,19 @@
 ; layout.inc: CPU, memory layout and direct-page variables.
 ; Included first by every program.
 ;
-; Memory (8K internal mod + MCX32-SD, required).  Programs load with the
+; Two memory layouts.  #define MEM_20K 1 before including this file for a
+; stock MC-10 with Tandy's 16K RAM pack (20K in all), loaded from cassette
+; (CLOADM; build NAME.c10 with LOAD 5000):
+;   $0080-$00FF  6803 internal RAM: engine variables (direct page, fast)
+;   $4000-$4FFF  the internal 4K: all of it the screen (the VDG sees only
+;                this 4K); but $4206-$4208 is the stock ROM's timer
+;                interrupt hook (its vector points there): a program using
+;                the timer's interrupt keeps a JMP there (VEC_HOOK)
+;   $5000-$8BFF  CODE (15K), in the pack
+;   $8C00-$8EFF  BSS; $8F00-$8FFF the stack (BASIC's stack is up here
+;                while CLOADM runs: nothing loads above CODE_END)
+;
+; Otherwise (the default): 8K internal mod + MCX32-SD.  Programs load with the
 ; MCX32-SD's LOADM from a DECB .BIN of up to two segments:
 ;   $0080-$00FF  6803 internal RAM: engine variables (direct page, fast)
 ;   $0200-$03FF  MCX BASIC's interrupt hooks and variables: LOADM uses them
@@ -19,6 +31,9 @@
 
 #ifndef DEBUG
 #define DEBUG 1
+#endif
+#ifndef MEM_20K
+#define MEM_20K 0
 #endif
 #ifndef METER
 #define METER 0
@@ -111,6 +126,17 @@ GFX_2BPP        equ     0
 ; col 0-31).  See text.asm.
 TXT_AT          function row,col,SCREEN+(row)*ROW_BYTES+(col)
 
+#if MEM_20K
+STACK_TOP       equ     $8FFF
+BSS             equ     $8C00           ; ordinary variables, up to BSS_END
+BSS_END         equ     $8F00
+CODE            equ     $5000
+CODE_END        equ     $8C00           ; (BASIC's stack while CLOADM runs)
+LOW             equ     CODE            ; (no low segment)
+LOW_END         equ     CODE
+VEC_HOOK        equ     $4206           ; the stock ROM's timer interrupt hook
+SCREEN_4K_END   equ     $5000           ; the internal 4K's end
+#else
 STACK_TOP       equ     $5FFF
 BSS             equ     $5C00           ; ordinary variables, up to BSS_END
 BSS_END         equ     $5F00
@@ -118,6 +144,7 @@ CODE            equ     $6000
 CODE_END        equ     $AE00           ; LOADM's own stack is at ~$AF2C
 LOW             equ     $0400           ; the low segment
 LOW_END         equ     $2000
+#endif
 
 ; ---------------------------------------------------------------- direct page
                 org     $0080
