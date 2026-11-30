@@ -13,6 +13,8 @@
 #   make run-cg6demo     CG6 (real colors, NTSC and PAL) on a blue background
 #   make run-split20k    split screens on an unmodified MC-10 + Tandy 16K pack
 #                        (cassette; keys 1-4: layouts; see bench/split.asm)
+#   make run-ground20k   a playfield: CG6 over a streaming SG4/SG6 ground
+#                        over a text score line (see bench/ground.asm)
 #   make run-split4k     a CG6 band over a CG3 one on a stock 4K MC-10 (no 8K
 #                        mod): the VDG's mode changed mid-picture by the timer
 #                        (A/S, W/Z move the split; see bench/split.asm)
@@ -84,16 +86,17 @@ SEGMENTS := 0400-1FFF 6000-ADFF
 build/%.bin: build/%.p build/p2decb
 	build/p2decb $< $@ $(LOAD) $(SEGMENTS)
 
-# The split-screen demo on an unmodified MC-10 with Tandy's 16K pack (20K),
-# from cassette: CLOADM, then EXEC (MEM_20K: code at $5000)
-build/split20k.s: bench/split.asm $(ENGINE) $(BENCHINC) | build
+# Programs for an unmodified MC-10 with Tandy's 16K pack (20K), from
+# cassette: CLOADM, then EXEC (MEM_20K: code at $5000): build/NAME20k.c10
+# from bench/NAME.asm (split, ground)
+build/%20k.s: bench/%.asm $(ENGINE) $(BENCHINC) | build
 	$(CC) -E -P -w -x assembler-with-cpp -Iengine -Ibuild -DDEBUG=$(DEBUG) -DMEM_20K=1 \
 	    $(CPPDEFS) $< -o $@
-build/split20k.raw: build/split20k.p
+build/%20k.raw: build/%20k.p
 	p2bin -q -r '$$5000-$$' $< $@
-build/split20k.c10: build/split20k.raw build/mkc10
-	build/mkc10 $< $@ SPLIT 5000 5000
-run-split20k: build/split20k.c10
+build/%20k.c10: build/%20k.raw build/mkc10
+	build/mkc10 $< $@ $(shell echo $* | tr a-z A-Z | cut -c1-8) 5000 5000
+run-%20k: build/%20k.c10
 	$(EMU) --ram 20 --type 'CLOADM\nEXEC\n' $<
 
 # The split-screen demo on a stock 4K machine (no --8k: the VDG sees 4K)

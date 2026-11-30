@@ -1,0 +1,600 @@
+; ground.asm: a playfield for a "stuff coming at you" game, on an
+; unmodified MC-10 with Tandy's 16K pack (build ground20k.c10, CLOADM).
+;
+; Three bands a frame, the VDG's mode changed by the timer's output
+; compare interrupt (see split.asm for how and why):
+;
+;   scanlines   0-119   CG6 (128x120, 4 colors): the sky and the action
+;   scanlines 120-179   the ground: SG4 or SG6, five character rows
+;   scanlines 180-191   one row of text: the score line
+;
+; 3840 + 160 + 32 = 4032 bytes, inside the 4K the VDG sees.  120 is a
+; whole number of 12-scanline character rows, so the text rows fall the
+; same however the 6847 counts them.
+;
+; The ground is bands across it, spaced in perspective, that stream toward
+; the viewer as the ship flies on.  SG4 has 8 colors (one a cell, on
+; black) and blocks of 6 scanlines; SG6 (the MC-10's GM2, which is also
+; the VDG's INT/EXT) has blocks of 4 scanlines but 2 colors a band (bit 7
+; is the MC-10's semigraphics bit, leaving one color bit; CSS picks the
+; pair) and no legible text, so the score line is always text mode.  The
+; ground's 160 bytes are rewritten each frame while the beam is in the
+; CG6 band, so they never tear.
+;
+; First the picture is put in place, as in split.asm:
+;   A / S   held: move it up / down a scanline a frame (four after half a
+;           second); right when the red box sits at the very top and its
+;           bottom edge is the last scanline before the text
+;   W / Z   held: move it a CPU cycle every fourth frame
+;   SPACE   done: the playfield
+; Then:
+;   W / Z   faster / slower (to backwards, a little)
+;   G       the ground in SG4 or SG6
+;   K       the ground's color
+;   X       CSS for the ground band (SG6: blue/red or magenta/orange)
+;   C       back to putting the picture in place
+
+#include "layout.inc"
+
+LINE_CYCLES     equ     57
+MODE_CG6        equ     VDG_AG|VDG_GM2|VDG_GM1
+MODE_TEXT       equ     0               ; (and SG4)
+MODE_SG6        equ     VDG_GM2
+TOP_LINES       equ     120
+GND_LINES       equ     60
+GROUND          equ     SCREEN+TOP_LINES*32     ; 5 rows of 32
+SCORE           equ     GROUND+5*32             ; 1 row of 32
+BUF             equ     CODE+$1000      ; the CG6 band is drawn here, then
+                                        ; ... copied to the screen
+ISR             equ     $8AAA           ; sp_isr runs here: the ROM's hook
+                                        ; ... is then JMP $8AAA (7E 8A AA):
+                                        ; ... on the blue sky, 5 pixels show
+HORIZON         equ     104             ; the sky's last scanline + 1
+MAXSP           equ     192             ; speed: ground units a frame (a
+MINSP           equ     -64             ; ... band and a gap are 512)
+
+                org     CODE
+
+start:
+                sei
+                lds     #STACK_TOP
+                ldx     #sp_isr         ; sp_isr to ISR (its branches are
+                stx     sp_src          ; ... relative)
+                ldx     #ISR
+                stx     sp_dst
+                ldd     #sp_isr_end-sp_isr
+                std     sp_n2
+                jsr     cpy
+                ldx     VEC_OCF         ; the ROM's hook: JMP ISR
+                stx     sp_hook
+                ldaa    #$7E
+                staa    0,x
+                ldd     #ISR
+                std     1,x
+                clr     sp_phase
+                clr     sp_frame
+                clr     sp_kprev
+                clr     sp_sg6
+                clr     sp_css
+                clr     sp_color        ; (SG4 green)
+                ldd     #0
+                std     sp_speed
+                std     sp_pos
+                ldaa    #MODE_CG6       ; the bands' modes
+                staa    sp_modes
+                ldaa    #MODE_TEXT
+                staa    sp_modes+1
+                staa    sp_modes+2
+                ldd     FRC             ; the first event soon
+                addd    #1000
+                std     OCR
+                ldaa    TCSR            ; (clear a stale flag)
+                ldd     OCR
+                std     OCR
+                ldaa    #TCSR_EOCI
+                staa    TCSR
+                cli
+
+; ---------------------------------------------------------- calibration
+calib:          ldaa    #MODE_TEXT      ; the ground band in text
+                staa    sp_modes+1
+                jsr     cal_pic
+                jsr     show
+                ldx     #GROUND         ; its rows: how to
+                ldd     #s_cal
+                jsr     text
+                clr     sp_held
+cl_loop:        jsr     wait_frame
+                jsr     kbd_read
+                ldaa    joy
+                bita    #J_FIRE
+                beq     cl_f0
+                jmp     play
+cl_f0:          anda    #J_LEFT|J_RIGHT|J_UP|J_DOWN
+                bne     cl_f1
+                clr     sp_held
+                bra     cl_loop
+cl_f1:          inc     sp_held         ; (frames held: to 255)
+                bne     cl_f2
+                dec     sp_held
+cl_f2:          ldab    sp_held
+                ldx     #LINE_CYCLES    ; a scanline a frame,
+                cmpb    #30
+                bcs     cl_f3
+                ldx     #4*LINE_CYCLES  ; ... four after half a second
+cl_f3:          stx     sp_t
+                bita    #J_LEFT         ; A: up
+                beq     cl_f4
+                ldd     #0
+                subd    sp_t
+                bra     nudge
+cl_f4:          bita    #J_RIGHT        ; S: down
+                beq     cl_f5
+                ldd     sp_t
+                bra     nudge
+cl_f5:          andb    #3              ; W / Z: a cycle every fourth frame
+                cmpb    #1
+                bne     cl_loop
+                bita    #J_UP           ; W: a cycle earlier
+                bne     cl_w
+                ldd     #1              ; Z: later
+                bra     nudge
+cl_w:           ldd     #-1
+nudge:          std     sp_t            ; (every event after this one moves)
+                sei
+                ldd     OCR
+                addd    sp_t
+                std     OCR
+                cli
+                bra     cl_loop
+
+; ------------------------------------------------------------- playfield
+play:           jsr     play_pic
+                jsr     show
+                ldx     #SCORE
+                ldd     #s_score
+                jsr     text
+                jsr     gnd_mode
+pl_loop:        jsr     wait_frame      ; (the beam: at the top)
+                jsr     ground          ; (done before it reaches the ground)
+                jsr     score
+                ldd     sp_pos          ; on
+                addd    sp_speed
+                std     sp_pos
+                jsr     kbd_read
+                ldaa    joy
+                bita    #J_UP           ; W: faster
+                beq     pl_f1
+                ldd     sp_speed
+                subd    #MAXSP
+                bge     pl_f1
+                ldd     sp_speed
+                addd    #2
+                std     sp_speed
+pl_f1:          ldaa    joy
+                bita    #J_DOWN         ; Z: slower
+                beq     pl_f2
+                ldd     sp_speed
+                subd    #MINSP
+                ble     pl_f2
+                ldd     sp_speed
+                subd    #2
+                std     sp_speed
+pl_f2:          ldaa    #'G'            ; G: SG4 / SG6
+                ldab    #$01
+                jsr     press
+                bcc     pl_f3
+                com     sp_sg6
+                jsr     gnd_mode
+pl_f3:          ldaa    #'K'            ; K: the color
+                ldab    #$02
+                jsr     press
+                bcc     pl_f4
+                inc     sp_color
+                ldaa    sp_color
+                anda    #7
+                staa    sp_color
+pl_f4:          ldaa    #'X'            ; X: CSS for the ground
+                ldab    #$04
+                jsr     press
+                bcc     pl_f5
+                com     sp_css
+                jsr     gnd_mode
+pl_f5:          ldaa    #'C'            ; C: put the picture in place
+                ldab    #$08
+                jsr     press
+                bcc     pl_loop
+                jmp     calib
+
+; gnd_mode: the ground band's mode from sp_sg6, sp_css
+gnd_mode:       clra
+                tst     sp_sg6
+                beq     gm_f1
+                oraa    #MODE_SG6
+gm_f1:          tst     sp_css
+                beq     gm_f2
+                oraa    #VDG_CSS
+gm_f2:          staa    sp_modes+1      ; (one byte: the ISR sees old or new)
+                rts
+
+; wait_frame: until the next top event
+wait_frame:     ldaa    sp_frame
+wf_b1:          cmpa    sp_frame
+                beq     wf_b1
+                rts
+
+; ---------------------------------------------------------------- the ISR
+; the timer's event: the next band's mode, and the next event.  The VDG is
+; written the same number of cycles into every event, so all three move
+; together as the picture is put in place.
+sp_isr:
+                ldaa    TCSR            ; (clearing the flag: read TCSR ...)
+                ldx     #sp_modes
+                ldab    sp_phase
+                abx
+                ldaa    0,x
+                staa    VDG
+                if      DEBUG
+                DBGA
+                endif
+                ldx     #sp_dts
+                aslb
+                abx
+                ldd     OCR             ; (... then write OCR)
+                addd    0,x
+                std     OCR
+                ldab    sp_phase
+                bne     si_f1
+                inc     sp_frame        ; (the top: a frame)
+si_f1:          incb
+                cmpb    #3
+                bne     si_f2
+                clrb
+si_f2:          stab    sp_phase
+                rti
+sp_isr_end:
+sp_dts:         fdb     TOP_LINES*LINE_CYCLES
+                fdb     GND_LINES*LINE_CYCLES
+                fdb     FRAME_CYCLES-(TOP_LINES+GND_LINES)*LINE_CYCLES
+
+; ------------------------------------------------------------- the ground
+; ground: the ground's five rows for sp_pos.  A block row k is lit when
+; bit 8 of (its depth + sp_pos) is set: depths from gd4/gd6 (D / (y + 40),
+; y its middle scanline from the ground's top), so a band's rows thicken
+; toward the viewer and stream down as sp_pos grows.
+ground:         ldx     #gd4            ; (lit bits, a block row at a time,
+                ldab    #10             ; ... into sp_bits, sp_bits+1)
+                tst     sp_sg6
+                beq     gr_f1
+                ldx     #gd6
+                ldab    #15
+gr_f1:          stab    sp_n
+                ldd     #0
+                std     sp_bits
+                std     sp_bits+2
+gr_b1:          ldd     0,x             ; (a block row: lit?)
+                addd    sp_pos
+                inx
+                inx
+                lsra                    ; (bit 8 to carry)
+                rol     sp_bits+3       ; (a 32-bit shift register: the
+                rol     sp_bits+2       ; ... first row ends up highest)
+                rol     sp_bits+1
+                rol     sp_bits
+                dec     sp_n
+                bne     gr_b1
+                ldx     #GROUND
+                tst     sp_sg6
+                bne     gr_sg6
+                ldd     sp_bits+2       ; SG4: 10 bits, 2 a row; first in
+                std     sp_t            ; ... bit 9
+                ldab    #6              ; (to bits 15-6 of sp_t)
+gr_b0:          asl     sp_t+1
+                rol     sp_t
+                decb
+                bne     gr_b0
+                ldaa    #5
+                staa    sp_n
+gr_b2:          ldaa    sp_color        ; ($80 + color x 16)
+                asla
+                asla
+                asla
+                asla
+                oraa    #$80
+                asl     sp_t+1          ; (upper half: bits 3, 2)
+                rol     sp_t
+                bcc     gr_f2
+                oraa    #$0C
+gr_f2:          asl     sp_t+1          ; (lower half: bits 1, 0)
+                rol     sp_t
+                bcc     gr_f3
+                oraa    #$03
+gr_f3:          bsr     fill32
+                dec     sp_n
+                bne     gr_b2
+                rts
+gr_sg6:         ldd     sp_bits+2       ; SG6: 15 bits, 3 a row; first in
+                std     sp_t            ; ... bit 14: to bits 15-1
+                asl     sp_t+1
+                rol     sp_t
+                ldaa    #5
+                staa    sp_n
+gr_b3:          clr     sp_c            ; (three block rows: bits 5-4,
+                ldab    #3              ; ... 3-2, 1-0)
+gr_b4:          asl     sp_c
+                asl     sp_c
+                asl     sp_t+1
+                rol     sp_t
+                bcc     gr_f5
+                ldaa    sp_c
+                oraa    #$03
+                staa    sp_c
+gr_f5:          decb
+                bne     gr_b4
+                ldaa    sp_color        ; ($80, + $40 for the pair's other
+                lsra                    ; ... color)
+                ldaa    #$80
+                bcc     gr_f4
+                oraa    #$40
+gr_f4:          oraa    sp_c
+                bsr     fill32
+                dec     sp_n
+                bne     gr_b3
+                rts
+; fill32: X: 32 bytes of A; X on
+fill32:         ldab    #32
+f3_b1:          staa    0,x
+                inx
+                decb
+                bne     f3_b1
+                rts
+
+; depths: D / (y + 40), D = 213333 (a band 12 scanlines thick at the
+; ground's bottom, about 2 at its top)
+GD              function y,213333/(y+40)
+gd4:            fdb     GD(3),GD(9),GD(15),GD(21),GD(27)
+                fdb     GD(33),GD(39),GD(45),GD(51),GD(57)
+gd6:            fdb     GD(2),GD(6),GD(10),GD(14),GD(18)
+                fdb     GD(22),GD(26),GD(30),GD(34),GD(38)
+                fdb     GD(42),GD(46),GD(50),GD(54),GD(58)
+
+; -------------------------------------------------------------- the score
+; score: the score line's fields: speed, ground mode, color, CSS
+;   "SPEED +000  SG4  COLOR 0  CSS 0 "
+score:          ldx     #SCORE+6
+                ldaa    #'+'
+                ldab    sp_speed
+                bpl     sc_f1
+                ldaa    #'-'
+sc_f1:          bsr     chr
+                ldd     sp_speed        ; (|speed|)
+                bpl     sc_f2
+                coma
+                comb
+                addd    #1
+sc_f2:          ldaa    #'0'-1          ; (hundreds)
+sc_b1:          inca
+                subb    #100
+                bcc     sc_b1
+                addb    #100
+                bsr     chr
+                ldaa    #'0'-1          ; (tens)
+sc_b2:          inca
+                subb    #10
+                bcc     sc_b2
+                addb    #10+'0'
+                bsr     chr
+                tba
+                bsr     chr
+                ldx     #SCORE+14
+                ldaa    #'4'
+                tst     sp_sg6
+                beq     sc_f3
+                ldaa    #'6'
+sc_f3:          bsr     chr
+                ldx     #SCORE+23
+                ldaa    sp_color
+                adda    #'0'
+                bsr     chr
+                ldx     #SCORE+30
+                ldaa    #'0'
+                tst     sp_css
+                beq     sc_f4
+                inca
+sc_f4:
+; chr: the character A at X (6847 internal, dark on green); X on
+chr:            anda    #$3F
+                oraa    #$40
+                staa    0,x
+                inx
+                rts
+; text: the string at D (0 ends it) from X
+text:           std     sp_s
+tx_b1:          stx     sp_t
+                ldx     sp_s
+                ldaa    0,x
+                beq     tx_end
+                inx
+                stx     sp_s
+                ldx     sp_t
+                bsr     chr
+                bra     tx_b1
+tx_end:         rts
+s_score:        fcc     "SPEED +000  SG4  COLOR 0  CSS 0 "
+                fcb     0
+s_cal:          fcc     "PUT THE PICTURE IN PLACE:       "
+                fcc     "A S  MOVE IT UP, DOWN A SCANLINE"
+                fcc     "W Z  MOVE IT A CPU CYCLE        "
+                fcc     "RIGHT: THE BOX AT THE TOP, EDGED"
+                fcc     "TO THESE ROWS.  SPACE: GO       "
+                fcc     "SCORE LINE: ALWAYS TEXT MODE    "
+                fcb     0
+
+; ------------------------------------------------------------ the pictures
+; cal_pic: the CG6 band in BUF: a box edged in red, striped green and
+; yellow a scanline at a time (shown in the wrong mode the stripes coarsen)
+cal_pic:        ldx     #BUF
+                clrb
+cp_b1:          ldaa    #$FF            ; (top and bottom: red)
+                tstb
+                beq     cp_f1
+                cmpb    #TOP_LINES-1
+                beq     cp_f1
+                ldaa    #$00            ; (inside: green or yellow, red at
+                bitb    #1              ; ... the sides)
+                beq     cp_f0
+                ldaa    #$55
+cp_f0:          pshb                    ; (the row, then its edges)
+                pshx
+                bsr     fill32x
+                pulx
+                ldaa    0,x
+                oraa    #$C0
+                staa    0,x
+                ldaa    31,x
+                oraa    #$03
+                staa    31,x
+                ldab    #32
+                abx
+                pulb
+                bra     cp_f2
+cp_f1:          pshb
+                bsr     fill32x
+                pulb
+cp_f2:          incb
+                cmpb    #TOP_LINES
+                bne     cp_b1
+                rts
+; fill32x: X: 32 bytes of A (B lost); X on
+fill32x:        ldab    #32
+fx_b1:          staa    0,x
+                inx
+                decb
+                bne     fx_b1
+                rts
+; play_pic: the CG6 band in BUF: blue sky, a yellow horizon, far ground
+play_pic:       ldx     #BUF
+                clrb
+pp_b1:          ldaa    #$AA            ; (the sky: blue)
+                cmpb    #HORIZON
+                bcs     pp_f1
+                ldaa    #$55            ; (the horizon: yellow)
+                cmpb    #HORIZON
+                beq     pp_f1
+                clra                    ; (beyond it: green)
+pp_f1:          pshb
+                bsr     fill32x
+                pulb
+                incb
+                cmpb    #TOP_LINES
+                bne     pp_b1
+                rts
+
+; show: BUF to the CG6 band, around the ROM's hook (interrupts on: a
+; missed event would lose the picture's place)
+show:           ldx     #BUF            ; up to the hook
+                stx     sp_src
+                ldx     #SCREEN
+                stx     sp_dst
+                ldd     sp_hook
+                subd    #SCREEN
+                std     sp_n2
+                bsr     cpy
+                ldd     sp_src          ; past it
+                addd    #3
+                std     sp_src
+                ldd     sp_dst
+                addd    #3
+                std     sp_dst
+                ldd     #SCREEN+TOP_LINES*32
+                subd    sp_dst
+                std     sp_n2
+; cpy: sp_n2 bytes from sp_src to sp_dst
+cpy:            ldd     sp_n2
+                beq     cy_r
+                subd    #1
+                std     sp_n2
+                ldx     sp_src
+                ldaa    0,x
+                inx
+                stx     sp_src
+                ldx     sp_dst
+                staa    0,x
+                inx
+                stx     sp_dst
+                bra     cpy
+cy_r:           rts
+
+; ------------------------------------------------------------------- keys
+; press: C set if key A ('@'-'_') went down since the last look; B its bit
+; in sp_kprev
+press:          stab    sp_c
+                bsr     keydn
+                bne     pr_up
+                ldaa    sp_kprev        ; (down: new?)
+                tab
+                orab    sp_c
+                stab    sp_kprev
+                anda    sp_c
+                bne     pr_no
+                sec
+                rts
+pr_up:          ldaa    sp_c            ; (up)
+                coma
+                anda    sp_kprev
+                staa    sp_kprev
+pr_no:          clc
+                rts
+; keydn: Z set if key A ('@'-'_') is down
+keydn:          psha
+                anda    #7              ; (its column: that strobe low)
+                tab
+                ldaa    #$FE
+kd_b1:          tstb
+                beq     kd_f1
+                sec
+                rola
+                decb
+                bra     kd_b1
+kd_f1:          staa    P1DAT
+                pula
+                lsra                    ; (its row: that bit)
+                lsra
+                lsra
+                anda    #3
+                tab
+                ldaa    #1
+kd_b2:          tstb
+                beq     kd_f2
+                asla
+                decb
+                bra     kd_b2
+kd_f2:          anda    KBD
+                ldab    #$FF
+                stab    P1DAT
+                tsta
+                rts
+
+#include "input.asm"
+
+                org     BSS
+sp_phase        rmb     1               ; the next event: 0 top, 1 ground,
+                                        ; ... 2 score line
+sp_frame        rmb     1               ; frames (the top events)
+sp_modes        rmb     3               ; each band's mode
+sp_held         rmb     1               ; frames a key has been held
+sp_kprev        rmb     1               ; G K X C down last time
+sp_sg6          rmb     1               ; $FF: the ground in SG6
+sp_css          rmb     1               ; $FF: CSS on the ground band
+sp_color        rmb     1               ; the ground's color (0-7)
+sp_speed        rmb     2
+sp_pos          rmb     2
+sp_bits         rmb     4               ; ground: lit block rows
+sp_hook         rmb     2
+sp_t            rmb     2
+sp_s            rmb     2
+sp_c            rmb     1
+sp_n            rmb     1
+sp_n2           rmb     2
+sp_src          rmb     2
+sp_dst          rmb     2

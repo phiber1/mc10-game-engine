@@ -175,10 +175,11 @@ lp_f5:          andb    #3              ; W / Z: a cycle every fourth frame
                 beq     lp_f6
                 jmp     loop
 lp_f6:
-                ldd     #-1
                 bita    #J_UP           ; W: a cycle earlier
-                bne     nudge
+                bne     lp_w
                 ldd     #1              ; Z: later
+                bra     nudge
+lp_w:           ldd     #-1
 nudge:          std     sp_t
                 sei
                 ldd     OCR
