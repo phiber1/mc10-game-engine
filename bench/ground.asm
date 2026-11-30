@@ -8,6 +8,12 @@
 ;   scanlines 120-179   the ground: SG4 or SG6, five character rows
 ;   scanlines 180-191   one row of text: the score line
 ;
+; and a fourth event just after the score line, back to CG6 for the
+; border: the 6847's border is black in text and semigraphics but green
+; in CG6 (buff with CSS), and the last mode set holds through the bottom
+; border, the vertical blank and the top border, so the picture is framed
+; in green (black only beside the ground and score line).
+;
 ; 3840 + 160 + 32 = 4032 bytes, inside the 4K the VDG sees.  120 is a
 ; whole number of 12-scanline character rows, so the text rows fall the
 ; same however the 6847 counts them.
@@ -86,6 +92,8 @@ start:
                 ldaa    #MODE_TEXT
                 staa    sp_modes+1
                 staa    sp_modes+2
+                ldaa    #MODE_CG6       ; (the border)
+                staa    sp_modes+3
                 ldd     FRC             ; the first event soon
                 addd    #1000
                 std     OCR
@@ -226,7 +234,7 @@ wf_b1:          cmpa    sp_frame
 
 ; ---------------------------------------------------------------- the ISR
 ; the timer's event: the next band's mode, and the next event.  The VDG is
-; written the same number of cycles into every event, so all three move
+; written the same number of cycles into every event, so all four move
 ; together as the picture is put in place.
 sp_isr:
                 ldaa    TCSR            ; (clearing the flag: read TCSR ...)
@@ -248,7 +256,7 @@ sp_isr:
                 bne     si_f1
                 inc     sp_frame        ; (the top: a frame)
 si_f1:          incb
-                cmpb    #3
+                cmpb    #4
                 bne     si_f2
                 clrb
 si_f2:          stab    sp_phase
@@ -256,7 +264,8 @@ si_f2:          stab    sp_phase
 sp_isr_end:
 sp_dts:         fdb     TOP_LINES*LINE_CYCLES
                 fdb     GND_LINES*LINE_CYCLES
-                fdb     FRAME_CYCLES-(TOP_LINES+GND_LINES)*LINE_CYCLES
+                fdb     12*LINE_CYCLES
+                fdb     FRAME_CYCLES-(TOP_LINES+GND_LINES+12)*LINE_CYCLES
 
 ; ------------------------------------------------------------- the ground
 ; ground: the ground's five rows for sp_pos.  A block row k is lit when
@@ -584,9 +593,9 @@ kd_f2:          anda    KBD
 
                 org     BSS
 sp_phase        rmb     1               ; the next event: 0 top, 1 ground,
-                                        ; ... 2 score line
+                                        ; ... 2 score line, 3 border
 sp_frame        rmb     1               ; frames (the top events)
-sp_modes        rmb     3               ; each band's mode
+sp_modes        rmb     4               ; each band's mode
 sp_held         rmb     1               ; frames a key has been held
 sp_kprev        rmb     1               ; G K X C down last time
 sp_sg6          rmb     1               ; $FF: the ground in SG6
