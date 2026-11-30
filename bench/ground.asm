@@ -259,9 +259,8 @@ sp_dts:         fdb     TOP_LINES*LINE_CYCLES
 
 ; ------------------------------------------------------------- the ground
 ; ground: the ground's five rows for sp_pos.  A block row k is lit when
-; bit 8 of (its depth + sp_pos) is set: depths from gd4/gd6 (D / (y + 40),
-; y its middle scanline from the ground's top), so a band's rows thicken
-; toward the viewer and stream down as sp_pos grows.
+; bit 8 of (its depth + sp_pos) is set: depths from gd4/gd6 (below), so a
+; band's rows thicken toward the viewer and stream down as sp_pos grows.
 ground:         ldx     #gd4            ; (lit bits, a block row at a time,
                 ldab    #10             ; ... into sp_bits, sp_bits+1)
                 tst     sp_sg6
@@ -349,14 +348,19 @@ f3_b1:          staa    0,x
                 bne     f3_b1
                 rts
 
-; depths: D / (y + 40), D = 213333 (a band 12 scanlines thick at the
-; ground's bottom, about 2 at its top)
-GD              function y,213333/(y+40)
-gd4:            fdb     GD(3),GD(9),GD(15),GD(21),GD(27)
-                fdb     GD(33),GD(39),GD(45),GD(51),GD(57)
-gd6:            fdb     GD(2),GD(6),GD(10),GD(14),GD(18)
-                fdb     GD(22),GD(26),GD(30),GD(34),GD(38)
-                fdb     GD(42),GD(46),GD(50),GD(54),GD(58)
+; depths: D / (y + Y0), y a block row's middle scanline from the ground's
+; top.  A band and its gap (512 units) span 512 (y + Y0)^2 / D scanlines;
+; at the top they must span at least 2.5 block rows or the bands there are
+; sampled too coarsely and seem to stream the wrong way (as a wagon wheel
+; turns backward on film).  So for each mode: 2.5 block rows at the top,
+; about 40 scanlines (SG4) or 36 (SG6) at the bottom.
+GD4             function y,265421/(y+86)        ; (15 scanlines at the top)
+GD6             function y,198030/(y+60)        ; (10 at the top)
+gd4:            fdb     GD4(3),GD4(9),GD4(15),GD4(21),GD4(27)
+                fdb     GD4(33),GD4(39),GD4(45),GD4(51),GD4(57)
+gd6:            fdb     GD6(2),GD6(6),GD6(10),GD6(14),GD6(18)
+                fdb     GD6(22),GD6(26),GD6(30),GD6(34),GD6(38)
+                fdb     GD6(42),GD6(46),GD6(50),GD6(54),GD6(58)
 
 ; -------------------------------------------------------------- the score
 ; score: the score line's fields: speed, ground mode, color, CSS
