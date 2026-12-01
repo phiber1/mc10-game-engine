@@ -62,9 +62,14 @@ GROUND          equ     SCREEN+TOP_LINES*32     ; 5 rows of 32
 SCORE           equ     GROUND+5*32             ; 1 row of 32
 BUF             equ     CODE+$2000      ; the CG6 band is drawn here, then
                                         ; ... copied to the screen
+#if MEM_20K
 ISR             equ     $8AAA           ; sp_isr runs here: the ROM's hook
                                         ; ... is then JMP $8AAA (7E 8A AA):
                                         ; ... on the blue sky, 5 pixels show
+#else
+ISR             equ     $A000           ; (MCX32-SD: the hook is at $0206,
+                                        ; ... off the screen)
+#endif
 HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
                                         ; ... scanline, on the ground
 MAXSP           equ     192             ; speed: ground units a frame (a
