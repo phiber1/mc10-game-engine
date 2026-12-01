@@ -37,6 +37,8 @@
 ;   W / Z   faster / slower (to backwards, a little)
 ;   G       the ground in SG4 or SG6
 ;   K       the ground's color
+;   R       the bands in a road narrowing toward the horizon (to 100 dots
+;           of 256 at the ground's top), or the whole width
 ;   X       CSS for the ground band (SG6: blue/red or magenta/orange)
 ;   C       back to putting the picture in place
 
@@ -84,6 +86,8 @@ start:
                 clr     sp_sg6
                 clr     sp_css
                 clr     sp_color        ; (SG4 green)
+                ldaa    #$FF            ; (the road)
+                staa    sp_road
                 ldd     #0
                 std     sp_speed
                 std     sp_pos
@@ -109,6 +113,8 @@ calib:          ldaa    #MODE_TEXT      ; the ground band in text
                 staa    sp_modes+1
                 jsr     cal_pic
                 jsr     show
+                ldaa    #$40            ; (dark text on green)
+                staa    sp_inv
                 ldx     #GROUND         ; its rows: how to
                 ldd     #s_cal
                 jsr     text
@@ -160,7 +166,8 @@ nudge:          std     sp_t            ; (every event after this one moves)
 ; ------------------------------------------------------------- playfield
 play:           jsr     play_pic
                 jsr     show
-                ldx     #SCORE
+                clr     sp_inv          ; (the score line inverse: light
+                ldx     #SCORE          ; ... on dark)
                 ldd     #s_score
                 jsr     text
                 jsr     gnd_mode
@@ -209,11 +216,17 @@ pl_f4:          ldaa    #'X'            ; X: CSS for the ground
                 bcc     pl_f5
                 com     sp_css
                 jsr     gnd_mode
-pl_f5:          ldaa    #'C'            ; C: put the picture in place
+pl_f5:          ldaa    #'R'            ; R: the road, or bands the
+                ldab    #$10            ; ... whole width
+                jsr     press
+                bcc     pl_f6
+                com     sp_road
+pl_f6:          ldaa    #'C'            ; C: put the picture in place
                 ldab    #$08
                 jsr     press
-                bcc     pl_loop
-                jmp     calib
+                bcs     pl_f7
+                jmp     pl_loop
+pl_f7:          jmp     calib
 
 ; gnd_mode: the ground band's mode from sp_sg6, sp_css
 gnd_mode:       clra
@@ -292,6 +305,17 @@ gr_b1:          ldd     0,x             ; (a block row: lit?)
                 rol     sp_bits
                 dec     sp_n
                 bne     gr_b1
+                ldx     #road4          ; the road's shape (or flat)
+                ldaa    #$0F            ; ... and the block bits
+                tst     sp_sg6
+                beq     gr_f6
+                ldx     #road6
+                ldaa    #$3F
+gr_f6:          staa    sp_fm
+                tst     sp_road
+                bne     gr_f7
+                ldx     #roadflat
+gr_f7:          stx     sp_dp
                 ldx     #GROUND
                 tst     sp_sg6
                 bne     gr_sg6
@@ -318,7 +342,7 @@ gr_f2:          asl     sp_t+1          ; (lower half: bits 1, 0)
                 rol     sp_t
                 bcc     gr_f3
                 oraa    #$03
-gr_f3:          bsr     fill32
+gr_f3:          jsr     road_row
                 dec     sp_n
                 bne     gr_b2
                 rts
@@ -346,17 +370,70 @@ gr_f5:          decb
                 bcc     gr_f4
                 oraa    #$40
 gr_f4:          oraa    sp_c
-                bsr     fill32
+                jsr     road_row
                 dec     sp_n
                 bne     gr_b3
                 rts
-; fill32: X: 32 bytes of A; X on
-fill32:         ldab    #32
-f3_b1:          staa    0,x
+; road_row: a row of the ground at X: A its cells' byte where wholly in
+; the road (color and lit block rows); the road's descriptor at sp_dp
+; (see tools/roadgen.py); X and sp_dp on
+road_row:       staa    sp_full
+                ldab    sp_fm           ; (the color part: a black cell)
+                comb
+                andb    sp_full
+                stab    sp_cb
+                anda    sp_fm           ; (the lit blocks)
+                staa    sp_rb
+                stx     sp_scr
+                ldx     sp_dp
+                ldab    0,x
+                stab    sp_nb
+                ldab    1,x
+                stab    sp_ne
+                inx
+                inx
+                stx     sp_dp
+                ldx     sp_scr
+                ldaa    sp_cb           ; black at the left,
+                ldab    sp_nb
+                bsr     fillb
+                bsr     edges           ; ... the left edge,
+                ldab    sp_nb           ; ... the road,
+                addb    sp_ne
+                aslb
+                negb
+                addb    #32
+                ldaa    sp_full
+                bsr     fillb
+                bsr     edges           ; ... the right edge,
+                ldaa    sp_cb           ; ... black at the right
+                ldab    sp_nb
+; fillb: X: B bytes of A; X on
+fillb:          tstb
+                beq     fb_r
+fb_b1:          staa    0,x
                 inx
                 decb
-                bne     f3_b1
+                bne     fb_b1
+fb_r:           rts
+; edges: sp_ne edge cells at X, their masks from sp_dp; X, sp_dp on
+edges:          ldab    sp_ne
+                beq     fb_r
+ed_b1:          stx     sp_scr
+                ldx     sp_dp
+                ldaa    0,x
+                inx
+                stx     sp_dp
+                anda    sp_rb
+                oraa    sp_cb
+                ldx     sp_scr
+                staa    0,x
+                inx
+                decb
+                bne     ed_b1
                 rts
+
+#include "ground_road.inc"
 
 ; depths: D / (y + Y0), y a block row's middle scanline from the ground's
 ; top.  A band and its gap (512 units) span 512 (y + Y0)^2 / D scanlines;
@@ -418,7 +495,7 @@ sc_f3:          bsr     chr
 sc_f4:
 ; chr: the character A at X (6847 internal, dark on green); X on
 chr:            anda    #$3F
-                oraa    #$40
+                oraa    sp_inv
                 staa    0,x
                 inx
                 rts
@@ -597,7 +674,7 @@ sp_phase        rmb     1               ; the next event: 0 top, 1 ground,
 sp_frame        rmb     1               ; frames (the top events)
 sp_modes        rmb     4               ; each band's mode
 sp_held         rmb     1               ; frames a key has been held
-sp_kprev        rmb     1               ; G K X C down last time
+sp_kprev        rmb     1               ; G K X C R down last time
 sp_sg6          rmb     1               ; $FF: the ground in SG6
 sp_css          rmb     1               ; $FF: CSS on the ground band
 sp_color        rmb     1               ; the ground's color (0-7)
@@ -612,3 +689,13 @@ sp_n            rmb     1
 sp_n2           rmb     2
 sp_src          rmb     2
 sp_dst          rmb     2
+sp_road         rmb     1               ; $FF: the bands in a road
+sp_fm           rmb     1               ; ground: a cell's block bits,
+sp_dp           rmb     2               ; ... the road's descriptors,
+sp_scr          rmb     2               ; ... the screen,
+sp_full         rmb     1               ; ... a cell wholly in the road,
+sp_cb           rmb     1               ; ... a black cell,
+sp_rb           rmb     1               ; ... the row's lit blocks,
+sp_nb           rmb     1               ; ... black cells a side,
+sp_ne           rmb     1               ; ... edge cells a side
+sp_inv          rmb     1               ; chr: $40 dark on green, 0 inverse
