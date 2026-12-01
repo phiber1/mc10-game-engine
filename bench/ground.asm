@@ -27,6 +27,13 @@
 ; ground's 160 bytes are rewritten each frame while the beam is in the
 ; CG6 band, so they never tear.
 ;
+; Over it, a sprite test: the player's ship from behind (A / S move it)
+; and an alien that approaches from far off, growing through five sizes
+; (tools/bigspr.py makes them, compiled to straight-line stores).  The CG6
+; band is redrawn only while the beam is away from it, after the ground
+; event, so nothing flickers or tears.  At 60 frames a second, ground,
+; sprites and score are done by about scanline 200 (debug builds log it).
+;
 ; First the picture is put in place, as in split.asm:
 ;   A / S   held: move it up / down a scanline a frame (four after half a
 ;           second); right when the red box sits at the very top and its
@@ -35,6 +42,7 @@
 ;   SPACE   done: the playfield
 ; Then:
 ;   W / Z   faster / slower (to backwards, a little)
+;   A / S   the ship left / right
 ;   G       the ground in SG4 or SG6
 ;   K       the ground's color
 ;   R       the bands in a road narrowing toward the horizon (to 100 dots
@@ -52,7 +60,7 @@ TOP_LINES       equ     120
 GND_LINES       equ     60
 GROUND          equ     SCREEN+TOP_LINES*32     ; 5 rows of 32
 SCORE           equ     GROUND+5*32             ; 1 row of 32
-BUF             equ     CODE+$1000      ; the CG6 band is drawn here, then
+BUF             equ     CODE+$2000      ; the CG6 band is drawn here, then
                                         ; ... copied to the screen
 ISR             equ     $8AAA           ; sp_isr runs here: the ROM's hook
                                         ; ... is then JMP $8AAA (7E 8A AA):
@@ -82,6 +90,8 @@ start:
                 std     1,x
                 clr     sp_phase
                 clr     sp_frame
+                ldaa    #$7E            ; (JMP, for the sprites)
+                staa    sp_jmp
                 clr     sp_kprev
                 clr     sp_sg6
                 clr     sp_css
@@ -171,9 +181,28 @@ play:           jsr     play_pic
                 ldd     #s_score
                 jsr     text
                 jsr     gnd_mode
+                ldaa    #(128-SHIP_W)/2 ; the ship in the middle,
+                staa    sp_sx
+                ldd     #0              ; ... an alien far off
+                std     sp_az
+                staa    sp_awx
+                staa    sp_aold         ; (no old place to erase)
+                ldaa    #1
+                staa    sp_adx
 pl_loop:        jsr     wait_frame      ; (the beam: at the top)
+                ldaa    sp_low
+                staa    sp_lw
                 jsr     ground          ; (done before it reaches the ground)
+pl_b1:          ldaa    sp_low          ; (the beam out of the CG6 band:
+                cmpa    sp_lw           ; ... the sprites while it's away)
+                beq     pl_b1
+                jsr     sprites
                 jsr     score
+                jsr     move
+                if      DEBUG
+                ldaa    #$EE            ; (the loop's work done: the debug
+                DBGA                    ; ... log gives the scanline)
+                endif
                 ldd     sp_pos          ; on
                 addd    sp_speed
                 std     sp_pos
@@ -266,8 +295,12 @@ sp_isr:
                 addd    0,x
                 std     OCR
                 ldab    sp_phase
-                bne     si_f1
+                bne     si_f0
                 inc     sp_frame        ; (the top: a frame)
+                bra     si_f1
+si_f0:          cmpb    #1
+                bne     si_f1
+                inc     sp_low          ; (the beam leaves the CG6 band)
 si_f1:          incb
                 cmpb    #4
                 bne     si_f2
@@ -448,6 +481,177 @@ gd4:            fdb     GD4(3),GD4(9),GD4(15),GD4(21),GD4(27)
 gd6:            fdb     GD6(2),GD6(6),GD6(10),GD6(14),GD6(18)
                 fdb     GD6(22),GD6(26),GD6(30),GD6(34),GD6(38)
                 fdb     GD6(42),GD6(46),GD6(50),GD6(54),GD6(58)
+
+; ------------------------------------------------------------ the sprites
+; The CG6 band is redrawn only while the beam is away from it (from the
+; ground event to the next frame's top: 142 scanlines, about 8,000 cycles),
+; so the sprites never flicker or tear.  The sky is one color, so a sprite
+; carries its own sky: the ship a column each side (it moves up to 4
+; pixels a frame, erasing itself), the alien skips its sky bytes and has
+; its old place erased first.
+SHIP_Y          equ     98              ; the ship's top scanline
+SHIP_XMAX       equ     84              ; (11 bytes stored from x / 4)
+
+; sprites: erase the alien's old place, draw it and the ship
+sprites:        ldab    sp_aold         ; the alien's old place: sky
+                beq     sr_f1
+                ldx     sp_aaddr
+sr_b1:          ldab    sp_awb
+                ldaa    #$AA
+sr_b2:          staa    0,x
+                inx
+                decb
+                bne     sr_b2
+                ldab    #32
+                subb    sp_awb
+                abx
+                dec     sp_aold
+                bne     sr_b1
+sr_f1:          ldaa    sp_az           ; the alien: its depth step
+                tab                     ; (sp_az's high byte: 0-63)
+                ldx     #pz_size
+                abx
+                ldaa    0,x             ; (its size)
+                staa    sp_ak
+                ldx     #pz_recip
+                abx
+                ldaa    0,x             ; (sideways offset x 256 / distance)
+                ldab    sp_awx
+                bpl     sr_f2
+                negb
+sr_f2:          mul                     ; (A: the offset, pixels)
+                tst     sp_awx
+                bpl     sr_f3
+                nega
+sr_f3:          adda    #64             ; (its middle)
+                ldx     #al_w
+                ldab    sp_ak
+                abx
+                ldab    0,x
+                lsrb
+                sba                     ; (its left edge)
+                staa    sp_ax
+                ldab    sp_az           ; (its top: the middle less half
+                ldx     #pz_y           ; ... its height)
+                abx
+                ldaa    0,x
+                ldx     #al_h
+                ldab    sp_ak
+                abx
+                ldab    0,x
+                stab    sp_aold         ; (its rows: erased next time)
+                lsrb
+                sba
+                ldab    #32             ; (its screen address)
+                mul
+                addd    #SCREEN
+                std     sp_t
+                ldab    sp_ax
+                lsrb
+                lsrb
+                clra
+                addd    sp_t
+                std     sp_aaddr
+                ldx     #al_wb
+                ldab    sp_ak
+                abx
+                ldab    0,x
+                stab    sp_awb
+                ldab    sp_ak           ; (its code: al_tab + size x 8 +
+                aslb                    ; ... shift x 2)
+                aslb
+                ldaa    sp_ax
+                anda    #3
+                aba
+                asla
+                tab
+                ldx     #al_tab
+                abx
+                ldx     0,x
+                stx     sp_jmp+1
+                ldx     sp_aaddr
+                jsr     sp_jmp
+                ldaa    #SHIP_Y         ; the ship
+                ldab    #32
+                mul
+                addd    #SCREEN
+                std     sp_t
+                ldab    sp_sx
+                lsrb
+                lsrb
+                clra
+                addd    sp_t
+                std     sp_t
+                ldab    sp_sx
+                andb    #3
+                aslb
+                ldx     #ship_tab
+                abx
+                ldx     0,x
+                stx     sp_jmp+1
+                ldx     sp_t
+                jmp     sp_jmp
+
+; move: the ship (A / S), the alien on toward the ship (faster as the
+; ship flies faster), weaving; a new one far off when it has passed
+move:           ldaa    joy
+                bita    #J_LEFT
+                beq     mv_f1
+                ldab    sp_sx
+                subb    #2
+                bcs     mv_f1
+                stab    sp_sx
+mv_f1:          bita    #J_RIGHT
+                beq     mv_f2
+                ldab    sp_sx
+                addb    #2
+                cmpb    #SHIP_XMAX
+                bhi     mv_f2
+                stab    sp_sx
+mv_f2:          ldd     sp_speed        ; the alien: 24 + speed / 4 a frame
+                asra                    ; ... (8.8 depth steps), at least 8
+                rorb
+                asra
+                rorb
+                addd    #24
+                subd    #8
+                bge     mv_f3
+                ldd     #0
+mv_f3:          addd    #8
+                addd    sp_az
+                std     sp_az
+                cmpa    #64
+                bcs     mv_f4
+                ldd     #0              ; (passed: a new one)
+                std     sp_az
+                jsr     rnd
+                anda    #63
+                suba    #32
+                staa    sp_awx
+mv_f4:          ldaa    sp_frame        ; (weaving: a pixel every 4th frame,
+                anda    #3              ; ... between -40 and 40)
+                bne     mv_r
+                ldaa    sp_awx
+                adda    sp_adx
+                staa    sp_awx
+                cmpa    #40
+                beq     mv_f5
+                cmpa    #-40
+                bne     mv_r
+mv_f5:          neg     sp_adx
+mv_r:           rts
+
+; rnd: A = a pseudo-random byte (an 8-bit LFSR)
+rnd:            ldaa    sp_rnd
+                bne     rn_f1
+                inca
+rn_f1:          lsla
+                bcc     rn_f2
+                eora    #$1D
+rn_f2:          staa    sp_rnd
+                rts
+
+#include "ground_spr.inc"
 
 ; -------------------------------------------------------------- the score
 ; score: the score line's fields: speed, ground mode, color, CSS
@@ -668,6 +872,13 @@ kd_f2:          anda    KBD
 
 #include "input.asm"
 
+                if      * > BUF
+                error   "the code runs into BUF"
+                endif
+                if      BUF+TOP_LINES*32 > ISR
+                error   "BUF runs into the ISR"
+                endif
+
                 org     BSS
 sp_phase        rmb     1               ; the next event: 0 top, 1 ground,
                                         ; ... 2 score line, 3 border
@@ -699,3 +910,16 @@ sp_rb           rmb     1               ; ... the row's lit blocks,
 sp_nb           rmb     1               ; ... black cells a side,
 sp_ne           rmb     1               ; ... edge cells a side
 sp_inv          rmb     1               ; chr: $40 dark on green, 0 inverse
+sp_low          rmb     1               ; ground events (the beam leaves CG6)
+sp_lw           rmb     1
+sp_jmp          rmb     3               ; JMP to a sprite's code
+sp_sx           rmb     1               ; the ship's x (pixels)
+sp_az           rmb     2               ; the alien: depth (8.8 steps, 0-63)
+sp_awx          rmb     1               ; ... its sideways place (signed)
+sp_adx          rmb     1               ; ... its weave (+1 / -1)
+sp_ak           rmb     1               ; ... its size,
+sp_ax           rmb     1               ; ... left edge (pixels),
+sp_aaddr        rmb     2               ; ... screen address,
+sp_awb          rmb     1               ; ... bytes and
+sp_aold         rmb     1               ; ... rows drawn (to erase)
+sp_rnd          rmb     1
