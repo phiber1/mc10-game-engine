@@ -30,7 +30,10 @@
 ; elsewhere it zips past and comes back.  A WAVE (the code's "level") is a
 ; quota of aliens, 6 (later 9), coming in threes; when all are shot down,
 ; your ship speeds up, pulls away shrinking, and swoops up off the top,
-; to the next WAVE.  (tools/bigspr.py makes the sprites, compiled to straight-line
+; to the next WAVE.  Sound: the engine's noise (quicker as you speed
+; up); a zap as you fire, a burst as an alien goes, a bloop as a bomb
+; drops, a crash; doot-doot dooooo (player one, ready) at each start; a
+; chime as a WAVE's last alien goes, a whoosh as you blast off.  (tools/bigspr.py makes the sprites, compiled to straight-line
 ; stores, each with its erasing; tools/roadgen.py the road.)
 ;
 ; First the picture is put in place, as in split.asm:
@@ -91,6 +94,8 @@ st_b0:          clr     0,x             ; ... its stack and strings there:
                 inx                     ; ... an object's old place would
                 cpx     #BSS_END        ; ... be a wild jump)
                 bne     st_b0
+                ldaa    #$A5            ; (the noise's shift register: never
+                staa    sp_nrnd         ; ... 0, or it stays 0: silence)
                 ldx     #sp_isr         ; sp_isr to ISR (its branches are
                 stx     sp_src          ; ... relative)
                 ldx     #ISR
@@ -123,6 +128,7 @@ st_b0:          clr     0,x             ; ... its stack and strings there:
                 staa    sp_modes+3
                 ldd     FRC             ; the first event soon
                 addd    #1000
+                std     sp_dnext
                 std     OCR
                 ldaa    TCSR            ; (clear a stale flag)
                 ldd     OCR
@@ -175,10 +181,11 @@ cl_f5:                                  ; W / Z: a cycle a frame
                 ldd     #1              ; Z: later
                 bra     nudge
 cl_w:           ldd     #-1
-nudge:          std     sp_t            ; (every event after this one moves)
-                sei
-                ldd     OCR
+nudge:          std     sp_t            ; (every event after this one moves;
+                sei                     ; ... no sound here: the timer is
+                ldd     sp_dnext        ; ... set for the display event)
                 addd    sp_t
+                std     sp_dnext
                 std     OCR
                 cli
                 bra     cl_loop
@@ -201,6 +208,7 @@ pl_loop:        jsr     wait_frame      ; (the beam: at the top)
                 addd    sp_speed
                 std     sp_pos
                 jsr     throttle
+                jsr     snd_frame
                 jsr     status
                 ldaa    sp_frame        ; (the other keys every 4th frame)
                 anda    #3
@@ -294,25 +302,90 @@ wf_b1:          cmpa    sp_frame
                 rts
 
 ; ---------------------------------------------------------------- the ISR
-; the timer's event: the next band's mode, and the next event.  The VDG is
-; written the same number of cycles into every event, so all four move
-; together as the picture is put in place.
+; The timer's one interrupt runs both the picture and the sound.  It keeps
+; the time of the next display event (sp_dnext: the next band's mode) and,
+; while there's sound, of the next speaker event (sp_snext: a tone's
+; toggle or a noise bit, every sp_shalf cycles), and sets the timer for
+; whichever is first.  The picture comes first: a display event writes
+; the VDG the same number of cycles in every time (so all four move
+; together as the picture is put in place), and a speaker event due less
+; than SND_GUARD cycles before it is done inside it instead (a few early
+; toggles: nobody hears them), so the speaker never holds up a band edge.
+; The speaker is the latch's bit 7, the mode its other bits: every write
+; carries both (sp_vcur the mode, sp_spk the speaker).
+SND_GUARD       equ     160             ; (more than a speaker event's cycles)
 sp_isr:
                 ldaa    TCSR            ; (clearing the flag: read TCSR ...)
-                ldx     #sp_modes
+                tst     sp_kind
+                beq     si_disp
+                ldaa    sp_smode        ; a speaker event (snd_evt, inline)
+                bmi     sn_n
+                ldaa    sp_spk
+                eora    #$80
+                bra     sn_w
+sn_n:           ldaa    sp_nrnd
+                lsla
+                bcc     sn_f
+                eora    #$1D
+sn_f:           staa    sp_nrnd
+                anda    #$80
+sn_w:           staa    sp_spk
+                oraa    sp_vcur
+                staa    VDG
+                ldd     sp_snext        ; (the next: still well before the
+                addd    sp_shalf        ; ... picture's, and ahead of now?
+                std     sp_snext        ; ... then it, quickly)
+                std     sp_t2
+                ldd     sp_dnext
+                subd    sp_t2
+                subd    #SND_GUARD
+                bmi     si_d
+                ldd     sp_t2
+                subd    FRC
+                subd    #40
+                bmi     si_sch
+                ldd     sp_t2
+                std     OCR
+                rti
+si_sch:         tst     sp_son          ; the next: sound, if there is and
+                beq     si_d            ; ... it's SND_GUARD before the
+                ldd     sp_snext        ; ... picture's (kept in the future)
+                subd    FRC
+                subd    #40
+                bpl     si_s1
+                ldd     FRC
+                addd    #40
+                std     sp_snext
+si_s1:          ldd     sp_dnext
+                subd    sp_snext
+                subd    #SND_GUARD
+                bmi     si_d
+                ldd     sp_snext        ; (... then write OCR)
+                std     OCR
+                ldaa    #1
+                staa    sp_kind
+                rti
+si_d:           ldd     sp_dnext
+                std     OCR
+                clr     sp_kind
+                rti
+si_disp:        ldx     #sp_modes       ; a display event: the band's mode
                 ldab    sp_phase
                 abx
                 ldaa    0,x
+                staa    sp_vcur
+                oraa    sp_spk
                 staa    VDG
                 if      DEBUG
+                ldaa    sp_vcur
                 DBGA
                 endif
-                ldx     #sp_dts
+                ldx     #sp_dts         ; (the next one)
                 aslb
                 abx
-                ldd     OCR             ; (... then write OCR)
+                ldd     sp_dnext
                 addd    0,x
-                std     OCR
+                std     sp_dnext
                 ldab    sp_phase
                 bne     si_f0
                 inc     sp_frame        ; (the top: a frame)
@@ -325,7 +398,56 @@ si_f1:          incb
                 bne     si_f2
                 clrb
 si_f2:          stab    sp_phase
+si_b3:          tst     sp_son          ; (speaker events due within
+                beq     si_j            ; ... SND_GUARD: now)
+                ldd     sp_snext
+                subd    FRC
+                subd    #SND_GUARD
+                bpl     si_j
+                bsr     snd_evt
+                bra     si_b3
+si_j:           tst     sp_son          ; (the next, as at si_sch: here
+                beq     sd_d            ; ... again, for the branches' reach)
+                ldd     sp_snext
+                subd    FRC
+                subd    #40
+                bpl     sd_s1
+                ldd     FRC
+                addd    #40
+                std     sp_snext
+sd_s1:          ldd     sp_dnext
+                subd    sp_snext
+                subd    #SND_GUARD
+                bmi     sd_d
+                ldd     sp_snext
+                std     OCR
+                ldaa    #1
+                staa    sp_kind
                 rti
+sd_d:           ldd     sp_dnext
+                std     OCR
+                clr     sp_kind
+                rti
+; snd_evt: the speaker's event: a tone toggles, a noise takes a random
+; bit; the next sp_shalf on
+snd_evt:        ldaa    sp_smode
+                bmi     se_n
+                ldaa    sp_spk
+                eora    #$80
+                bra     se_w
+se_n:           ldaa    sp_nrnd
+                lsla
+                bcc     se_f
+                eora    #$1D
+se_f:           staa    sp_nrnd
+                anda    #$80
+se_w:           staa    sp_spk
+                oraa    sp_vcur
+                staa    VDG
+                ldd     sp_snext
+                addd    sp_shalf
+                std     sp_snext
+                rts
 sp_isr_end:
 sp_dts:         fdb     TOP_LINES*LINE_CYCLES
                 fdb     GND_LINES*LINE_CYCLES
@@ -355,6 +477,8 @@ gr_b1:          ldd     0,x             ; (a block row: lit?)
                 staa    sp_fm
                 ldx     #road6
                 stx     sp_dp
+                ldx     #sp_gprev       ; (each row's byte last written)
+                stx     sp_gp
                 ldx     #GROUND
                 ldd     sp_bits         ; 15 bits, 3 a row; the first in
                 std     sp_t            ; ... bit 14: to bits 15-1
@@ -374,11 +498,41 @@ gr_b4:          asl     sp_c
                 staa    sp_c
 gr_f5:          decb
                 bne     gr_b4
-                ldaa    sp_gcol
-                oraa    sp_c
+                ldaa    sp_gcol         ; (the row's byte: only if it's
+                oraa    sp_c            ; ... changed is the row rewritten:
+                stx     sp_scr          ; ... a row or two a frame, mostly)
+                ldx     sp_gp
+                cmpa    0,x
+                beq     gr_skip
+                staa    0,x
+                inx
+                stx     sp_gp
+                ldx     sp_scr
                 jsr     road_row
-                dec     sp_n
+                bra     gr_nx
+gr_skip:        inx
+                stx     sp_gp
+                ldx     sp_dp           ; (the road's descriptor: past it)
+                ldab    1,x
+                aslb
+                addb    #2
+                abx
+                stx     sp_dp
+                ldx     sp_scr
+                ldab    #32
+                abx
+gr_nx:          dec     sp_n
                 bne     gr_b3
+                rts
+; gr_redo: the whole ground to be rewritten next frame (a new color, or
+; the rows written over)
+gr_redo:        ldx     #sp_gprev
+                ldaa    #$FF            ; (no row's byte is $FF)
+                ldab    #5
+gd_b1:          staa    0,x
+                inx
+                decb
+                bne     gd_b1
                 rts
 
 ; road_row: a row of the ground at X: A its cells' byte where wholly in
@@ -752,9 +906,10 @@ oe_r:           rts
 ; draw_at: the sprite code at sp_jmp, at screen address X.  An object as
 ; high as the ROM's hook (the JMP the timer's interrupt goes through, in
 ; the CG6 band: scanline 16 on a stock ROM) may store over it: then the
-; code runs only when no timer event can come before it's done (waiting
-; for one due sooner to pass), and the hook is put back straight after,
-; so an interrupt always finds it whole and is never held up.
+; code runs, interrupts held, only when no display event can come before
+; it's done (waiting for one due sooner to pass), and the hook is put back
+; straight after: an interrupt always finds it whole, and a band's edge
+; is never held up (a speaker event may be, a little).
 HOOK_LIM        equ     SCREEN+17*32    ; (objects from here down: clear,
                                         ; ... and from a byte past the hook
                                         ; ... on across)
@@ -767,20 +922,22 @@ draw_at:        cpx     #HOOK_LIM
                 andb    #31
                 cmpb    #(SCR_HOOK&31)+2
                 bhi     da_f1
-                bsr     hook_wait
-                jsr     sp_jmp
-                bra     hook_fix
-da_f1:          jmp     sp_jmp
-; hook_wait: until no timer event is due within HOOK_NEED cycles; X kept
-hook_wait:      ldd     OCR
-                std     sp_hw
-                subd    FRC
+hw_b0:          ldd     sp_dnext        ; (until no display event is due
+                subd    FRC             ; ... within HOOK_NEED cycles)
                 subd    #HOOK_NEED
-                bpl     hw_r
-hw_b1:          ldd     OCR             ; (one's due: wait till the ISR has
-                subd    sp_hw           ; ... set the next)
+                bpl     hw_go
+                ldd     sp_dnext        ; (one is: wait till it's done)
+                std     sp_hw
+hw_b1:          ldd     sp_dnext
+                subd    sp_hw
                 beq     hw_b1
-hw_r:           rts
+                bra     hw_b0
+hw_go:          sei                     ; (no interrupt till the hook's
+                jsr     sp_jmp          ; ... whole again: a speaker event
+                bsr     hook_fix        ; ... may wait a little, never a
+                cli                     ; ... display event)
+                rts
+da_f1:          jmp     sp_jmp
 ; hook_fix: the hook whole again: JMP ISR
 hook_fix:       ldx     sp_hook
                 ldaa    #$7E
@@ -1270,7 +1427,9 @@ af_f1:          stx     sp_sp
                 staa    S_DH,x
                 ldaa    sp_shx          ; (aimed where you are now)
                 staa    S_TX,x
-                rts
+                ldx     #fx_drop
+                ldaa    #1
+                jmp     snd_play
 
 ; sdiv: A (signed) / sp_dv (1-64), toward 0; X kept
 sdiv:           staa    sp_sg
@@ -1371,7 +1530,9 @@ pf_f1:          ldaa    #$FF
                 staa    S_H,x
                 ldaa    #10
                 staa    sp_fcd
-                rts
+                ldx     #fx_zap
+                ldaa    #2
+                jmp     snd_play
 
 ; ps_move: your shots on, into the screen (3 steps a frame) as far as
 ; nearness PS_RANGE (an alien farther off must be chased down), climbing
@@ -1470,6 +1631,9 @@ pm_f9:          cmpa    #6
                 ldd     sp_score
                 addd    #100
                 std     sp_score
+                ldx     #fx_boom
+                ldaa    #3
+                jsr     snd_play
                 ldx     sp_sp
                 clr     S_ON,x
                 bra     pm_nx
@@ -1488,6 +1652,9 @@ pm_r:           rts
 ; crash: a ship lost; the sky flashes a second, then a new round (or the
 ; game's over)
 crash:          dec     sp_ships
+                ldx     #fx_crash
+                ldaa    #5
+                jsr     snd_play
                 ldaa    #60
                 staa    sp_crash
                 ldd     #0
@@ -1538,12 +1705,21 @@ ng_b2:          clr     S_ON,x
                 staa    sp_modes+1      ; ... color already)
                 ldaa    wave_col+1
                 staa    sp_gcol
+                jsr     gr_redo
                 ldaa    #LEAD           ; a lead in: PLAYER 1, then the
                 staa    sp_lead         ; ... first wave
                 ldx     #s_player
                 jsr     message
                 ldaa    #LEAD
                 staa    sp_msgt
+                ldd     #0              ; (doot-doot dooooo)
+                std     sp_eptr
+                clr     sp_epri
+                ldx     #fx_ready
+                ldaa    #4
+                jsr     snd_play
+                ldaa    #$FF            ; (not again as the first wave
+                staa    sp_rdy          ; ... comes in)
                 rts
 ; new_level: its quota (2 waves of 3, from level 2 on 3), the first wave
 new_level:      ldaa    #6
@@ -1564,6 +1740,7 @@ nl_f1:          staa    sp_lleft
                 staa    sp_modes+1
                 ldaa    1,x
                 staa    sp_gcol
+                jsr     gr_redo
                 ldx     #s_wave         ; ("WAVE n": the level, as the
                 jsr     message         ; ... player counts it)
                 ldx     #SCORE+5
@@ -1597,7 +1774,13 @@ nw_b1:          ldaa    #$FF
                 rts
 ; new_round: the ship in the middle, rolling ahead; no shots; the wave's aliens
 ; still to be shot down far ahead
-new_round:      ldaa    #GRACE
+new_round:      tst     sp_rdy          ; (ready: doot-doot dooooo, unless
+                bne     nr_f0           ; ... the lead in just played it)
+                ldx     #fx_ready
+                ldaa    #4
+                jsr     snd_play
+nr_f0:          clr     sp_rdy
+                ldaa    #GRACE
                 staa    sp_grace
                 ldaa    #(128-SHIP_W)/2
                 staa    sp_sx
@@ -1636,18 +1819,32 @@ status:         tst     sp_over         ; (game over: its message stays)
                 beq     st_f1
                 dec     sp_msgt
                 bne     st_r
-                ldx     #SCORE          ; (the message done: the line again)
-                ldd     #s_stat
+                ldx     #SCORE          ; (the message done: the line again,
+                ldd     #s_stat         ; ... every field to be written)
                 jsr     text
-st_f1:          ldx     #SCORE+6
+                ldd     #$FFFF
+                std     sp_shsc
+                stab    sp_shsh
+                stab    sp_shll
+st_f1:          ldd     sp_score        ; (each field only when it changes)
+                subd    sp_shsc
+                beq     st_f2
                 ldd     sp_score
+                std     sp_shsc
+                ldx     #SCORE+6
                 jsr     num5
+st_f2:          ldaa    sp_ships
+                cmpa    sp_shsh
+                beq     st_f3
+                staa    sp_shsh
                 ldx     #SCORE+20
-                ldaa    sp_ships
                 adda    #'0'
                 jsr     chr
+st_f3:          ldaa    sp_lleft
+                cmpa    sp_shll
+                beq     st_r
+                staa    sp_shll
                 ldx     #SCORE+29
-                ldaa    sp_lleft
                 adda    #'0'
                 jmp     chr
 st_r:           rts
@@ -1698,7 +1895,10 @@ s_max:          fcc     "TOP SPEED 000                   "
 
 ; ---------------------------------------------------------- the level end
 ; vic_start: the level's end: no aliens or shots left on screen
-vic_start:      ldaa    #1
+vic_start:      ldx     #fx_chime
+                ldaa    #6
+                jsr     snd_play
+                ldaa    #1
                 staa    sp_vic
                 clr     sp_vt
                 ldx     #sp_al
@@ -1750,7 +1950,10 @@ vi_1a:          inc     sp_vt
                 cmpa    #$FF
                 beq     vi_1b
                 jsr     ship_wipe
-vi_1b:          ldaa    #4
+vi_1b:          ldx     #fx_blast       ; (blast off)
+                ldaa    #7
+                jsr     snd_play
+                ldaa    #4
                 staa    sp_vk
                 ldaa    sp_sx
                 adda    #SHIP_W/2
@@ -1810,6 +2013,118 @@ vi_4:           inc     sp_vt           ; 4: a pause
                 bcs     vi_r
                 inc     sp_level
                 jmp     new_level
+
+; --------------------------------------------------------------- the sound
+; Effects: segments of fcb FRAMES, MODE (0 rest, 1 tone, $80 noise); fdb
+; HALF (cycles between speaker events: a tone is 447443 / HALF Hz),
+; SWEEP (added to HALF each frame); ended by fcb 0.  One plays at a time;
+; a new one starts only if its priority is as high.  With none, while
+; you're flying, the engine: noise, quicker as you speed up.  (A speaker
+; event costs about 130 cycles: high notes cost the CPU most.)
+SND_MIN         equ     150             ; the least HALF
+SEG             macro   frames,mode,half,sweep
+                fcb     frames,mode
+                fdb     half,sweep
+                endm
+G4              equ     1141            ; (half periods)
+C5              equ     855
+E5              equ     679
+G5              equ     571
+C6              equ     428
+fx_ready:       SEG     7,1,C5,0        ; doot-doot dooooo: player one,
+                SEG     4,0,C5,0        ; ... ready
+                SEG     7,1,C5,0
+                SEG     4,0,C5,0
+                SEG     32,1,G5,0
+                fcb     0
+fx_zap:         SEG     5,1,1000,90     ; your shot: a falling zap
+                fcb     0
+fx_boom:        SEG     20,$80,900,50   ; an alien shot down
+                fcb     0
+fx_drop:        SEG     8,1,1400,-80    ; a bomb dropped: a rising bloop
+                fcb     0
+fx_crash:       SEG     50,$80,1000,25  ; your ship
+                fcb     0
+fx_chime:       SEG     5,1,C5,0        ; the wave shot down
+                SEG     5,1,E5,0
+                SEG     5,1,G5,0
+                SEG     18,1,C6,0
+                fcb     0
+fx_blast:       SEG     100,$80,1800,-12 ; blast off: a rising whoosh
+                fcb     0
+
+; snd_play: start the effect X at priority A (unless one higher plays)
+snd_play:       cmpa    sp_epri
+                bcs     sp_r
+                staa    sp_epri
+                stx     sp_eptr
+                clr     sp_eleft
+sp_r:           rts
+
+; snd_frame: once a frame: the effect on a frame, or the engine
+snd_frame:      ldx     sp_eptr
+                beq     sf_eng
+                tst     sp_eleft
+                bne     sf_run
+                ldaa    0,x             ; (its next segment)
+                beq     sf_end
+                staa    sp_eleft
+                ldd     2,x
+                std     sp_shalf
+                ldd     4,x
+                std     sp_esw
+                ldaa    1,x
+                ldab    #6
+                abx
+                stx     sp_eptr
+                bsr     snd_set
+sf_run:         dec     sp_eleft        ; (a frame of it: the sweep)
+                ldd     sp_shalf
+                addd    sp_esw
+                std     sp_t
+                subd    #SND_MIN
+                bpl     sf_f1
+                ldd     #SND_MIN
+                std     sp_t
+sf_f1:          ldd     sp_t
+                std     sp_shalf
+                rts
+sf_end:         ldd     #0              ; (done)
+                std     sp_eptr
+                clr     sp_epri
+sf_eng:         jsr     playing         ; the engine, while you fly: noise,
+                bne     sf_off          ; ... HALF 5000 - 24 x your speed
+                ldd     sp_speed
+                bpl     sf_f2
+                ldd     #0
+sf_f2:          asld                    ; (x 24: x 8 + x 16)
+                asld
+                asld
+                std     sp_t
+                asld
+                addd    sp_t
+                std     sp_t
+                ldd     #5000
+                subd    sp_t
+                std     sp_shalf
+                ldaa    #$80
+                bra     snd_set
+sf_off:         clra
+; snd_set: the speaker's mode A (0 silent, 1 tone, $80 noise)
+snd_set:        tsta
+                beq     ss_off
+                staa    sp_smode
+                tst     sp_son
+                bne     ss_r
+                ldd     FRC             ; (starting: the first event soon)
+                addd    #200
+                std     sp_snext
+                ldaa    #1
+                staa    sp_son
+ss_r:           rts
+ss_off:         clr     sp_son
+                clr     sp_spk
+                rts
 
 ; rnd: A = a pseudo-random byte (an 8-bit LFSR); B, X kept
 rnd:            ldaa    sp_rnd
@@ -2078,6 +2393,28 @@ sp_hw           rmb     2               ; hook_wait: OCR
 sp_hx           rmb     2               ; draw_at: the address
 sp_mdirty       rmb     1               ; the moon wants redrawing
 sp_grace        rmb     1               ; frames before the aliens may fire
+sp_kind         rmb     1               ; the timer's next event: 0 display,
+                                        ; ... 1 speaker
+sp_dnext        rmb     2               ; the next display event's time
+sp_snext        rmb     2               ; the next speaker event's time
+sp_shalf        rmb     2               ; ... cycles between them
+sp_son          rmb     1               ; ... nonzero: sound on
+sp_smode        rmb     1               ; ... $80 noise, else a tone
+sp_spk          rmb     1               ; the speaker bit ($80 or 0)
+sp_vcur         rmb     1               ; the mode the VDG's showing
+sp_t2           rmb     2               ; (the ISR's)
+sp_gprev        rmb     5               ; ground: each row's byte written
+sp_gp           rmb     2               ; ... (the next of them)
+sp_shsc         rmb     2               ; status: the score shown,
+sp_shsh         rmb     1               ; ... ships,
+sp_shll         rmb     1               ; ... aliens left
+sp_nrnd         rmb     1               ; noise
+sp_eptr         rmb     2               ; the effect playing (0: none),
+sp_eleft        rmb     1               ; ... frames left in its segment,
+sp_epri         rmb     1               ; ... its priority
+sp_esw          rmb     2               ; ... its sweep a frame
+sp_rdy          rmb     1               ; $FF: the next round's ready call
+                                        ; ... is already played
 sp_lead         rmb     1               ; frames of the lead in left
 sp_orel         rmb     1               ; game over: $FF once SPACE was up
 sp_crash        rmb     1               ; frames of a crash left
