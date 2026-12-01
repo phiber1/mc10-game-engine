@@ -48,7 +48,7 @@
 ;   SPACE   fire
 ;   1-5     the top speed: 96, 128, 160, 192, 224 (for choosing one)
 ;   V       the level's end at once (a test)
-;   C       back to putting the picture in place
+; (The picture is put in place once, at the start.)
 
 #include "layout.inc"
 
@@ -74,6 +74,7 @@ HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
                                         ; ... scanline, on the ground
 MINSP           equ     -64             ; speed: ground units a frame (a
                                         ; ... band and a gap are 512)
+AL_GLIDE        equ     3               ; an alien's most across or up a frame
 AL_VMIN         equ     -32             ; an alien's speeds ahead
 AL_VMAX         equ     96
 
@@ -202,10 +203,7 @@ pl_loop:        jsr     wait_frame      ; (the beam: at the top)
                 jsr     playing
                 bne     pl_f8
                 jsr     vic_start
-pl_f8:          ldaa    #'C'            ; C: put the picture in place
-                ldab    #$08
-                jsr     press
-                bcs     pl_f7
+pl_f8:
 pl_f9:          if      DEBUG
                 ldaa    #$EE            ; (the game moved: the debug log
                 DBGA                    ; ... gives the scanline)
@@ -219,7 +217,6 @@ pl_b1:          ldaa    sp_low          ; the beam out of the CG6 band: the
                 DBGA
                 endif
                 jmp     pl_loop
-pl_f7:          jmp     calib
 
 ; playing: Z set if the game is on (no crash, level's end or game over)
 playing:        ldaa    sp_vic
@@ -796,7 +793,8 @@ od_r:           rts
 ; ------------------------------------------------------------- the physics
 ; Each alien flies on its own in three dimensions: across, height and
 ; nearness (0 far, 64 upon you), looping around a point that moves, now
-; and then diving at you.  It makes for a nearness of its own choosing,
+; and then diving at you (gliding there: AL_GLIDE a frame at most, so a
+; new choice never jumps).  It makes for a nearness of its own choosing,
 ; setting its speed ahead to get there, but its engines can do only
 ; AL_VMIN to AL_VMAX: faster than that you close on it anyway, slower it
 ; gets away.  Nearness changes by (your speed - its) x 2 a frame.  Got away, it's a speck on the horizon still to be run down.
@@ -905,7 +903,9 @@ am_f1:          ldab    A_PH,x          ; (its loop: across CX + R sin / 64,
                 tst     sp_sg
                 bpl     am_f2
                 nega
-am_f2:          adda    A_CX,x
+am_f2:          adda    A_CX,x          ; (where its loop is: it glides
+                ldab    #AL_GLIDE       ; ... there, AL_GLIDE a frame)
+                jsr     glide
                 staa    A_X,x
                 ldab    A_PH,x
                 addb    #64
@@ -918,15 +918,16 @@ am_f2:          adda    A_CX,x
                 bpl     am_f3
                 nega
 am_f3:          adda    A_CH,x
+                ldab    #AL_GLIDE
+                jsr     glide_h
                 staa    A_H,x
-                ldab    A_TZ,x          ; (its speed ahead: yours less 4 x
+                ldab    A_TZ,x          ; (its speed ahead: yours less 2 x
                 subb    A_NZ,x          ; ... how far it is from where it
                 clra                    ; ... makes for, but only AL_VMIN
                 tstb                    ; ... to AL_VMAX)
                 bpl     am_f5
                 coma
 am_f5:          asld
-                asld
                 std     sp_t
                 ldd     sp_speed
                 subd    sp_t
@@ -987,6 +988,36 @@ am_nx:          ldx     sp_op
                 jmp     am_b1
 am_r:           rts
 
+; glide: A = the alien's across (X) moved toward A (signed) by up to B;
+; glide_h: its height.  X kept
+glide:          staa    sp_gt           ; (the target)
+                ldaa    A_X,x
+                bra     gl_f0
+glide_h:        staa    sp_gt
+                ldaa    A_H,x
+gl_f0:          stab    sp_gs           ; (the step)
+                staa    sp_gc           ; (where it is)
+                ldaa    sp_gt
+                suba    sp_gc           ; (the way: target - now)
+                bvs     gl_ovf
+                bpl     gl_pos
+                nega                    ; (back: less than a step?)
+                bmi     gl_back
+                cmpa    sp_gs
+                bls     gl_tgt
+gl_back:        ldaa    sp_gc
+                suba    sp_gs
+                rts
+gl_pos:         cmpa    sp_gs           ; (on: less than a step?)
+                bls     gl_tgt
+gl_on:          ldaa    sp_gc
+                adda    sp_gs
+                rts
+gl_tgt:         ldaa    sp_gt
+                rts
+gl_ovf:         bmi     gl_on           ; (too far for a byte: the sign is
+                bra     gl_back         ; ... the other way round)
+
 ; sinr: D = the alien's radius x |sin64(B)| (sp_sg: the sign); X kept
 sinr:           pshx
                 ldx     #sin64
@@ -1032,10 +1063,10 @@ ac_f1:          jsr     rnd             ; (a loop: at nearness 12-43,
                 anda    #31
                 adda    #16
                 staa    A_R,x
-                jsr     rnd             ; (its turn: 3-6 a frame, either
+                jsr     rnd             ; (its turn: 2-3 a frame, either
                 tab                     ; ... way)
-                anda    #3
-                adda    #3
+                anda    #1
+                adda    #2
                 bitb    #$80
                 beq     ac_f2
                 nega
@@ -1092,12 +1123,7 @@ af_f1:          stx     sp_sp
                 ldaa    sp_ph
                 staa    S_H,x
                 ldab    #64             ; (its frames to you, at AS_SPEED:
-                subb    sp_t            ; ... 1.5 steps a frame: 2/3 of the
-                lsrb                    ; ... steps, near enough: 1/2 + 1/8)
-                stab    sp_dv
-                lsrb
-                lsrb
-                addb    sp_dv
+                subb    sp_t            ; ... a step a frame)
                 stab    sp_dv
                 ldaa    sp_shx          ; (across a frame: to you)
                 suba    sp_px
@@ -1111,7 +1137,7 @@ af_f1:          stx     sp_sp
                 staa    S_DH,x
                 rts
 
-; sdiv: A (signed) / sp_dv (1-32), toward 0; X kept
+; sdiv: A (signed) / sp_dv (1-64), toward 0; X kept
 sdiv:           staa    sp_sg
                 bpl     sd_f1
                 nega
@@ -1129,7 +1155,7 @@ sd_r:           rts
 
 ; as_move: the aliens' shots on (AS_SPEED); one reaching you where you
 ; are: a crash
-AS_SPEED        equ     384             ; 1.5 nearness steps a frame
+AS_SPEED        equ     256             ; 1 nearness step a frame
 as_move:        ldx     #sp_as
                 ldab    #NAS
                 stab    sp_cnt
@@ -1778,7 +1804,7 @@ sp_low          rmb     1               ; ground events (the beam leaves CG6)
 sp_lw           rmb     1
 sp_modes        rmb     4               ; each band's mode
 sp_held         rmb     1               ; frames a key has been held
-sp_kprev        rmb     1               ; V C down last time
+sp_kprev        rmb     1               ; V down last time
 sp_speed        rmb     2               ; your speed (ground units a frame)
 sp_maxsp        rmb     2               ; ... its top
 sp_pos          rmb     2               ; the ground's place
@@ -1830,6 +1856,9 @@ sp_os           rmb     2               ; ... the place
 sp_oh           rmb     1               ; ... height
 sp_best         rmb     1               ; ps_move: the nearest across,
 sp_tgh          rmb     1               ; ... its height
+sp_gt           rmb     1               ; glide: the target,
+sp_gs           rmb     1               ; ... the step,
+sp_gc           rmb     1               ; ... where it is
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)
