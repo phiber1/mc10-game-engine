@@ -74,6 +74,8 @@ HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
                                         ; ... scanline, on the ground
 MINSP           equ     -64             ; speed: ground units a frame (a
                                         ; ... band and a gap are 512)
+AL_VMIN         equ     -32             ; an alien's speeds ahead
+AL_VMAX         equ     96
 
                 org     CODE
 
@@ -458,8 +460,8 @@ NAL             equ     3               ; aliens at a time (a wave)
 A_ON            equ     0               ; $FF: in play
 A_NZ            equ     1               ; nearness: 8.8 steps, 0 far, 64 upon you
 A_X             equ     3               ; across (signed; pixels at nearness 64)
-A_H             equ     4               ; height
-A_V             equ     5               ; its own speed ahead (signed)
+A_H             equ     4               ; height (signed)
+A_V             equ     5               ; (unused)
 A_PH            equ     6               ; its loop: angle,
 A_R             equ     7               ; ... radius,
 A_CX            equ     8               ; ... middle across,
@@ -469,7 +471,9 @@ A_BK            equ     11              ; frames till it's back (zipped past)
 A_FI            equ     12              ; frames to its next shot
 A_LV            equ     13              ; $FF: still to be shot down
 A_PL            equ     14              ; its place drawn (4 bytes)
-AL_SZ           equ     18
+A_DP            equ     18              ; its loop's turn a frame (signed)
+A_TZ            equ     19              ; the nearness it makes for
+AL_SZ           equ     20
 NPS             equ     2               ; your shots at a time
 NAS             equ     3               ; the aliens'
 S_ON            equ     0
@@ -485,11 +489,13 @@ SHIP_Y          equ     TOP_LINES-2-SHIP_H      ; the ship's top scanline
 ROAD_IN         equ     (256-ROAD_TOPW)/4       ; the road's top: pixels in
 RSHIP_XMIN      equ     ROAD_IN-4               ; the ship kept over it
 RSHIP_XMAX      equ     128-ROAD_IN-SHIP_W+4    ; ... (its sky columns aside)
-SHIP_HT         equ     -8              ; the ship's height (its nose, at
-                                        ; ... nearness 64: EYE_Y + 8); your
-                                        ; ... shots start here, theirs aim
-                                        ; ... here
-EYE_Y           equ     96              ; heights are measured up from here
+EYE_Y           equ     56              ; heights are measured up from here
+                                        ; ... (the middle of the sky: far
+                                        ; ... off, everything converges there)
+SHIP_HT         equ     -24             ; the ship's nose (at nearness 64:
+                                        ; ... scanline 104): your shots
+                                        ; ... start here, theirs aim here
+SHIP_MID        equ     -27             ; its middle (for a crash)
 VICSP           equ     224             ; the speed the ship leaves at
 
 ; ------------------------------------------------------------ the sprites
@@ -653,7 +659,8 @@ sw_b2:          staa    0,x
 
 ; project: an object at nearness A (its whole steps), across sp_px and
 ; height sp_ph (signed) to the screen: sp_ok its size, sp_ocx / sp_ocy
-; its middle (across 64 + x / distance, down EYE_Y - height / distance)
+; its middle (across 64 + 2 x / distance, down EYE_Y - 2 height /
+; distance: a unit is 2 pixels at nearness 64)
 project:        cmpa    #63
                 bls     pj_f0
                 ldaa    #63
@@ -669,7 +676,11 @@ pj_f0:          tab
                 ldab    sp_px
                 bpl     pj_f1
                 negb
-pj_f1:          mul
+pj_f1:          mul                     ; (x 2: a unit is 2 pixels at
+                cmpa    #32             ; ... nearness 64; kept in the
+                bls     pj_g1           ; ... screen)
+                ldaa    #32
+pj_g1:          asla
                 tst     sp_px
                 bpl     pj_f2
                 nega
@@ -680,6 +691,10 @@ pj_f2:          adda    #64
                 bpl     pj_f3
                 negb
 pj_f3:          mul
+                cmpa    #28
+                bls     pj_g2
+                ldaa    #28
+pj_g2:          asla
                 tst     sp_ph
                 bmi     pj_f4
                 nega
@@ -730,11 +745,18 @@ od_f2:          ldx     sp_od           ; (its top)
                 ldab    sp_ok
                 abx
                 ldab    0,x
+                stab    sp_oh
                 lsrb
                 ldaa    sp_ocy
                 sba
                 bcs     od_r
-                ldab    #32             ; (its address)
+                tab                     ; (its bottom above the horizon)
+                addb    sp_oh
+                cmpb    #HORIZON
+                bls     od_f3
+                ldaa    #HORIZON
+                suba    sp_oh
+od_f3:          ldab    #32             ; (its address)
                 mul
                 addd    #SCREEN
                 std     sp_s
@@ -773,10 +795,11 @@ od_r:           rts
 
 ; ------------------------------------------------------------- the physics
 ; Each alien flies on its own in three dimensions: across, height and
-; nearness (0 far, 64 upon you), looping around a point that drifts, now
-; and then diving at you.  Its own speed ahead against yours sets whether
-; you close on it or it gets away: nearness changes by (yours - its) x 2
-; a frame.  Got away, it's a speck on the horizon still to be run down.
+; nearness (0 far, 64 upon you), looping around a point that moves, now
+; and then diving at you.  It makes for a nearness of its own choosing,
+; setting its speed ahead to get there, but its engines can do only
+; AL_VMIN to AL_VMAX: faster than that you close on it anyway, slower it
+; gets away.  Nearness changes by (your speed - its) x 2 a frame.  Got away, it's a speck on the horizon still to be run down.
 ; Upon you: dead ahead you crash; anywhere else it zips past and comes
 ; back from far ahead two seconds later.  Shots fly straight into the
 ; screen (yours) or at you (theirs, aimed where you are as they fire).
@@ -828,8 +851,9 @@ mv_f2:          bita    #J_RIGHT
                 cmpb    sp_xr+1
                 bhi     mv_f3
                 stab    sp_sx
-mv_f3:          ldaa    sp_sx           ; (across, as the aliens count it)
-                adda    #SHIP_W/2-64
+mv_f3:          ldaa    sp_sx           ; (across, as the aliens count it:
+                adda    #SHIP_W/2-64    ; ... a unit 2 pixels)
+                asra
                 staa    sp_shx
                 tst     sp_fcd          ; SPACE: fire (every 10 frames)
                 beq     mv_f4
@@ -871,7 +895,7 @@ am_on:          dec     A_T,x           ; (its own choices)
                 bne     am_f1
                 jsr     al_choose
 am_f1:          ldab    A_PH,x          ; (its loop: across CX + R sin / 64,
-                addb    #4              ; ... height CH + R cos / 128)
+                addb    A_DP,x          ; ... height CH + R cos / 64)
                 stab    A_PH,x
                 jsr     sinr
                 aslb
@@ -888,20 +912,35 @@ am_f2:          adda    A_CX,x
                 jsr     sinr
                 aslb
                 rola
+                aslb
+                rola
                 tst     sp_sg
                 bpl     am_f3
                 nega
 am_f3:          adda    A_CH,x
-                bpl     am_f4
-                clra
-am_f4:          staa    A_H,x
-                ldab    A_V,x           ; (nearness: + (yours - its) x 2)
-                clra
-                tstb
+                staa    A_H,x
+                ldab    A_TZ,x          ; (its speed ahead: yours less 4 x
+                subb    A_NZ,x          ; ... how far it is from where it
+                clra                    ; ... makes for, but only AL_VMIN
+                tstb                    ; ... to AL_VMAX)
                 bpl     am_f5
                 coma
-am_f5:          std     sp_t
+am_f5:          asld
+                asld
+                std     sp_t
                 ldd     sp_speed
+                subd    sp_t
+                std     sp_t
+                subd    #AL_VMAX
+                ble     am_g1
+                ldd     #AL_VMAX
+                std     sp_t
+am_g1:          ldd     sp_t
+                subd    #AL_VMIN
+                bge     am_g2
+                ldd     #AL_VMIN
+                std     sp_t
+am_g2:          ldd     sp_speed        ; (nearness: + (yours - its) x 2)
                 subd    sp_t
                 asld
                 addd    A_NZ,x
@@ -914,21 +953,24 @@ am_f6:          std     A_NZ,x
                 suba    sp_shx
                 bpl     am_f7
                 nega
-am_f7:          cmpa    #14
+am_f7:          cmpa    #10
                 bcc     am_past
-                ldaa    A_H,x
-                cmpa    #16
+                ldaa    A_H,x           ; (... and at your height?)
+                suba    #SHIP_MID
+                bpl     am_f8
+                nega
+am_f8:          cmpa    #8
                 bcc     am_past
                 jmp     crash
 am_past:        clr     A_ON,x          ; (it zips past, back from far
                 ldaa    #120            ; ... ahead in 2 seconds)
                 staa    A_BK,x
                 bra     am_nx
-am_fire:        dec     A_FI,x          ; (its shots)
+am_fire:        dec     A_FI,x          ; (its shots: every 80-143 frames)
                 bne     am_nx
                 jsr     rnd
                 anda    #63
-                adda    #40
+                adda    #80
                 ldx     sp_op
                 staa    A_FI,x
                 ldaa    A_NZ,x
@@ -963,29 +1005,41 @@ sn_f1:          ldab    A_R,x
 al_choose:      jsr     rnd
                 cmpa    #56
                 bcc     ac_f1
-                ldaa    #-40            ; (a dive)
-                staa    A_V,x
+                ldaa    #72             ; (a dive: at you, low, firing)
+                staa    A_TZ,x
+                ldaa    sp_shx
+                staa    A_CX,x
+                ldaa    #SHIP_MID+12
+                staa    A_CH,x
                 ldaa    #50
                 staa    A_T,x
                 ldaa    #8
                 staa    A_FI,x
                 rts
-ac_f1:          jsr     rnd
-                anda    #47
-                adda    #16
-                staa    A_V,x
-                jsr     rnd
+ac_f1:          jsr     rnd             ; (a loop: at nearness 12-43,
                 anda    #31
-                suba    #16
+                adda    #12
+                staa    A_TZ,x
+                jsr     rnd             ; (its middle: across -32-31,
+                anda    #63
+                suba    #32
                 staa    A_CX,x
-                jsr     rnd
-                anda    #15
-                adda    #10
+                jsr     rnd             ; ... height -24-39)
+                anda    #63
+                suba    #24
                 staa    A_CH,x
-                jsr     rnd
-                anda    #15
-                adda    #10
+                jsr     rnd             ; (its radius 16-47)
+                anda    #31
+                adda    #16
                 staa    A_R,x
+                jsr     rnd             ; (its turn: 3-6 a frame, either
+                tab                     ; ... way)
+                anda    #3
+                adda    #3
+                bitb    #$80
+                beq     ac_f2
+                nega
+ac_f2:          staa    A_DP,x
                 jsr     rnd
                 anda    #63
                 adda    #60
@@ -1037,9 +1091,13 @@ af_f1:          stx     sp_sp
                 staa    S_X,x
                 ldaa    sp_ph
                 staa    S_H,x
-                ldab    #64             ; (its frames to you: 2 steps a
-                subb    sp_t            ; ... frame)
+                ldab    #64             ; (its frames to you, at AS_SPEED:
+                subb    sp_t            ; ... 1.5 steps a frame: 2/3 of the
+                lsrb                    ; ... steps, near enough: 1/2 + 1/8)
+                stab    sp_dv
                 lsrb
+                lsrb
+                addb    sp_dv
                 stab    sp_dv
                 ldaa    sp_shx          ; (across a frame: to you)
                 suba    sp_px
@@ -1069,14 +1127,16 @@ sd_f2:          tba
                 nega
 sd_r:           rts
 
-; as_move: the aliens' shots on; one reaching you where you are: a crash
+; as_move: the aliens' shots on (AS_SPEED); one reaching you where you
+; are: a crash
+AS_SPEED        equ     384             ; 1.5 nearness steps a frame
 as_move:        ldx     #sp_as
                 ldab    #NAS
                 stab    sp_cnt
 sm_b1:          tst     S_ON,x
                 beq     sm_nx
                 ldd     S_NZ,x
-                addd    #512
+                addd    #AS_SPEED
                 std     S_NZ,x
                 ldab    S_X,x
                 addb    S_DX,x
@@ -1091,7 +1151,7 @@ sm_b1:          tst     S_ON,x
                 suba    sp_shx
                 bpl     sm_f1
                 nega
-sm_f1:          cmpa    #12
+sm_f1:          cmpa    #7
                 bcc     sm_nx
                 jmp     crash
 sm_nx:          ldab    #SH_SZ
@@ -1125,22 +1185,60 @@ pf_f1:          ldaa    #$FF
                 rts
 
 ; ps_move: your shots on, into the screen (3 steps a frame) as far as
-; nearness PS_RANGE (an alien farther off must be chased down); one that
-; meets an alien (nearness within 4, across within 14) shoots it down
-PS_RANGE        equ     20
+; nearness PS_RANGE (an alien farther off must be chased down), climbing
+; or falling toward the height of the alien most nearly in their lane;
+; one that meets an alien (nearness within 4, across within 8, height
+; within 6) shoots it down
+PS_RANGE        equ     16
 ps_move:        ldx     #sp_ps
                 ldab    #NPS
                 stab    sp_cnt
 pm_b1:          stx     sp_sp
                 tst     S_ON,x
-                beq     pm_nx
+                beq     pm_j
                 ldd     S_NZ,x
                 subd    #3*256
                 cmpa    #PS_RANGE
                 bcc     pm_f1
                 clr     S_ON,x          ; (out of range)
-                bra     pm_nx
+pm_j:           jmp     pm_nx
 pm_f1:          std     S_NZ,x
+                ldaa    #12             ; (its aim: the height of the alien
+                staa    sp_best         ; ... most nearly in its lane, if
+                clr     sp_tgh          ; ... any within 24; else level)
+                ldx     #sp_al
+                ldab    #NAL
+                stab    sp_cnt2
+ph_b1:          tst     A_ON,x
+                beq     ph_n
+                ldaa    A_X,x
+                pshx
+                ldx     sp_sp
+                suba    S_X,x
+                pulx
+                bpl     ph_f1
+                nega
+ph_f1:          cmpa    sp_best
+                bcc     ph_n
+                staa    sp_best
+                ldaa    A_H,x
+                staa    sp_tgh
+ph_n:           ldab    #AL_SZ
+                abx
+                dec     sp_cnt2
+                bne     ph_b1
+                ldx     sp_sp           ; (toward it, up to 4 a frame)
+                ldaa    sp_tgh
+                suba    S_H,x
+                cmpa    #2
+                ble     ph_f2
+                ldaa    #2
+                bra     ph_f3
+ph_f2:          cmpa    #-2
+                bge     ph_f3
+                ldaa    #-2
+ph_f3:          adda    S_H,x
+                staa    S_H,x
                 ldx     #sp_al          ; (an alien there?)
                 ldab    #NAL
                 stab    sp_cnt2
@@ -1162,7 +1260,16 @@ pm_f2:          cmpa    #4
                 pulx
                 bpl     pm_f3
                 nega
-pm_f3:          cmpa    #14
+pm_f3:          cmpa    #8
+                bcc     pm_n2
+                ldaa    A_H,x
+                pshx
+                ldx     sp_sp
+                suba    S_H,x
+                pulx
+                bpl     pm_f9
+                nega
+pm_f9:          cmpa    #6
                 bcc     pm_n2
                 clr     A_ON,x          ; (hit: shot down)
                 clr     A_BK,x
@@ -1183,8 +1290,9 @@ pm_nx:          ldx     sp_sp
                 ldab    #SH_SZ
                 abx
                 dec     sp_cnt
-                bne     pm_b1
-                rts
+                beq     pm_r
+                jmp     pm_b1
+pm_r:           rts
 
 ; crash: a ship lost; the sky flashes a second, then a new round (or the
 ; game's over)
@@ -1206,7 +1314,17 @@ new_game:       ldd     #0
                 clr     sp_over
                 ldaa    #-1
                 staa    sp_wave
-                ldx     #sp_al          ; (no aliens yet)
+                ldx     #sp_al+A_PL     ; (no aliens yet: the last game's
+                ldab    #NAL            ; ... erased, then cleared)
+                stab    sp_cnt
+ng_b0:          stx     sp_op
+                jsr     obj_erase
+                ldx     sp_op
+                ldab    #AL_SZ
+                abx
+                dec     sp_cnt
+                bne     ng_b0
+                ldx     #sp_al
                 ldab    #NAL*AL_SZ
 ng_b1:          clr     0,x
                 inx
@@ -1709,6 +1827,9 @@ sp_ocx          rmb     1               ; ... middle,
 sp_ocy          rmb     1
 sp_ox           rmb     1               ; ... left,
 sp_os           rmb     2               ; ... the place
+sp_oh           rmb     1               ; ... height
+sp_best         rmb     1               ; ps_move: the nearest across,
+sp_tgh          rmb     1               ; ... its height
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)
