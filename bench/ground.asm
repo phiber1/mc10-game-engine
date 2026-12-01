@@ -1232,25 +1232,20 @@ am_g2:          ldd     sp_speed        ; (nearness: + (yours - its) x 2)
                 bpl     am_f6
                 ldd     #0              ; (got away: on the horizon)
 am_f6:          std     A_NZ,x
-                cmpa    #64
-                bcs     am_fire
-                ldaa    A_X,x           ; (upon you: dead ahead?)
-                suba    sp_shx
-                bpl     am_f7
-                nega
-am_f7:          cmpa    #10
-                bcc     am_past
-                ldaa    A_H,x           ; (... and at your height?)
-                suba    #SHIP_MID
-                bpl     am_f8
-                nega
-am_f8:          cmpa    #8
-                bcc     am_past
+                cmpa    #RAM_NZ         ; (close: touching your ship, as
+                bcs     am_fire         ; ... drawn?  You both go up, and
+                jsr     touch           ; ... it counts as shot down)
+                ldx     sp_op
+                bcc     am_f7
                 if      DEBUG
-                ldaa    #$C1            ; (debug: a crash into an alien)
+                ldaa    #$C1            ; (debug: rammed by an alien)
                 DBGA
                 endif
+                jsr     al_kill
                 jmp     crash
+am_f7:          ldaa    A_NZ,x          ; (upon you, not touching: it zips
+                cmpa    #64             ; ... past)
+                bcs     am_fire
 am_past:        clr     A_ON,x          ; (it zips past, back from far
                 ldaa    #120            ; ... ahead in 2 seconds)
                 staa    A_BK,x
@@ -1307,6 +1302,64 @@ gl_tgt:         ldaa    sp_gt
                 rts
 gl_ovf:         bmi     gl_on           ; (too far for a byte: the sign is
                 bra     gl_back         ; ... the other way round)
+
+; touch: C set if the alien (X) is drawn touching your ship: its middle
+; across within half its width + TOUCH_X of the ship's, its bottom below
+; the ship's top + 4 (as close as RAM_NZ, an alien is big enough to mean
+; it)
+RAM_NZ          equ     40
+TOUCH_X         equ     12
+touch:          ldaa    A_X,x
+                staa    sp_px
+                ldaa    A_H,x
+                staa    sp_ph
+                ldaa    A_NZ,x
+                jsr     project
+                ldx     #al_w           ; (across)
+                ldab    sp_ok
+                abx
+                ldab    0,x
+                lsrb
+                addb    #TOUCH_X
+                stab    sp_c
+                ldaa    sp_sx
+                adda    #SHIP_W/2
+                suba    sp_ocx
+                bpl     tc_f1
+                nega
+tc_f1:          cmpa    sp_c
+                bcc     tc_no
+                ldx     #al_h           ; (down)
+                ldab    sp_ok
+                abx
+                ldab    0,x
+                lsrb
+                addb    sp_ocy
+                cmpb    #SHIP_Y+4
+                bcs     tc_no
+                sec
+                rts
+tc_no:          clc
+                rts
+
+; al_kill: the alien (X) shot down (or rammed into you): it explodes,
+; it counts; X kept
+al_kill:        clr     A_ON,x
+                clr     A_BK,x
+                ldab    #EX_FRAMES
+                stab    A_EX,x
+                clr     A_LV,x
+                dec     sp_wleft
+                dec     sp_lleft
+                ldd     sp_score
+                addd    #100
+                std     sp_score
+                pshx
+                ldx     #fx_boom
+                ldaa    #3
+                jsr     snd_play
+                pulx
+                rts
 
 ; sinr: D = the alien's radius x |sin64(B)| (sp_sg: the sign); X kept
 sinr:           pshx
@@ -1626,19 +1679,7 @@ pm_f3:          cmpa    #8
                 nega
 pm_f9:          cmpa    #6
                 bcc     pm_n2
-                clr     A_ON,x          ; (hit: shot down; it explodes)
-                clr     A_BK,x
-                ldab    #EX_FRAMES
-                stab    A_EX,x
-                clr     A_LV,x
-                dec     sp_wleft
-                dec     sp_lleft
-                ldd     sp_score
-                addd    #100
-                std     sp_score
-                ldx     #fx_boom
-                ldaa    #3
-                jsr     snd_play
+                jsr     al_kill         ; (hit: shot down)
                 ldx     sp_sp
                 clr     S_ON,x
                 bra     pm_nx
@@ -1817,6 +1858,7 @@ nr_b1:          clr     S_ON,x
                 ldab    #NAL
 nr_b3:          clr     A_ON,x
                 clr     A_BK,x
+                clr     A_EX,x
                 pshb
                 ldab    #AL_SZ
                 abx
