@@ -18,7 +18,7 @@ cells are wholly in the road.  The row's cells: NB black, the left edges,
     python3 tools/roadgen.py > bench/ground_road.inc
 """
 
-TOPW = 100          # the road's width at the ground's top, in dots (of 256)
+TOPW = 200          # the road's width at the ground's top, in dots (of 256)
 LINES = 60          # the ground's scanlines
 
 
@@ -62,6 +62,7 @@ def emit(name, descs):
 
 print("; ground_road.inc: made by tools/roadgen.py (TOPW %d): the road's" % TOPW)
 print("; shape, a descriptor a character row (see the tool)")
+print("ROAD_TOPW       equ     %d             ; dots (of 256) at the ground's top" % TOPW)
 emit("road4", descriptors(masks(6, 2), 0x0F))
 emit("road6", descriptors(masks(4, 3), 0x3F))
 print("roadflat:")

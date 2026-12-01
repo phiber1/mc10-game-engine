@@ -9,7 +9,7 @@ straight-line code: entered with X = the screen address of its top-left
 byte, it stores its bytes with LDD #/STD n,X (LDAA #/STAA n,X for a lone
 byte), moving X on by 224 every 7 rows.  Uses A, B, X.
 
-  ship  the player's ship from behind: 32x20, with a column of sky either
+  ship  the player's ship from behind: 32x16, with a column of sky either
         side, so a move of up to 4 pixels a frame erases itself: every byte
         is stored.
   alien a saucer, 32x16 at its nearest, scaled to 8x4, 12x6, 16x8, 24x12
@@ -24,26 +24,22 @@ middle.
 """
 
 SHIP = [
-    "...............Y",
-    "..............YG",
-    ".............YGG",
-    ".............YGG",
-    "............YYYG",
-    "............YYYY",
-    "...........YYYYY",
-    "..........YYYYYY",
+    ".......YY.......",
+    ".......YYY......",
+    "........YYY.....",
+    "........YYY...YY",
+    ".........YYY.YGG",
+    ".........YYYYGGG",
+    "YY.......YYYYYYY",
+    "YYYY.....YYYYYYY",
+    "YYYYYY...YYYYYYY",
+    ".YYYYYYYYYGGGGYY",
+    "...YYYYYYYGRRGYY",
+    ".....YYYYYGRRGYY",
+    ".......YYYGGGGYY",
     ".........YYYYYYY",
-    ".......YYYYYYYYY",
-    "....YYYYYYYYYYYY",
-    ".YYYYYYYYYYYYYYY",
-    "YYYRYYYYYYYYYYYY",
-    "YYYYYYYYYGGGGYYY",
-    ".YYYYYYYGRRRRGYY",
-    "..YYYYYYGRRRRGYY",
-    "....YYYYGRRRRGYY",
-    "........GRRRRG..",
-    ".........RRRR...",
-    "..........RR....",
+    "..........YYYYYY",
+    "...........YYYYY",
 ]
 ALIEN = [
     "...........GGGGG",

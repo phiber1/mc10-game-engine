@@ -49,8 +49,9 @@
 ;   A / S   the ship left / right
 ;   G       the ground in SG4 or SG6
 ;   K       the ground's color
-;   R       the bands in a road narrowing toward the horizon (to 100 dots
-;           of 256 at the ground's top), or the whole width
+;   R       the bands in a road narrowing toward the horizon (to 200 dots
+;           of 256 at the ground's top: ROAD_TOPW), or the whole width;
+;           on the road the ship keeps within its top's width
 ;   X       CSS for the ground band (SG6: blue/red or magenta/orange)
 ;   C       back to putting the picture in place
 
@@ -496,8 +497,11 @@ gd6:            fdb     GD6(2),GD6(6),GD6(10),GD6(14),GD6(18)
 ; carries its own sky: the ship a column each side (it moves up to 4
 ; pixels a frame, erasing itself), the alien skips its sky bytes and has
 ; its old place erased first.
-SHIP_Y          equ     98              ; the ship's top scanline
+SHIP_Y          equ     TOP_LINES-2-SHIP_H      ; the ship's top scanline
 SHIP_XMAX       equ     84              ; (11 bytes stored from x / 4)
+ROAD_IN         equ     (256-ROAD_TOPW)/4       ; the road's top: pixels in
+RSHIP_XMIN      equ     ROAD_IN-4               ; ... the ship kept over it
+RSHIP_XMAX      equ     128-ROAD_IN-SHIP_W+4    ; ... (its sky columns aside)
 
 ; sprites: erase the alien's old place, draw it and the ship
 sprites:        ldab    sp_aold         ; the alien's old place: sky
@@ -601,18 +605,33 @@ sr_f3:          adda    #64             ; (its middle)
 
 ; move: the ship (A / S), the alien on toward the ship (faster as the
 ; ship flies faster), weaving; a new one far off when it has passed
-move:           ldaa    joy
+move:           ldd     #SHIP_XMAX      ; (the ship's range: over the
+                tst     sp_road         ; ... road's top, or the screen)
+                beq     mv_f0
+                ldd     #(RSHIP_XMIN<<8)|RSHIP_XMAX
+mv_f0:          std     sp_xr
+                ldab    sp_sx           ; (back in range, if the road
+                cmpb    sp_xr           ; ... has just come on)
+                bcc     mv_g1
+                ldab    sp_xr
+mv_g1:          cmpb    sp_xr+1
+                bls     mv_g2
+                ldab    sp_xr+1
+mv_g2:          stab    sp_sx
+                ldaa    joy
                 bita    #J_LEFT
                 beq     mv_f1
                 ldab    sp_sx
                 subb    #2
+                bcs     mv_f1
+                cmpb    sp_xr
                 bcs     mv_f1
                 stab    sp_sx
 mv_f1:          bita    #J_RIGHT
                 beq     mv_f2
                 ldab    sp_sx
                 addb    #2
-                cmpb    #SHIP_XMAX
+                cmpb    sp_xr+1
                 bhi     mv_f2
                 stab    sp_sx
 mv_f2:          ldd     sp_speed        ; the alien: 24 + speed / 4 a frame
@@ -930,3 +949,4 @@ sp_aaddr        rmb     2               ; ... screen address,
 sp_awb          rmb     1               ; ... bytes and
 sp_aold         rmb     1               ; ... rows drawn (to erase)
 sp_rnd          rmb     1
+sp_xr           rmb     2               ; the ship's range: least, most x
