@@ -18,18 +18,19 @@
 ; perspective, streaming toward you at your speed.  SG6 (the MC-10's GM2,
 ; also the VDG's INT/EXT): blocks of 4 scanlines, one color a band of the
 ; four (CSS 0: blue, red; CSS 1: magenta, orange), a different one each
-; attack wave.  SG6 has no legible text, so the status line is a band of
+; WAVE.  SG6 has no legible text, so the status line is a band of
 ; its own, in text mode.  The ground is rewritten while the beam is in the
 ; CG6 band, the sprites while it's out of it, so nothing tears.
 ;
-; The game: your ship from behind, and attack waves of three aliens flying
-; on their own in three dimensions (see "the physics"), looping and diving,
-; firing at you.  Faster than an alien, you close in and it grows; slower,
-; it gets away toward the horizon (and must still be run down).  Upon you
-; dead ahead, or hit by its shot, you crash; elsewhere it zips past and
-; comes back.  A level is two waves (later three); when all are shot
-; down, your ship speeds up, pulls away shrinking, and swoops up off the
-; top.  (tools/bigspr.py makes the sprites, compiled to straight-line
+; The game: PLAYER 1, then WAVE 1.  Your ship from behind, and aliens
+; three at a time, flying on their own in three dimensions (see "the
+; physics"), looping and diving, firing at you.  Faster than an alien, you
+; close in and it grows; slower, it gets away toward the horizon (and must
+; still be run down).  Upon you dead ahead, or hit by its shot, you crash;
+; elsewhere it zips past and comes back.  A WAVE (the code's "level") is a
+; quota of aliens, 6 (later 9), coming in threes; when all are shot down,
+; your ship speeds up, pulls away shrinking, and swoops up off the top,
+; to the next WAVE.  (tools/bigspr.py makes the sprites, compiled to straight-line
 ; stores, each with its erasing; tools/roadgen.py the road.)
 ;
 ; First the picture is put in place, as in split.asm:
@@ -230,6 +231,7 @@ pl_b1:          ldaa    sp_low          ; the beam out of the CG6 band: the
 playing:        ldaa    sp_vic
                 oraa    sp_crash
                 oraa    sp_over
+                oraa    sp_lead
                 rts
 
 ; throttle: W / Z, up to the top speed
@@ -450,7 +452,7 @@ gd6:            fdb     GD6(2),GD6(6),GD6(10),GD6(14),GD6(18)
                 fdb     GD6(22),GD6(26),GD6(30),GD6(34),GD6(38)
                 fdb     GD6(42),GD6(46),GD6(50),GD6(54),GD6(58)
 
-; the waves' colors: the ground band's mode (CSS) and its cells' color
+; the WAVEs' colors: the ground band's mode (CSS) and its cells' color
 ; bit (bit 6): red, orange, magenta, blue
 wave_col:       fcb     MODE_SG6,$C0
                 fcb     MODE_SG6|VDG_CSS,$C0
@@ -480,6 +482,7 @@ A_DP            equ     18              ; its loop's turn a frame (signed)
 A_TZ            equ     19              ; the nearness it makes for
 A_EX            equ     20              ; frames of its explosion left
 AL_SZ           equ     21
+LEAD            equ     150             ; frames of PLAYER 1 before a game
 GRACE           equ     150             ; frames a wave (or a round) holds
                                         ; ... its fire at first
 EX_FRAMES       equ     20              ; an explosion: its frames (the
@@ -904,7 +907,13 @@ mv_c2:          staa    sp_modes
                 staa    sp_msgt
 mv_r0:          rts
 mv_f1:          jmp     new_round
-mv_nc:          tst     sp_vic
+mv_nc:          tst     sp_lead         ; the lead in: then the first wave
+                beq     mv_nl
+                dec     sp_lead
+                bne     mv_r1
+                jmp     new_level
+mv_r1:          rts
+mv_nl:          tst     sp_vic
                 beq     mv_play
                 jmp     victory
 mv_play:        ldd     #(RSHIP_XMIN<<8)|RSHIP_XMAX
@@ -1053,6 +1062,10 @@ am_f7:          cmpa    #10
                 nega
 am_f8:          cmpa    #8
                 bcc     am_past
+                if      DEBUG
+                ldaa    #$C1            ; (debug: a crash into an alien)
+                DBGA
+                endif
                 jmp     crash
 am_past:        clr     A_ON,x          ; (it zips past, back from far
                 ldaa    #120            ; ... ahead in 2 seconds)
@@ -1277,6 +1290,10 @@ sm_b1:          tst     S_ON,x
                 nega
 sm_f1:          cmpa    #7
                 bcc     sm_nx
+                if      DEBUG
+                ldaa    #$C2            ; (debug: hit by an alien's shot)
+                DBGA
+                endif
                 jmp     crash
 sm_nx:          ldab    #SH_SZ
                 abx
@@ -1456,6 +1473,30 @@ ng_b1:          clr     0,x
                 inx
                 decb
                 bne     ng_b1
+                ldaa    #(128-SHIP_W)/2 ; (the ship in the middle, the
+                staa    sp_sx           ; ... ground still, no shots)
+                ldd     #0
+                std     sp_speed
+                ldx     #sp_ps
+                ldab    #NPS+NAS
+ng_b2:          clr     S_ON,x
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     ng_b2
+                ldaa    wave_col        ; (the ground in the first wave's
+                staa    sp_modes+1      ; ... color already)
+                ldaa    wave_col+1
+                staa    sp_gcol
+                ldaa    #LEAD           ; a lead in: PLAYER 1, then the
+                staa    sp_lead         ; ... first wave
+                ldx     #s_player
+                jsr     message
+                ldaa    #LEAD
+                staa    sp_msgt
+                rts
 ; new_level: its quota (2 waves of 3, from level 2 on 3), the first wave
 new_level:      ldaa    #6
                 ldab    sp_level
@@ -1465,11 +1506,8 @@ new_level:      ldaa    #6
 nl_f1:          staa    sp_lleft
                 clr     sp_vic
                 bsr     new_round
-; next_wave: three aliens, the ground in the wave's color
-next_wave:      ldaa    #GRACE
-                staa    sp_grace
-                inc     sp_wave
-                ldab    sp_wave
+                ldab    sp_level        ; (the ground in the WAVE's color)
+                decb
                 andb    #3
                 aslb
                 ldx     #wave_col
@@ -1478,6 +1516,22 @@ next_wave:      ldaa    #GRACE
                 staa    sp_modes+1
                 ldaa    1,x
                 staa    sp_gcol
+                ldx     #s_wave         ; ("WAVE n": the level, as the
+                jsr     message         ; ... player counts it)
+                ldx     #SCORE+5
+                clra
+                ldab    sp_level
+                std     sp_v
+                cmpb    #10
+                bcs     nl_f2
+                ldd     #10
+                jsr     digit
+nl_f2:          ldd     #1
+                jsr     digit
+; next_wave: three more aliens (the level's quota comes in threes)
+next_wave:      ldaa    #GRACE
+                staa    sp_grace
+                inc     sp_wave
                 ldaa    #NAL
                 staa    sp_wleft
                 ldx     #sp_al
@@ -1492,12 +1546,7 @@ nw_b1:          ldaa    #$FF
                 abx
                 dec     sp_cnt
                 bne     nw_b1
-                ldx     #s_wave
-                jsr     message
-                ldaa    sp_wave
-                adda    #'1'
-                ldx     #SCORE+5
-                jmp     chr
+                rts
 ; new_round: the ship in the middle, standing; no shots; the wave's aliens
 ; still to be shot down far ahead
 new_round:      ldaa    #GRACE
@@ -1590,6 +1639,8 @@ dg_b1:          inc     sp_c
 s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
                 fcb     0
 s_wave:         fcc     "WAVE 1                          "
+                fcb     0
+s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
 s_over:         fcc     "GAME OVER                       "
                 fcb     0
@@ -1975,6 +2026,7 @@ sp_hw           rmb     2               ; hook_wait: OCR
 sp_hx           rmb     2               ; draw_at: the address
 sp_mdirty       rmb     1               ; the moon wants redrawing
 sp_grace        rmb     1               ; frames before the aliens may fire
+sp_lead         rmb     1               ; frames of the lead in left
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)

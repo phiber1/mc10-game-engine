@@ -3052,242 +3052,410 @@ ps_wb:          fcb     2,2,2,3,3
 ps_h:           fcb     1,1,2,3,4
 ps_desc:        fdb     ps_tab,ps_w,ps_wb,ps_h,ps_etab
 as0_s0:
-                ldaa    #$5A
+                ldaa    #$FF
                 staa    0,x
+                ldaa    #$D7
+                staa    32,x
                 rts
 as0_e0:
                 ldd     #$AAAA
                 staa    0,x
+                staa    32,x
                 rts
 as0_s1:
-                ldaa    #$96
-                staa    0,x
+                ldd     #$BFEA
+                std     0,x
+                ldd     #$B5EA
+                std     32,x
                 rts
 as0_e1:
                 ldd     #$AAAA
-                staa    0,x
+                std     0,x
+                std     32,x
                 rts
 as0_s2:
-                ldaa    #$A5
-                staa    0,x
+                ldd     #$AFFA
+                std     0,x
+                ldd     #$AD7A
+                std     32,x
                 rts
 as0_e2:
                 ldd     #$AAAA
-                staa    0,x
+                std     0,x
+                std     32,x
                 rts
 as0_s3:
-                ldd     #$A96A
+                ldd     #$ABFE
                 std     0,x
+                ldd     #$AB5E
+                std     32,x
                 rts
 as0_e3:
                 ldd     #$AAAA
                 std     0,x
+                std     32,x
                 rts
 as1_s0:
-                ldaa    #$5A
+                ldaa    #$FF
                 staa    0,x
+                ldaa    #$D7
+                staa    32,x
                 rts
 as1_e0:
                 ldd     #$AAAA
                 staa    0,x
+                staa    32,x
                 rts
 as1_s1:
-                ldaa    #$96
-                staa    0,x
+                ldd     #$BFEA
+                std     0,x
+                ldd     #$B5EA
+                std     32,x
                 rts
 as1_e1:
                 ldd     #$AAAA
-                staa    0,x
+                std     0,x
+                std     32,x
                 rts
 as1_s2:
-                ldaa    #$A5
-                staa    0,x
+                ldd     #$AFFA
+                std     0,x
+                ldd     #$AD7A
+                std     32,x
                 rts
 as1_e2:
                 ldd     #$AAAA
-                staa    0,x
+                std     0,x
+                std     32,x
                 rts
 as1_s3:
-                ldd     #$A96A
+                ldd     #$ABFE
                 std     0,x
+                ldd     #$AB5E
+                std     32,x
                 rts
 as1_e3:
                 ldd     #$AAAA
                 std     0,x
+                std     32,x
                 rts
 as2_s0:
-                ldaa    #$96
-                staa    0,x
-                ldaa    #$96
-                staa    32,x
+                ldd     #$BFFA
+                std     0,x
+                ldd     #$F57A
+                std     32,x
+                ldd     #$F57A
+                std     64,x
                 rts
 as2_e0:
                 ldd     #$AAAA
-                staa    0,x
-                staa    32,x
+                std     0,x
+                std     32,x
+                std     64,x
                 rts
 as2_s1:
-                ldaa    #$A5
-                staa    0,x
-                ldaa    #$A5
-                staa    32,x
+                ldd     #$AFFE
+                std     0,x
+                ldd     #$BD5E
+                std     32,x
+                ldd     #$BD5E
+                std     64,x
                 rts
 as2_e1:
                 ldd     #$AAAA
-                staa    0,x
-                staa    32,x
+                std     0,x
+                std     32,x
+                std     64,x
                 rts
 as2_s2:
-                ldd     #$A96A
+                ldd     #$ABFF
                 std     0,x
-                ldd     #$A96A
+                ldd     #$AF57
                 std     32,x
+                ldd     #$AF57
+                std     64,x
                 rts
 as2_e2:
                 ldd     #$AAAA
                 std     0,x
                 std     32,x
+                std     64,x
                 rts
 as2_s3:
-                ldaa    #$5A
-                staa    1,x
-                ldaa    #$5A
-                staa    33,x
+                ldd     #$FFEA
+                std     1,x
+                ldd     #$ABD5
+                std     32,x
+                ldaa    #$EA
+                staa    34,x
+                ldd     #$ABD5
+                std     64,x
+                ldaa    #$EA
+                staa    66,x
                 rts
 as2_e3:
                 ldd     #$AAAA
-                staa    1,x
-                staa    33,x
+                std     1,x
+                std     32,x
+                staa    34,x
+                std     64,x
+                staa    66,x
                 rts
 as3_s0:
-                ldd     #$A12A
+                ldd     #$BFFE
                 std     0,x
-                ldd     #$854A
+                ldd     #$F55F
                 std     32,x
-                ldd     #$856A
+                ldd     #$F55F
                 std     64,x
+                ldd     #$BFFE
+                std     96,x
                 rts
 as3_e0:
                 ldd     #$AAAA
                 std     0,x
                 std     32,x
                 std     64,x
+                std     96,x
                 rts
 as3_s1:
-                ldd     #$A84A
+                ldd     #$AFFF
                 std     0,x
-                ldd     #$A152
+                ldd     #$BD57
                 std     32,x
-                ldd     #$A15A
+                ldaa    #$EA
+                staa    34,x
+                ldd     #$BD57
                 std     64,x
+                ldaa    #$EA
+                staa    66,x
+                ldd     #$AFFF
+                std     96,x
                 rts
 as3_e1:
                 ldd     #$AAAA
                 std     0,x
                 std     32,x
+                staa    34,x
                 std     64,x
+                staa    66,x
+                std     96,x
                 rts
 as3_s2:
-                ldaa    #$12
-                staa    1,x
-                ldd     #$A854
+                ldd     #$ABFF
+                std     0,x
+                ldaa    #$EA
+                staa    2,x
+                ldd     #$AF55
                 std     32,x
-                ldd     #$A856
+                ldaa    #$FA
+                staa    34,x
+                ldd     #$AF55
                 std     64,x
+                ldaa    #$FA
+                staa    66,x
+                ldd     #$ABFF
+                std     96,x
+                ldaa    #$EA
+                staa    98,x
                 rts
 as3_e2:
                 ldd     #$AAAA
-                staa    1,x
+                std     0,x
+                staa    2,x
                 std     32,x
+                staa    34,x
                 std     64,x
+                staa    66,x
+                std     96,x
+                staa    98,x
                 rts
 as3_s3:
-                ldaa    #$84
-                staa    1,x
-                ldd     #$152A
-                std     33,x
-                ldaa    #$15
-                staa    65,x
+                ldd     #$FFFA
+                std     1,x
+                ldd     #$ABD5
+                std     32,x
+                ldaa    #$7E
+                staa    34,x
+                ldd     #$ABD5
+                std     64,x
+                ldaa    #$7E
+                staa    66,x
+                ldd     #$FFFA
+                std     97,x
                 rts
 as3_e3:
                 ldd     #$AAAA
-                staa    1,x
-                std     33,x
-                staa    65,x
+                std     1,x
+                std     32,x
+                staa    34,x
+                std     64,x
+                staa    66,x
+                std     97,x
                 rts
 as4_s0:
-                ldd     #$A14A
+                ldd     #$AFFF
                 std     0,x
-                ldd     #$8552
+                ldaa    #$FE
+                staa    2,x
+                ldd     #$AFFF
                 std     32,x
-                ldd     #$8552
+                ldaa    #$FE
+                staa    34,x
+                ldd     #$FD55
                 std     64,x
-                ldd     #$A14A
+                ldaa    #$7F
+                staa    66,x
+                ldd     #$FD55
                 std     96,x
+                ldaa    #$7F
+                staa    98,x
+                ldd     #$FD55
+                std     128,x
+                ldaa    #$7F
+                staa    130,x
+                ldd     #$AFFF
+                std     160,x
+                ldaa    #$FE
+                staa    162,x
                 rts
 as4_e0:
                 ldd     #$AAAA
                 std     0,x
+                staa    2,x
                 std     32,x
+                staa    34,x
                 std     64,x
+                staa    66,x
                 std     96,x
+                staa    98,x
+                std     128,x
+                staa    130,x
+                std     160,x
+                staa    162,x
                 rts
 as4_s1:
-                ldd     #$A852
+                ldd     #$ABFF
                 std     0,x
-                ldd     #$A154
+                ldaa    #$FF
+                staa    2,x
+                ldd     #$ABFF
                 std     32,x
-                ldd     #$A154
+                ldaa    #$FF
+                staa    34,x
+                ldd     #$BF55
                 std     64,x
-                ldd     #$A852
+                ldd     #$5FEA
+                std     66,x
+                ldd     #$BF55
                 std     96,x
+                ldd     #$5FEA
+                std     98,x
+                ldd     #$BF55
+                std     128,x
+                ldd     #$5FEA
+                std     130,x
+                ldd     #$ABFF
+                std     160,x
+                ldaa    #$FF
+                staa    162,x
                 rts
 as4_e1:
                 ldd     #$AAAA
                 std     0,x
+                staa    2,x
                 std     32,x
+                staa    34,x
                 std     64,x
+                std     66,x
                 std     96,x
+                std     98,x
+                std     128,x
+                std     130,x
+                std     160,x
+                staa    162,x
                 rts
 as4_s2:
-                ldaa    #$14
-                staa    1,x
-                ldd     #$A855
-                std     32,x
-                ldaa    #$2A
-                staa    34,x
-                ldd     #$A855
+                ldd     #$FFFF
+                std     1,x
+                ldaa    #$EA
+                staa    3,x
+                ldd     #$FFFF
+                std     33,x
+                ldaa    #$EA
+                staa    35,x
+                ldd     #$AFD5
                 std     64,x
-                ldaa    #$2A
-                staa    66,x
-                ldaa    #$14
-                staa    97,x
+                ldd     #$57FA
+                std     66,x
+                ldd     #$AFD5
+                std     96,x
+                ldd     #$57FA
+                std     98,x
+                ldd     #$AFD5
+                std     128,x
+                ldd     #$57FA
+                std     130,x
+                ldd     #$FFFF
+                std     161,x
+                ldaa    #$EA
+                staa    163,x
                 rts
 as4_e2:
                 ldd     #$AAAA
-                staa    1,x
-                std     32,x
-                staa    34,x
+                std     1,x
+                staa    3,x
+                std     33,x
+                staa    35,x
                 std     64,x
-                staa    66,x
-                staa    97,x
+                std     66,x
+                std     96,x
+                std     98,x
+                std     128,x
+                std     130,x
+                std     161,x
+                staa    163,x
                 rts
 as4_s3:
-                ldd     #$852A
+                ldd     #$BFFF
                 std     1,x
-                ldd     #$154A
+                ldaa    #$FA
+                staa    3,x
+                ldd     #$BFFF
                 std     33,x
-                ldd     #$154A
-                std     65,x
-                ldd     #$852A
-                std     97,x
+                ldaa    #$FA
+                staa    35,x
+                ldd     #$ABF5
+                std     64,x
+                ldd     #$55FE
+                std     66,x
+                ldd     #$ABF5
+                std     96,x
+                ldd     #$55FE
+                std     98,x
+                ldd     #$ABF5
+                std     128,x
+                ldd     #$55FE
+                std     130,x
+                ldd     #$BFFF
+                std     161,x
+                ldaa    #$FA
+                staa    163,x
                 rts
 as4_e3:
                 ldd     #$AAAA
                 std     1,x
+                staa    3,x
                 std     33,x
-                std     65,x
-                std     97,x
+                staa    35,x
+                std     64,x
+                std     66,x
+                std     96,x
+                std     98,x
+                std     128,x
+                std     130,x
+                std     161,x
+                staa    163,x
                 rts
 as_tab:
                 fdb     as0_s0,as0_s1,as0_s2,as0_s3
@@ -3301,9 +3469,9 @@ as_etab:
                 fdb     as2_e0,as2_e1,as2_e2,as2_e3
                 fdb     as3_e0,as3_e1,as3_e2,as3_e3
                 fdb     as4_e0,as4_e1,as4_e2,as4_e3
-as_w:           fcb     2,2,4,6,8
-as_wb:          fcb     2,2,2,3,3
-as_h:           fcb     1,1,2,3,4
+as_w:           fcb     4,4,6,8,12
+as_wb:          fcb     2,2,3,3,4
+as_h:           fcb     2,2,3,4,6
 as_desc:        fdb     as_tab,as_w,as_wb,as_h,as_etab
 x0a:
                 ldd     #$AD7A
@@ -3837,43 +4005,49 @@ pz_recip:
 moon_draw:
                 ldaa    #$A9
                 staa    SCREEN+164
-                ldaa    #$7E
+                ldaa    #$FA
                 staa    SCREEN+165
-                ldaa    #$A5
+                ldaa    #$95
                 staa    SCREEN+196
                 ldaa    #$5F
                 staa    SCREEN+197
-                ldaa    #$95
+                ldaa    #$55
                 staa    SCREEN+228
                 ldaa    #$57
                 staa    SCREEN+229
                 ldaa    #$EA
                 staa    SCREEN+230
-                ldaa    #$95
+                ldaa    #$55
                 staa    SCREEN+260
                 ldaa    #$57
                 staa    SCREEN+261
                 ldaa    #$EA
                 staa    SCREEN+262
+                ldaa    #$A9
+                staa    SCREEN+291
                 ldaa    #$55
                 staa    SCREEN+292
                 ldaa    #$55
                 staa    SCREEN+293
                 ldaa    #$FA
                 staa    SCREEN+294
+                ldaa    #$A9
+                staa    SCREEN+323
                 ldaa    #$7D
                 staa    SCREEN+324
                 ldaa    #$55
                 staa    SCREEN+325
                 ldaa    #$FA
                 staa    SCREEN+326
+                ldaa    #$A9
+                staa    SCREEN+355
                 ldaa    #$55
                 staa    SCREEN+356
                 ldaa    #$55
                 staa    SCREEN+357
                 ldaa    #$FA
                 staa    SCREEN+358
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+387
                 ldaa    #$55
                 staa    SCREEN+388
@@ -3881,7 +4055,7 @@ moon_draw:
                 staa    SCREEN+389
                 ldaa    #$7E
                 staa    SCREEN+390
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+419
                 ldaa    #$55
                 staa    SCREEN+420
@@ -3889,7 +4063,7 @@ moon_draw:
                 staa    SCREEN+421
                 ldaa    #$7E
                 staa    SCREEN+422
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+451
                 ldaa    #$55
                 staa    SCREEN+452
@@ -3897,7 +4071,7 @@ moon_draw:
                 staa    SCREEN+453
                 ldaa    #$7E
                 staa    SCREEN+454
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+483
                 ldaa    #$55
                 staa    SCREEN+484
@@ -3905,7 +4079,7 @@ moon_draw:
                 staa    SCREEN+485
                 ldaa    #$7E
                 staa    SCREEN+486
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+515
                 ldaa    #$55
                 staa    SCREEN+516
@@ -3915,7 +4089,7 @@ moon_draw:
                 staa    SCREEN+518
                 ldaa    #$8A
                 staa    SCREEN+519
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+547
                 ldaa    #$55
                 staa    SCREEN+548
@@ -3923,7 +4097,7 @@ moon_draw:
                 staa    SCREEN+549
                 ldaa    #$7E
                 staa    SCREEN+550
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+579
                 ldaa    #$55
                 staa    SCREEN+580
@@ -3931,7 +4105,7 @@ moon_draw:
                 staa    SCREEN+581
                 ldaa    #$7E
                 staa    SCREEN+582
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+611
                 ldaa    #$55
                 staa    SCREEN+612
@@ -3939,7 +4113,7 @@ moon_draw:
                 staa    SCREEN+613
                 ldaa    #$7E
                 staa    SCREEN+614
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+643
                 ldaa    #$57
                 staa    SCREEN+644
@@ -3947,7 +4121,7 @@ moon_draw:
                 staa    SCREEN+645
                 ldaa    #$7E
                 staa    SCREEN+646
-                ldaa    #$A9
+                ldaa    #$A5
                 staa    SCREEN+675
                 ldaa    #$55
                 staa    SCREEN+676
@@ -3955,43 +4129,49 @@ moon_draw:
                 staa    SCREEN+677
                 ldaa    #$7E
                 staa    SCREEN+678
+                ldaa    #$A9
+                staa    SCREEN+707
                 ldaa    #$55
                 staa    SCREEN+708
                 ldaa    #$55
                 staa    SCREEN+709
                 ldaa    #$FA
                 staa    SCREEN+710
+                ldaa    #$A9
+                staa    SCREEN+739
                 ldaa    #$55
                 staa    SCREEN+740
                 ldaa    #$55
                 staa    SCREEN+741
                 ldaa    #$FA
                 staa    SCREEN+742
+                ldaa    #$A9
+                staa    SCREEN+771
                 ldaa    #$D5
                 staa    SCREEN+772
                 ldaa    #$55
                 staa    SCREEN+773
                 ldaa    #$FA
                 staa    SCREEN+774
-                ldaa    #$95
+                ldaa    #$55
                 staa    SCREEN+804
                 ldaa    #$57
                 staa    SCREEN+805
                 ldaa    #$EA
                 staa    SCREEN+806
-                ldaa    #$95
+                ldaa    #$55
                 staa    SCREEN+836
                 ldaa    #$57
                 staa    SCREEN+837
                 ldaa    #$EA
                 staa    SCREEN+838
-                ldaa    #$A5
+                ldaa    #$95
                 staa    SCREEN+868
                 ldaa    #$5F
                 staa    SCREEN+869
                 ldaa    #$A9
                 staa    SCREEN+900
-                ldaa    #$7E
+                ldaa    #$FA
                 staa    SCREEN+901
                 rts
 MOON_LIM        equ     SCREEN+928   ; (below: clear of it)

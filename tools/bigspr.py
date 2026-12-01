@@ -73,11 +73,11 @@ PSHOT = [                           # your shot, 8x4 at its nearest
     ".RYY",
     "..RY",
 ]
-ASHOT = [                           # an alien's
-    "..GY",
-    ".GYY",
-    ".GYY",
-    "..GY",
+ASHOT = [                           # an alien's: a red fireball (not
+    ".RRR",                         # ... to be taken for a star)
+    "RRYY",
+    "RRYY",
+    ".RRR",
 ]
 EX1 = [                             # an explosion, its first frame
     "................................",
@@ -282,7 +282,7 @@ sized("sh", full(SHIP), imgs2="same")         # the ship pulling away
 
 sized("al", full(ALIEN))         # the aliens
 sized("ps", full(PSHOT), [2, 2, 4, 6, 8])   # the shots
-sized("as", full(ASHOT), [2, 2, 4, 6, 8])
+sized("as", full(ASHOT), [4, 4, 6, 8, 12])
 sized("x", [[COL[c] for c in r] for r in EX1],     # explosions (whole bytes)
       imgs2=[[COL[c] for c in r] for r in EX2])
 
@@ -298,8 +298,8 @@ for name, t in (("pz_size", size), ("pz_recip", recip)):
     for i in range(0, 64, 16):
         print("                fcb     " + ",".join(str(v) for v in t[i:i + 16]))
 
-# the moon: drawn every frame (aliens pass in front) at fixed places,
-# round (12 pixels by 24 scanlines), lit from the left, its right limb in
+# the moon: drawn (when aliens have passed in front) at fixed places,
+# round (13 pixels by 24 scanlines), lit from the left, its right limb in
 # red.  On a stock ROM the timer interrupt's hook, JMP $8AAA, lies in the
 # screen at scanline 16, bytes 6-8: 7E 8A AA, yellow red red sky, sky
 # green sky sky, sky x 4.  The moon is placed so its limb is those first
@@ -307,7 +307,7 @@ for name, t in (("pz_size", size), ("pz_recip", recip)):
 # bytes there, so redrawing it never changes the hook, even for an instant.
 MOON = {}
 for y in range(4, 30):
-    xs = [x for x in range(10, 30) if ((x - 20.5) / 6.0) ** 2 + ((y - 16.5) / 12.0) ** 2 <= 1.0]
+    xs = [x for x in range(8, 30) if ((x - 20.0) / 6.6) ** 2 + ((y - 16.5) / 12.0) ** 2 <= 1.0]
     for x in xs:
         MOON[(x, y)] = 'Y'
     if xs:
