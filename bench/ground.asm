@@ -722,6 +722,8 @@ sr_f8:          std     sp_od
                 staa    sp_ph
                 ldaa    A_NZ,x
                 jsr     project
+                tst     sp_off
+                bne     sr_f3
                 ldx     sp_op
                 ldab    #A_PL
                 abx
@@ -743,6 +745,8 @@ sr_b4:          stx     sp_op
                 staa    sp_ph
                 ldaa    S_NZ,x
                 jsr     project
+                tst     sp_off
+                bne     sr_f4
                 ldx     #ps_desc
                 ldab    sp_cnt
                 cmpb    #NAS
@@ -848,11 +852,13 @@ sw_b2:          staa    0,x
 ; project: an object at nearness A (its whole steps), across sp_px and
 ; height sp_ph (signed) to the screen: sp_ok its size, sp_ocx / sp_ocy
 ; its middle (across 64 + 2 x / distance, down EYE_Y - 2 height /
-; distance: a unit is 2 pixels at nearness 64)
+; distance: a unit is 2 pixels at nearness 64); sp_off nonzero if that's
+; off the screen (it isn't drawn: what's seen is where things are)
 project:        cmpa    #63
                 bls     pj_f0
                 ldaa    #63
-pj_f0:          tab
+pj_f0:          clr     sp_off
+                tab
                 ldx     #pz_size
                 abx
                 ldaa    0,x
@@ -865,9 +871,9 @@ pj_f0:          tab
                 bpl     pj_f1
                 negb
 pj_f1:          mul                     ; (x 2: a unit is 2 pixels at
-                cmpa    #32             ; ... nearness 64; kept in the
-                bls     pj_g1           ; ... screen)
-                ldaa    #32
+                cmpa    #31             ; ... nearness 64; off the screen:
+                bls     pj_g1           ; ... sp_off, not drawn)
+                inc     sp_off
 pj_g1:          asla
                 tst     sp_px
                 bpl     pj_f2
@@ -879,13 +885,18 @@ pj_f2:          adda    #64
                 bpl     pj_f3
                 negb
 pj_f3:          mul
-                cmpa    #28
+                tst     sp_ph           ; (up: to the top; down: to just
+                bmi     pj_g3           ; ... above the horizon)
+                cmpa    #27
                 bls     pj_g2
-                ldaa    #28
+                inc     sp_off
 pj_g2:          asla
-                tst     sp_ph
-                bmi     pj_f4
                 nega
+                bra     pj_f4
+pj_g3:          cmpa    #30
+                bls     pj_g4
+                inc     sp_off
+pj_g4:          asla
 pj_f4:          adda    #EYE_Y
                 staa    sp_ocy
                 rts
@@ -1232,10 +1243,19 @@ am_g2:          ldd     sp_speed        ; (nearness: + (yours - its) x 2)
                 bpl     am_f6
                 ldd     #0              ; (got away: on the horizon)
 am_f6:          std     A_NZ,x
-                cmpa    #RAM_NZ         ; (close: touching your ship, as
-                bcs     am_fire         ; ... drawn?  You both go up, and
-                jsr     touch           ; ... it counts as shot down)
-                ldx     sp_op
+                cmpa    #RAM_NZ         ; (very close, in line with your
+                bcs     am_fire         ; ... ship and at its height?  It
+                ldaa    A_X,x           ; ... rams you: you both go up,
+                suba    sp_shx          ; ... and it counts as shot down)
+                bpl     am_g7
+                nega
+am_g7:          cmpa    #RAM_X
+                bcc     am_f7
+                ldaa    A_H,x
+                suba    #SHIP_MID
+                bpl     am_g8
+                nega
+am_g8:          cmpa    #RAM_H
                 bcc     am_f7
                 if      DEBUG
                 ldaa    #$C1            ; (debug: rammed by an alien)
@@ -1303,44 +1323,12 @@ gl_tgt:         ldaa    sp_gt
 gl_ovf:         bmi     gl_on           ; (too far for a byte: the sign is
                 bra     gl_back         ; ... the other way round)
 
-; touch: C set if the alien (X) is drawn touching your ship: its middle
-; across within half its width + TOUCH_X of the ship's, its bottom below
-; the ship's top + 4 (as close as RAM_NZ, an alien is big enough to mean
-; it)
-RAM_NZ          equ     40
-TOUCH_X         equ     12
-touch:          ldaa    A_X,x
-                staa    sp_px
-                ldaa    A_H,x
-                staa    sp_ph
-                ldaa    A_NZ,x
-                jsr     project
-                ldx     #al_w           ; (across)
-                ldab    sp_ok
-                abx
-                ldab    0,x
-                lsrb
-                addb    #TOUCH_X
-                stab    sp_c
-                ldaa    sp_sx
-                adda    #SHIP_W/2
-                suba    sp_ocx
-                bpl     tc_f1
-                nega
-tc_f1:          cmpa    sp_c
-                bcc     tc_no
-                ldx     #al_h           ; (down)
-                ldab    sp_ok
-                abx
-                ldab    0,x
-                lsrb
-                addb    sp_ocy
-                cmpb    #SHIP_Y+4
-                bcs     tc_no
-                sec
-                rts
-tc_no:          clc
-                rts
+; ramming: an alien as near as RAM_NZ, across within RAM_X of your ship
+; and its height within RAM_H of the ship's middle (units: 2 pixels at
+; nearness 64; an alien and the ship are each 16 across, 8 high)
+RAM_NZ          equ     56
+RAM_X           equ     14
+RAM_H           equ     9
 
 ; al_kill: the alien (X) shot down (or rammed into you): it explodes,
 ; it counts; X kept
@@ -1383,7 +1371,7 @@ al_choose:      jsr     rnd
                 staa    A_TZ,x
                 ldaa    sp_shx
                 staa    A_CX,x
-                ldaa    #SHIP_MID+12
+                ldaa    #SHIP_MID       ; (at your height: dodge it)
                 staa    A_CH,x
                 ldaa    #50
                 staa    A_T,x
@@ -2462,6 +2450,7 @@ sp_gs           rmb     1               ; ... the step,
 sp_gc           rmb     1               ; ... where it is
 sp_hw           rmb     2               ; hook_wait: OCR
 sp_hx           rmb     2               ; draw_at: the address
+sp_off          rmb     1               ; project: nonzero, off the screen
 sp_mdirty       rmb     1               ; the moon wants redrawing
 sp_grace        rmb     1               ; frames before the aliens may fire
 sp_kind         rmb     1               ; the timer's next event: 0 display,
