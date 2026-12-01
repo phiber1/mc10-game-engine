@@ -42,8 +42,8 @@
 ; what to do (if the switch to it comes too soon, the CG6 band's rows,
 ; which hold text for this, show there: HOLD S; too late, the band's own
 ; later rows: HOLD A; right, its first: PRESS SPACE).
-;   A / S   held: move the picture up / down a scanline a frame (four
-;           after half a second)
+;   A / S   up / down: a scanline a tap; held, as a key repeats, a
+;           scanline a frame (after REP_WAIT frames), four (after REP_FAST)
 ;   W / Z   up / down one scanline a press
 ;   SPACE   done: the game
 ; Only whole scanlines matter: the lines where the switches fall look the
@@ -63,6 +63,8 @@
 #include "layout.inc"
 
 LINE_CYCLES     equ     57
+REP_WAIT        equ     20              ; calibration: frames before A / S
+REP_FAST        equ     50              ; ... repeat, and go four times as fast
 MODE_CG6        equ     VDG_AG|VDG_GM2|VDG_GM1
 MODE_TEXT       equ     0
 MODE_SG6        equ     VDG_GM2
@@ -182,11 +184,15 @@ cl_g2:          bra     cl_loop
 cl_f1:          inc     sp_held         ; (frames held: to 255)
                 bne     cl_f2
                 dec     sp_held
-cl_f2:          ldab    sp_held
-                ldx     #LINE_CYCLES    ; a scanline a frame,
-                cmpb    #30
+cl_f2:          ldab    sp_held         ; (as a key repeats: a scanline at
+                ldx     #LINE_CYCLES    ; ... once, then after REP_WAIT
+                cmpb    #1              ; ... frames a scanline a frame,
+                beq     cl_f3           ; ... four after REP_FAST)
+                cmpb    #REP_WAIT
+                bcs     cl_g3
+                cmpb    #REP_FAST
                 bcs     cl_f3
-                ldx     #4*LINE_CYCLES  ; ... four after half a second
+                ldx     #4*LINE_CYCLES
 cl_f3:          stx     sp_t
                 bita    #J_LEFT         ; A: up
                 beq     cl_f4
@@ -194,6 +200,8 @@ cl_f3:          stx     sp_t
                 subd    sp_t
                 bra     nudge
 cl_f4:          ldd     sp_t            ; S: down
+                bra     nudge
+cl_g3:          jmp     cl_loop
 nudge:          std     sp_t            ; (every event after this one moves;
                 sei                     ; ... no sound here: the timer is
                 ldd     sp_dnext        ; ... set for the display event)
