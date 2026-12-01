@@ -2251,7 +2251,7 @@ s_cal:          fcc     "THIS ROW ON TOP? PRESS SPACE    "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
-                fcc     "ON TOP? HIT A    AN ABENE GAME  "
+                fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcb     0
