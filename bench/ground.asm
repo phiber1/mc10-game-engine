@@ -2251,11 +2251,10 @@ s_cal:          fcc     "THIS ROW ON TOP? PRESS SPACE    "
 ; ------------------------------------------------------------ the pictures
 ; cal_pic: the CG6 band, for putting the picture in place: its rows
 ; hold text, "THIS ROW ON TOP? HOLD S" (seen in CG6, a field of colored
-; specks): if the split to the text band comes too soon, by however much,
-; the first row the band shows is one of these.  Its last row is red
-; ($FF: the same in CG6 and in the band's modes; see play_pic).
+; specks): if the split to the text band comes too soon, by however much
+; (even one scanline), the first row the band shows is one of these.
 cal_pic:        ldx     #SCREEN
-                ldab    #TOP_LINES-1
+                ldab    #TOP_LINES
 cp_b1:          pshb
                 stx     sp_scr
                 ldd     #s_holds
@@ -2280,8 +2279,7 @@ cp_f1:          ldx     sp_scr
                 pulb
                 decb
                 bne     cp_b1
-                ldaa    #$FF            ; (the last row: red)
-                bra     fill32x
+                rts
 ; fill32x: X: 32 bytes of A (B lost); X on.  The pictures are drawn
 ; straight to the screen with the interrupts on (a missed event would lose
 ; the picture's place), so the ROM's hook, a JMP in the CG6 band ($4206),
