@@ -36,16 +36,21 @@
 ; chime as a WAVE's last alien goes, a whoosh as you blast off.  (tools/bigspr.py makes the sprites, compiled to straight-line
 ; stores, each with its erasing; tools/roadgen.py the road.)
 ;
-; First the picture is put in place, as in split.asm:
-;   A / S   held: move it up / down a scanline a frame (four after half a
-;           second); right when the red box sits at the very top and its
-;           bottom edge is the last scanline before the text
-;   W / Z   held: move it a CPU cycle a frame.  The timer's events must
-;           fall in a scanline's blanking: too early, and the last
-;           scanline of the text shows specks on its right (the event
-;           after the status line, back to CG6, tears it): hold Z until
-;           they're gone (too late, and the same specks: hold W)
+; First a title screen; SPACE starts the timer (so where its events fall
+; in the picture is down to that moment).  Then the picture is put in
+; place: the band under the CG6 band shows text, and its top row says
+; what to do (if the switch to it comes too soon, the CG6 band's rows,
+; which hold text for this, show there: HOLD S; too late, the band's own
+; later rows: HOLD A; right, its first: PRESS SPACE).
+;   A / S   held: move the picture up / down a scanline a frame (four
+;           after half a second)
+;   W / Z   up / down one scanline a press
 ;   SPACE   done: the game
+; Only whole scanlines matter: the lines where the switches fall look the
+; same either side of them (a red horizon, $FF in CG6 and SG6 alike; the
+; ground's last block row black, the same in SG6 and in the status line's
+; mode; the border's switch a scanline past the status line), so a
+; switch anywhere in its scanline is unseen.
 ; Then:
 ;   W / Z   throttle: faster / slower (to backwards, a little); the
 ;           top speed 96, backwards 32
@@ -126,6 +131,9 @@ st_b0:          clr     0,x             ; ... its stack and strings there:
                 staa    sp_modes+2
                 ldaa    #MODE_CG6       ; (the border)
                 staa    sp_modes+3
+                jsr     title           ; the title: the timer starts on a
+                                        ; ... key, so where its events fall
+                                        ; ... in the picture is chance
                 ldd     FRC             ; the first event soon
                 addd    #1000
                 std     sp_dnext
@@ -143,8 +151,8 @@ calib:          ldaa    #MODE_TEXT      ; the ground band in text
                 jsr     cal_pic
                 ldaa    #$40            ; (dark text on green)
                 staa    sp_inv
-                ldx     #GROUND         ; its rows: how to
-                ldd     #s_cal
+                ldx     #GROUND         ; its rows (and two past the band):
+                ldd     #s_cal          ; ... how to
                 jsr     text
                 clr     sp_held
 cl_loop:        jsr     wait_frame
@@ -153,8 +161,22 @@ cl_loop:        jsr     wait_frame
                 bita    #J_FIRE
                 beq     cl_f0
                 jmp     play
-cl_f0:          anda    #J_LEFT|J_RIGHT|J_UP|J_DOWN
+cl_f0:          anda    #J_LEFT|J_RIGHT
                 bne     cl_f1
+                clr     sp_held
+                ldaa    #'W'            ; W / Z: one scanline a press
+                ldab    #$01
+                jsr     press
+                bcc     cl_g1
+                ldd     #-LINE_CYCLES
+                bra     nudge
+cl_g1:          ldaa    #'Z'
+                ldab    #$02
+                jsr     press
+                bcc     cl_g2
+                ldd     #LINE_CYCLES
+                bra     nudge
+cl_g2:          bra     cl_loop
                 clr     sp_held
                 bra     cl_loop
 cl_f1:          inc     sp_held         ; (frames held: to 255)
@@ -171,16 +193,7 @@ cl_f3:          stx     sp_t
                 ldd     #0
                 subd    sp_t
                 bra     nudge
-cl_f4:          bita    #J_RIGHT        ; S: down
-                beq     cl_f5
-                ldd     sp_t
-                bra     nudge
-cl_f5:                                  ; W / Z: a cycle a frame
-                bita    #J_UP           ; W: a cycle earlier
-                bne     cl_w
-                ldd     #1              ; Z: later
-                bra     nudge
-cl_w:           ldd     #-1
+cl_f4:          ldd     sp_t            ; S: down
 nudge:          std     sp_t            ; (every event after this one moves;
                 sei                     ; ... no sound here: the timer is
                 ldd     sp_dnext        ; ... set for the display event)
@@ -451,8 +464,10 @@ se_w:           staa    sp_spk
 sp_isr_end:
 sp_dts:         fdb     TOP_LINES*LINE_CYCLES
                 fdb     GND_LINES*LINE_CYCLES
-                fdb     12*LINE_CYCLES
-                fdb     FRAME_CYCLES-(TOP_LINES+GND_LINES+12)*LINE_CYCLES
+                fdb     13*LINE_CYCLES  ; (the border: a line past the status
+                fdb     FRAME_CYCLES-(TOP_LINES+GND_LINES+13)*LINE_CYCLES
+                                        ; ... line, so its switch may come
+                                        ; ... anywhere in a border scanline)
 
 ; ------------------------------------------------------------- the ground
 ; ground: the ground's five rows for sp_pos.  A block row k is lit when
@@ -498,7 +513,13 @@ gr_b4:          asl     sp_c
                 staa    sp_c
 gr_f5:          decb
                 bne     gr_b4
-                ldaa    sp_gcol         ; (the row's byte: only if it's
+                ldaa    sp_n            ; (the last row's bottom block row
+                cmpa    #1              ; ... unlit: its last scanline is
+                bne     gr_f9           ; ... then black in SG6 and in the
+                ldaa    sp_c            ; ... status line's mode alike, and
+                anda    #$3C            ; ... the switch to it may come
+                staa    sp_c            ; ... anywhere in that scanline)
+gr_f9:          ldaa    sp_gcol         ; (the row's byte: only if it's
                 oraa    sp_c            ; ... changed is the row rewritten:
                 stx     sp_scr          ; ... a row or two a frame, mostly)
                 ldx     sp_gp
@@ -2215,49 +2236,52 @@ tx_b1:          stx     sp_t
                 bsr     chr
                 bra     tx_b1
 tx_end:         rts
-s_cal:          fcc     "PUT THE PICTURE IN PLACE:       "
-                fcc     "A S  UP, DOWN A SCANLINE        "
-                fcc     "W Z  EARLIER, LATER A CPU CYCLE "
-                fcc     "RIGHT: THE BOX AT THE TOP, EDGED"
-                fcc     "TO THESE ROWS.  SPACE: GO       "
-                fcc     "SPECKS UNDER THIS LINE? HOLD Z  "
+s_holds:        fcc     "THIS ROW ON TOP? HOLD S         "
+                fcb     0
+s_cal:          fcc     "THIS ROW ON TOP? PRESS SPACE    "
+                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HOLD A         "
                 fcb     0
 
 ; ------------------------------------------------------------ the pictures
-; cal_pic: the CG6 band: a box edged in red, striped green and
-; yellow a scanline at a time (shown in the wrong mode the stripes coarsen)
+; cal_pic: the CG6 band, for putting the picture in place: its rows
+; hold text, "THIS ROW ON TOP? HOLD S" (seen in CG6, a field of colored
+; specks): if the split to the text band comes too soon, by however much,
+; the first row the band shows is one of these.  Its last row is red
+; ($FF: the same in CG6 and in the band's modes; see play_pic).
 cal_pic:        ldx     #SCREEN
-                clrb
-cp_b1:          ldaa    #$FF            ; (top and bottom: red)
-                tstb
+                ldab    #TOP_LINES-1
+cp_b1:          pshb
+                stx     sp_scr
+                ldd     #s_holds
+                std     sp_s
+cp_b2:          ldx     sp_s            ; (a row of the text, around the
+                ldaa    0,x             ; ... ROM's hook)
                 beq     cp_f1
-                cmpb    #TOP_LINES-1
-                beq     cp_f1
-                ldaa    #$00            ; (inside: green or yellow, red at
-                bitb    #1              ; ... the sides)
-                beq     cp_f0
-                ldaa    #$55
-cp_f0:          pshb                    ; (the row, then its edges)
-                pshx
-                bsr     fill32x
-                pulx
-                ldaa    0,x
-                oraa    #$C0
-                staa    0,x
-                ldaa    31,x
-                oraa    #$03
-                staa    31,x
-                ldab    #32
-                abx
+                inx
+                stx     sp_s
+                anda    #$3F
+                oraa    #$40
+                ldx     sp_scr
+                cpx     #SCR_HOOK
+                bcs     cp_f0
+                cpx     #SCR_HOOK+3
+                bcs     cp_f2
+cp_f0:          staa    0,x
+cp_f2:          inx
+                stx     sp_scr
+                bra     cp_b2
+cp_f1:          ldx     sp_scr
                 pulb
-                bra     cp_f2
-cp_f1:          pshb
-                bsr     fill32x
-                pulb
-cp_f2:          incb
-                cmpb    #TOP_LINES
+                decb
                 bne     cp_b1
-                rts
+                ldaa    #$FF            ; (the last row: red)
+                bra     fill32x
 ; fill32x: X: 32 bytes of A (B lost); X on.  The pictures are drawn
 ; straight to the screen with the interrupts on (a missed event would lose
 ; the picture's place), so the ROM's hook, a JMP in the CG6 band ($4206),
@@ -2284,18 +2308,55 @@ fx_b3:          staa    0,x
                 decb
                 bne     fx_b3
                 rts
-; play_pic: the CG6 band: blue sky down to a yellow horizon
+; title: the title screen (text mode; the timer's not running yet), till
+; SPACE is pressed and let go
+title:          ldaa    #MODE_TEXT
+                staa    VDG
+                ldx     #SCREEN         ; (blank: dark-on-green spaces)
+                ldaa    #$60
+ti_b1:          staa    0,x
+                inx
+                cpx     #SCREEN+512
+                bne     ti_b1
+                ldaa    #$40
+                staa    sp_inv
+                ldx     #SCREEN+4*32
+                ldd     #s_title
+                jsr     text
+ti_b2:          jsr     kbd_read        ; (SPACE down ...)
+                ldaa    joy
+                bita    #J_FIRE
+                beq     ti_b2
+ti_b3:          jsr     kbd_read        ; (... and up)
+                ldaa    joy
+                bita    #J_FIRE
+                bne     ti_b3
+                rts
+s_title:        fcc     "      -- (GAME TITLE) --        "
+                fcc     "                                "
+                fcc     "                                "
+                fcc     "   THREE VIDEO MODES AT ONCE    "
+                fcc     "   ON A STOCK TRS-80 MC-10      "
+                fcc     "   WITH TANDY'S 16K PACK        "
+                fcc     "                                "
+                fcc     "                                "
+                fcc     "      PRESS SPACE TO START      "
+                fcb     0
+
+; play_pic: the CG6 band: blue sky down to a red horizon
 play_pic:       ldx     #SCREEN
                 clrb
 pp_b1:          ldaa    #$AA            ; (the sky: blue)
                 cmpb    #HORIZON
                 bcs     pp_f1
-                ldaa    #$55            ; (the horizon: yellow)
-                cmpb    #HORIZON
+                ldaa    #$FF            ; (the horizon: red, $FF, the same
+                cmpb    #HORIZON        ; ... in CG6 and SG6: the switch to
+                                        ; ... the ground may come anywhere
+                                        ; ... in its scanline, unseen)
                 beq     pp_f1
                 clra                    ; (beyond it: green)
 pp_f1:          pshb
-                bsr     fill32x
+                jsr     fill32x
                 pulb
                 incb
                 cmpb    #TOP_LINES
