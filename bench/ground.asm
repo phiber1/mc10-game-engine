@@ -40,8 +40,8 @@
 ; in the picture is down to that moment).  Then the picture is put in
 ; place: the band under the CG6 band shows text, and its top row says
 ; what to do (if the switch to it comes too soon, the CG6 band's rows,
-; which hold text for this, show there: HOLD S; too late, the band's own
-; later rows: HOLD A; right, its first: PRESS SPACE).
+; which hold text for this, show there: HIT S; too late, the band's own
+; later rows: HIT A; right, its first: PRESS SPACE).
 ;   A / S   up / down: a scanline a tap; held, as a key repeats, a
 ;           scanline a frame (after REP_WAIT frames), four (after REP_FAST)
 ;   W / Z   up / down one scanline a press
@@ -2244,21 +2244,21 @@ tx_b1:          stx     sp_t
                 bsr     chr
                 bra     tx_b1
 tx_end:         rts
-s_holds:        fcc     "THIS ROW ON TOP? HOLD S         "
+s_holds:        fcc     "THIS ROW ON TOP? HIT S          "
                 fcb     0
 s_cal:          fcc     "THIS ROW ON TOP? PRESS SPACE    "
-                fcc     "THIS ROW ON TOP? HOLD A         "
-                fcc     "THIS ROW ON TOP? HOLD A         "
-                fcc     "THIS ROW ON TOP? HOLD A         "
-                fcc     "THIS ROW ON TOP? HOLD A         "
-                fcc     "THIS ROW ON TOP? HOLD A         "
-                fcc     "THIS ROW ON TOP? HOLD A         "
-                fcc     "THIS ROW ON TOP? HOLD A         "
+                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "THIS ROW ON TOP? HIT A          "
                 fcb     0
 
 ; ------------------------------------------------------------ the pictures
 ; cal_pic: the CG6 band, for putting the picture in place: its rows
-; hold text, "THIS ROW ON TOP? HOLD S" (seen in CG6, a field of colored
+; hold text, "THIS ROW ON TOP? HIT S" (seen in CG6, a field of colored
 ; specks): if the split to the text band comes too soon, by however much
 ; (even one scanline), the first row the band shows is one of these.
 cal_pic:        ldx     #SCREEN
