@@ -38,7 +38,11 @@
 ;   A / S   held: move it up / down a scanline a frame (four after half a
 ;           second); right when the red box sits at the very top and its
 ;           bottom edge is the last scanline before the text
-;   W / Z   held: move it a CPU cycle every fourth frame
+;   W / Z   held: move it a CPU cycle a frame.  The timer's events must
+;           fall in a scanline's blanking: too early, and the last
+;           scanline of the text shows specks on its right (the event
+;           after the score line, back to CG6, tears it): hold Z until
+;           they're gone (too late, and the same specks: hold W)
 ;   SPACE   done: the playfield
 ; Then:
 ;   W / Z   faster / slower (to backwards, a little)
@@ -162,9 +166,7 @@ cl_f4:          bita    #J_RIGHT        ; S: down
                 beq     cl_f5
                 ldd     sp_t
                 bra     nudge
-cl_f5:          andb    #3              ; W / Z: a cycle every fourth frame
-                cmpb    #1
-                bne     cl_loop
+cl_f5:                                  ; W / Z: a cycle a frame
                 bita    #J_UP           ; W: a cycle earlier
                 bne     cl_w
                 ldd     #1              ; Z: later
@@ -723,11 +725,11 @@ tx_end:         rts
 s_score:        fcc     "SPEED +000  SG4  COLOR 0  CSS 0 "
                 fcb     0
 s_cal:          fcc     "PUT THE PICTURE IN PLACE:       "
-                fcc     "A S  MOVE IT UP, DOWN A SCANLINE"
-                fcc     "W Z  MOVE IT A CPU CYCLE        "
+                fcc     "A S  UP, DOWN A SCANLINE        "
+                fcc     "W Z  EARLIER, LATER A CPU CYCLE "
                 fcc     "RIGHT: THE BOX AT THE TOP, EDGED"
                 fcc     "TO THESE ROWS.  SPACE: GO       "
-                fcc     "SCORE LINE: ALWAYS TEXT MODE    "
+                fcc     "SPECKS UNDER THIS LINE? HOLD Z  "
                 fcb     0
 
 ; ------------------------------------------------------------ the pictures
