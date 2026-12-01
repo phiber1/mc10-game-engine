@@ -639,6 +639,8 @@ A_EX            equ     20              ; frames of its explosion left
 AL_SZ           equ     21
 LEAD            equ     150             ; frames of PLAYER 1 before a game
 OVER_MIN        equ     120             ; frames GAME OVER stays at least
+PAUSE           equ     120             ; frames of a new ship's or WAVE's
+                                        ; ... pause
 GRACE           equ     150             ; frames a wave (or a round) holds
                                         ; ... its fire at first
 EX_FRAMES       equ     20              ; an explosion: its frames (the
@@ -1086,11 +1088,14 @@ mv_c2:          staa    sp_modes
                 clr     sp_msgt         ; (the message stays: see status)
 mv_r0:          rts
 mv_f1:          jmp     new_round
-mv_nc:          tst     sp_lead         ; the lead in: then the first wave
-                beq     mv_nl
-                dec     sp_lead
-                bne     mv_r1
+mv_nc:          tst     sp_lead         ; a pause: at a game's start (then
+                beq     mv_nl           ; ... the first WAVE), or at a new
+                dec     sp_lead         ; ... ship or WAVE (then its
+                bne     mv_r1           ; ... aliens come in)
+                tst     sp_leadk
+                bne     mv_f9
                 jmp     new_level
+mv_f9:          jmp     spawn_live
 mv_r1:          rts
 mv_nl:          tst     sp_vic
                 beq     mv_play
@@ -1708,10 +1713,13 @@ ng_b2:          clr     S_ON,x
                 jsr     gr_redo
                 ldaa    #LEAD           ; a lead in: PLAYER 1, then the
                 staa    sp_lead         ; ... first wave
+                clr     sp_leadk
+                ldaa    #6              ; (the first WAVE's quota, shown
+                staa    sp_lleft        ; ... after the lead in)
                 ldx     #s_player
                 jsr     message
-                ldaa    #LEAD
-                staa    sp_msgt
+                ldaa    #LEAD+2         ; (outlasting the lead in, so the
+                staa    sp_msgt         ; ... next message takes over)
                 ldd     #0              ; (doot-doot dooooo)
                 std     sp_eptr
                 clr     sp_epri
@@ -1765,8 +1773,10 @@ next_wave:      ldaa    #GRACE
 nw_b1:          ldaa    #$FF
                 staa    A_LV,x
                 stx     sp_op
+                tst     sp_lead         ; (in a pause they come in after it)
+                bne     nw_f1
                 jsr     al_spawn
-                ldx     sp_op
+nw_f1:          ldx     sp_op
                 ldab    #AL_SZ
                 abx
                 dec     sp_cnt
@@ -1774,11 +1784,17 @@ nw_b1:          ldaa    #$FF
                 rts
 ; new_round: the ship in the middle, rolling ahead; no shots; the wave's aliens
 ; still to be shot down far ahead
-new_round:      tst     sp_rdy          ; (ready: doot-doot dooooo, unless
-                bne     nr_f0           ; ... the lead in just played it)
-                ldx     #fx_ready
+new_round:      tst     sp_rdy          ; (ready: doot-doot dooooo and a
+                bne     nr_f0           ; ... pause, unless the game's lead
+                ldx     #fx_ready       ; ... in has just had them)
                 ldaa    #4
                 jsr     snd_play
+                ldaa    #PAUSE
+                staa    sp_lead
+                ldaa    #1              ; (then the aliens come in)
+                staa    sp_leadk
+                ldx     #s_ready
+                jsr     message
 nr_f0:          clr     sp_rdy
                 ldaa    #GRACE
                 staa    sp_grace
@@ -1797,7 +1813,20 @@ nr_b1:          clr     S_ON,x
                 pulb
                 decb
                 bne     nr_b1
-                ldx     #sp_al
+                ldx     #sp_al          ; (the aliens out of sight meanwhile)
+                ldab    #NAL
+nr_b3:          clr     A_ON,x
+                clr     A_BK,x
+                pshb
+                ldab    #AL_SZ
+                abx
+                pulb
+                decb
+                bne     nr_b3
+                tst     sp_lead         ; (no pause: in now)
+                bne     nr_r
+; spawn_live: the aliens still to be shot down, far ahead
+spawn_live:     ldx     #sp_al
                 ldab    #NAL
                 stab    sp_cnt
 nr_b2:          stx     sp_op
@@ -1809,7 +1838,7 @@ nr_f1:          ldx     sp_op
                 abx
                 dec     sp_cnt
                 bne     nr_b2
-                rts
+nr_r:           rts
 
 ; ------------------------------------------------------------- the status
 ; status: "SCORE 00000   SHIPS 3   LEFT 6", or a message for a while
@@ -1883,6 +1912,8 @@ dg_b1:          inc     sp_c
 s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
                 fcb     0
 s_wave:         fcc     "WAVE 1                          "
+                fcb     0
+s_ready:        fcc     "                 GET READY      "
                 fcb     0
 s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
@@ -2415,7 +2446,9 @@ sp_epri         rmb     1               ; ... its priority
 sp_esw          rmb     2               ; ... its sweep a frame
 sp_rdy          rmb     1               ; $FF: the next round's ready call
                                         ; ... is already played
-sp_lead         rmb     1               ; frames of the lead in left
+sp_lead         rmb     1               ; frames of a pause left
+sp_leadk        rmb     1               ; ... then: 0 the first WAVE, 1 the
+                                        ; ... aliens come in
 sp_orel         rmb     1               ; game over: $FF once SPACE was up
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
