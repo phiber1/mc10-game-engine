@@ -83,6 +83,11 @@ AL_VMAX         equ     96
 start:
                 sei
                 lds     #STACK_TOP
+                ldx     #BSS            ; the variables all 0 (BASIC leaves
+st_b0:          clr     0,x             ; ... its stack and strings there:
+                inx                     ; ... an object's old place would
+                cpx     #BSS_END        ; ... be a wild jump)
+                bne     st_b0
                 ldx     #sp_isr         ; sp_isr to ISR (its branches are
                 stx     sp_src          ; ... relative)
                 ldx     #ISR
@@ -575,8 +580,9 @@ sr_f4:          ldx     sp_op
                 rts
 
 ; ship_draw: the ship (leaving: shrinking, then gone)
-ship_draw:      tst     sp_vic          ; leaving?
-                bne     sr_vic
+ship_draw:      ldaa    sp_vic          ; leaving? (its first stage: the
+                cmpa    #2              ; ... ship as it is)
+                bcc     sr_vic
                 ldaa    sp_sxd          ; (jumped more than 4 pixels since
                 cmpa    #$FF            ; ... it was drawn: wipe the old)
                 beq     sr_f6
@@ -706,14 +712,52 @@ obj_erase:      ldd     2,x
                 ldd     #0
                 std     2,x
                 ldx     0,x
-                jmp     sp_jmp
+                jmp     draw_at
 oe_r:           rts
+
+; draw_at: the sprite code at sp_jmp, at screen address X.  An object as
+; high as the ROM's hook (the JMP the timer's interrupt goes through, in
+; the CG6 band: scanline 16 on a stock ROM) may store over it: then the
+; code runs only when no timer event can come before it's done (waiting
+; for one due sooner to pass), and the hook is put back straight after,
+; so an interrupt always finds it whole and is never held up.
+HOOK_LIM        equ     SCREEN+17*32    ; (objects from here down: clear)
+HOOK_NEED       equ     650             ; (cycles: more than any sprite's code,
+                                        ; ... about 500 at most)
+draw_at:        cpx     #HOOK_LIM
+                bcc     da_f1
+                bsr     hook_wait
+                jsr     sp_jmp
+                bra     hook_fix
+da_f1:          jmp     sp_jmp
+; hook_wait: until no timer event is due within HOOK_NEED cycles; X kept
+hook_wait:      ldd     OCR
+                std     sp_hw
+                subd    FRC
+                subd    #HOOK_NEED
+                bpl     hw_r
+hw_b1:          ldd     OCR             ; (one's due: wait till the ISR has
+                subd    sp_hw           ; ... set the next)
+                beq     hw_b1
+hw_r:           rts
+; hook_fix: the hook whole again: JMP ISR
+hook_fix:       ldx     sp_hook
+                ldaa    #$7E
+                staa    0,x
+                ldd     #ISR
+                std     1,x
+                rts
 
 ; obj_draw: X = an object's place (set here); sp_od its sprite (a _desc:
 ; code, widths, bytes, heights, erasing), sp_ok its size, sp_ocx / sp_ocy
 ; its middle.  Kept within the screen across; not drawn if its top would
 ; be above the screen.
 obj_draw:       stx     sp_os
+                ldaa    sp_ok           ; (a size past the tables: none)
+                cmpa    #4
+                bls     od_f0
+                rts
+od_f0:
                 ldx     sp_od           ; (its left: the middle less half
                 ldx     2,x             ; ... its width, 0 at least ...)
                 ldab    sp_ok
@@ -787,7 +831,7 @@ od_f3:          ldab    #32             ; (its address)
                 ldx     0,x
                 stx     sp_jmp+1
                 ldx     sp_s
-                jmp     sp_jmp
+                jmp     draw_at
 od_r:           rts
 
 ; ------------------------------------------------------------- the physics
@@ -1553,6 +1597,8 @@ vi_1b:          ldaa    #4
                 ldaa    #SHIP_Y+SHIP_H/2
                 staa    sp_vy
                 clr     sp_vt
+                clr     sp_sst+2        ; (nothing drawn there yet)
+                clr     sp_sst+3
                 inc     sp_vic
 vi_r:           rts
 vi_2:           cmpa    #2
@@ -1795,6 +1841,11 @@ kd_f2:          anda    KBD
                 if      * > ISR
                 error   "the code runs into the ISR"
                 endif
+#if MEM_20K
+                if      sp_isr_end-sp_isr > BSS-ISR
+                error   "the ISR runs into BSS"
+                endif
+#endif
 
                 org     BSS
 sp_phase        rmb     1               ; the next event: 0 top, 1 ground,
@@ -1859,6 +1910,7 @@ sp_tgh          rmb     1               ; ... its height
 sp_gt           rmb     1               ; glide: the target,
 sp_gs           rmb     1               ; ... the step,
 sp_gc           rmb     1               ; ... where it is
+sp_hw           rmb     2               ; hook_wait: OCR
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)
@@ -1876,3 +1928,6 @@ sp_msgt         rmb     1               ; frames the message has left
 sp_v            rmb     2               ; num5
 sp_dd           rmb     2
 sp_rnd          rmb     1
+                if      * > BSS_END
+                error   "the variables run past BSS_END"
+                endif
