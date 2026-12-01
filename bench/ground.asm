@@ -1,4 +1,4 @@
-; ground.asm: a "stuff coming at you" game taking shape, on an unmodified
+; ground.asm: PLANET ZORP!, a "stuff coming at you" game, on an unmodified
 ; MC-10 with Tandy's 16K pack (build ground20k.c10, CLOADM).
 ;
 ; Three bands a frame, the VDG's mode changed by the timer's output
@@ -2338,7 +2338,7 @@ ti_b3:          jsr     kbd_read        ; (... and up)
                 bita    #J_FIRE
                 bne     ti_b3
                 rts
-s_title:        fcc     "      -- (GAME TITLE) --        "
+s_title:        fcc     "          PLANET ZORP!          "
                 fcc     "                                "
                 fcc     "                                "
                 fcc     "   THREE VIDEO MODES AT ONCE    "
