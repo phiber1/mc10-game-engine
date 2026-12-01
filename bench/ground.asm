@@ -43,10 +43,11 @@
 ;           they're gone (too late, and the same specks: hold W)
 ;   SPACE   done: the game
 ; Then:
-;   W / Z   throttle: faster / slower (to backwards, a little)
+;   W / Z   throttle: faster / slower (to backwards, a little); the
+;           top speed 96, backwards 32
 ;   A / S   the ship left / right (kept over the road's top)
 ;   SPACE   fire
-;   1-5     the top speed: 96, 128, 160, 192, 224 (for choosing one)
+;   1-5     the top speed: 64, 80, 96, 112, 128 (for choosing one)
 ;   V       the level's end at once (a test)
 ; (The picture is put in place once, at the start.)
 
@@ -72,11 +73,11 @@ SCR_HOOK        equ     $0206
 #endif
 HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
                                         ; ... scanline, on the ground
-MINSP           equ     -64             ; speed: ground units a frame (a
+MINSP           equ     -32             ; speed: ground units a frame (a
                                         ; ... band and a gap are 512)
 AL_GLIDE        equ     3               ; an alien's most across or up a frame
-AL_VMIN         equ     -32             ; an alien's speeds ahead
-AL_VMAX         equ     96
+AL_VMIN         equ     -24             ; an alien's speeds ahead
+AL_VMAX         equ     72
 
                 org     CODE
 
@@ -106,7 +107,7 @@ st_b0:          clr     0,x             ; ... its stack and strings there:
                 ldaa    #$7E            ; (JMP, for the sprites)
                 staa    sp_jmp
                 clr     sp_kprev
-                ldd     #160            ; (the top speed)
+                ldd     #96             ; (the top speed)
                 std     sp_maxsp
                 ldd     #0
                 std     sp_speed
@@ -182,6 +183,8 @@ nudge:          std     sp_t            ; (every event after this one moves)
 
 ; ------------------------------------------------------------------ play
 play:           jsr     play_pic
+                jsr     moon_draw
+                jsr     stars_draw
                 clr     sp_inv          ; (the status line inverse: light
                 jsr     new_game        ; ... on dark)
                 ldaa    #$FF            ; (the keys down when play began
@@ -239,7 +242,7 @@ throttle:       bsr     playing
                 subd    sp_maxsp
                 bge     th_f1
                 ldd     sp_speed
-                addd    #2
+                addd    #1
                 std     sp_speed
 th_f1:          ldaa    joy
                 bita    #J_DOWN         ; Z: slower
@@ -269,11 +272,11 @@ ts_b1:          ldaa    sp_c2
                 cmpa    #'6'
                 bne     ts_b1
                 rts
-ts_hit:         ldab    sp_c2           ; (96 + 32 x (key - 1))
+ts_hit:         ldab    sp_c2           ; (64 + 16 x (key - 1))
                 subb    #'1'
-                ldaa    #32
+                ldaa    #16
                 mul
-                addd    #96
+                addd    #64
                 std     sp_maxsp
                 ldx     #s_max
                 jsr     message
@@ -475,7 +478,12 @@ A_LV            equ     13              ; $FF: still to be shot down
 A_PL            equ     14              ; its place drawn (4 bytes)
 A_DP            equ     18              ; its loop's turn a frame (signed)
 A_TZ            equ     19              ; the nearness it makes for
-AL_SZ           equ     20
+A_EX            equ     20              ; frames of its explosion left
+AL_SZ           equ     21
+GRACE           equ     150             ; frames a wave (or a round) holds
+                                        ; ... its fire at first
+EX_FRAMES       equ     20              ; an explosion: its frames (the
+                                        ; ... first half, its first image)
 NPS             equ     2               ; your shots at a time
 NAS             equ     3               ; the aliens'
 S_ON            equ     0
@@ -526,21 +534,32 @@ sr_b2:          stx     sp_op
                 abx
                 dec     sp_cnt
                 bne     sr_b2
-                jsr     ship_draw       ; draw: the ship (first: the rest
-                ldx     #sp_al          ; ... show over it), the aliens,
+                tst     sp_mdirty       ; draw: the moon, if something was
+                beq     sr_f9           ; ... erased over it (behind all),
+                clr     sp_mdirty
+                jsr     moon_draw
+sr_f9:          jsr     stars_draw      ; ... the stars,
+                jsr     ship_draw       ; ... the ship (the rest show over
+                ldx     #sp_al          ; ... it), the aliens,
                 ldab    #NAL
                 stab    sp_cnt
 sr_b3:          stx     sp_op
+                ldd     #al_desc        ; (an alien, or its explosion)
                 tst     A_ON,x
+                bne     sr_f8
+                ldab    A_EX,x
                 beq     sr_f3
+                cmpb    #EX_FRAMES/2
+                ldd     #x_adesc
+                bcc     sr_f8
+                ldd     #x_bdesc
+sr_f8:          std     sp_od
                 ldaa    A_X,x
                 staa    sp_px
                 ldaa    A_H,x
                 staa    sp_ph
                 ldaa    A_NZ,x
                 jsr     project
-                ldx     #al_desc
-                stx     sp_od
                 ldx     sp_op
                 ldab    #A_PL
                 abx
@@ -625,7 +644,7 @@ sr_vic:         ldx     #sp_sst         ; (leaving: shrinking, then gone)
                 staa    sp_ocx
                 ldaa    sp_vy
                 staa    sp_ocy
-                ldx     #sh_desc
+                ldx     #sh_adesc
                 stx     sp_od
                 ldx     #sp_sst
                 jmp     obj_draw
@@ -709,6 +728,11 @@ pj_f4:          adda    #EYE_Y
 obj_erase:      ldd     2,x
                 beq     oe_r
                 std     sp_jmp+1
+                ldd     0,x             ; (as high as the moon: redraw it)
+                subd    #MOON_LIM
+                bcc     oe_f1
+                inc     sp_mdirty
+oe_f1:          ldd     2,x
                 ldd     #0
                 std     2,x
                 ldx     0,x
@@ -721,11 +745,18 @@ oe_r:           rts
 ; code runs only when no timer event can come before it's done (waiting
 ; for one due sooner to pass), and the hook is put back straight after,
 ; so an interrupt always finds it whole and is never held up.
-HOOK_LIM        equ     SCREEN+17*32    ; (objects from here down: clear)
+HOOK_LIM        equ     SCREEN+17*32    ; (objects from here down: clear,
+                                        ; ... and from a byte past the hook
+                                        ; ... on across)
 HOOK_NEED       equ     650             ; (cycles: more than any sprite's code,
                                         ; ... about 500 at most)
 draw_at:        cpx     #HOOK_LIM
                 bcc     da_f1
+                stx     sp_hx           ; (and starting left enough to reach
+                ldab    sp_hx+1         ; ... it: no sprite is 9 bytes wide)
+                andb    #31
+                cmpb    #(SCR_HOOK&31)+2
+                bhi     da_f1
                 bsr     hook_wait
                 jsr     sp_jmp
                 bra     hook_fix
@@ -905,15 +936,28 @@ mv_f4:          ldaa    joy
                 bita    #J_FIRE
                 beq     mv_f5
                 jsr     ps_fire
-mv_f5:          jsr     ps_move         ; your shots,
+mv_f5:          tst     sp_grace        ; (a wave's grace: no alien fires)
+                beq     mv_g5
+                dec     sp_grace
+mv_g5:          jsr     ps_move         ; your shots,
                 jsr     al_move         ; ... the aliens,
                 tst     sp_crash
                 bne     mv_r
                 jsr     as_move         ; ... their shots
                 tst     sp_crash
                 bne     mv_r
-                tst     sp_wleft        ; the wave shot down?
+                tst     sp_wleft        ; the wave shot down? (and the
+                bne     mv_r            ; ... explosions over)
+                ldx     #sp_al
+                ldab    #NAL
+mv_b9:          tst     A_EX,x
                 bne     mv_r
+                pshb
+                ldab    #AL_SZ
+                abx
+                pulb
+                decb
+                bne     mv_b9
                 tst     sp_lleft
                 bne     mv_f6
                 jmp     vic_start       ; (the level too)
@@ -927,7 +971,10 @@ al_move:        ldx     #sp_al
 am_b1:          stx     sp_op
                 tst     A_ON,x
                 bne     am_on
-                tst     A_BK,x          ; (zipped past: back in a while)
+                tst     A_EX,x          ; (exploding)
+                beq     am_f0
+                dec     A_EX,x
+am_f0:          tst     A_BK,x          ; (zipped past: back in a while)
                 beq     am_j
                 dec     A_BK,x
                 bne     am_j
@@ -1011,7 +1058,9 @@ am_past:        clr     A_ON,x          ; (it zips past, back from far
                 ldaa    #120            ; ... ahead in 2 seconds)
                 staa    A_BK,x
                 bra     am_nx
-am_fire:        dec     A_FI,x          ; (its shots: every 80-143 frames)
+am_fire:        tst     sp_grace        ; (none in a wave's first seconds)
+                bne     am_nx
+                dec     A_FI,x          ; (its shots: every 80-143 frames)
                 bne     am_nx
                 jsr     rnd
                 anda    #63
@@ -1131,9 +1180,10 @@ al_spawn:       ldaa    #$FF
                 std     A_NZ,x
                 jsr     rnd
                 staa    A_PH,x
-                jsr     rnd
-                anda    #63
-                adda    #60
+                clr     A_EX,x
+                jsr     rnd             ; (its first shot: 20-83 frames after
+                anda    #63             ; ... the grace, sp_grace)
+                adda    #20
                 staa    A_FI,x
                 jmp     ac_f1
 
@@ -1167,7 +1217,11 @@ af_f1:          stx     sp_sp
                 ldaa    sp_ph
                 staa    S_H,x
                 ldab    #64             ; (its frames to you, at AS_SPEED:
-                subb    sp_t            ; ... a step a frame)
+                subb    sp_t            ; ... 4/3 of the steps, near
+                stab    sp_dv           ; ... enough: 1 + 1/4)
+                lsrb
+                lsrb
+                addb    sp_dv
                 stab    sp_dv
                 ldaa    sp_shx          ; (across a frame: to you)
                 suba    sp_px
@@ -1199,7 +1253,7 @@ sd_r:           rts
 
 ; as_move: the aliens' shots on (AS_SPEED); one reaching you where you
 ; are: a crash
-AS_SPEED        equ     256             ; 1 nearness step a frame
+AS_SPEED        equ     192             ; 3/4 of a nearness step a frame
 as_move:        ldx     #sp_as
                 ldab    #NAS
                 stab    sp_cnt
@@ -1341,8 +1395,10 @@ pm_f3:          cmpa    #8
                 nega
 pm_f9:          cmpa    #6
                 bcc     pm_n2
-                clr     A_ON,x          ; (hit: shot down)
+                clr     A_ON,x          ; (hit: shot down; it explodes)
                 clr     A_BK,x
+                ldab    #EX_FRAMES
+                stab    A_EX,x
                 clr     A_LV,x
                 dec     sp_wleft
                 dec     sp_lleft
@@ -1410,7 +1466,9 @@ nl_f1:          staa    sp_lleft
                 clr     sp_vic
                 bsr     new_round
 ; next_wave: three aliens, the ground in the wave's color
-next_wave:      inc     sp_wave
+next_wave:      ldaa    #GRACE
+                staa    sp_grace
+                inc     sp_wave
                 ldab    sp_wave
                 andb    #3
                 aslb
@@ -1442,7 +1500,9 @@ nw_b1:          ldaa    #$FF
                 jmp     chr
 ; new_round: the ship in the middle, standing; no shots; the wave's aliens
 ; still to be shot down far ahead
-new_round:      ldaa    #(128-SHIP_W)/2
+new_round:      ldaa    #GRACE
+                staa    sp_grace
+                ldaa    #(128-SHIP_W)/2
                 staa    sp_sx
                 ldd     #0
                 std     sp_speed
@@ -1545,6 +1605,7 @@ vic_start:      ldaa    #1
                 ldab    #NAL
 vs_b1:          clr     A_ON,x
                 clr     A_BK,x
+                clr     A_EX,x
                 pshb
                 ldab    #AL_SZ
                 abx
@@ -1911,6 +1972,9 @@ sp_gt           rmb     1               ; glide: the target,
 sp_gs           rmb     1               ; ... the step,
 sp_gc           rmb     1               ; ... where it is
 sp_hw           rmb     2               ; hook_wait: OCR
+sp_hx           rmb     2               ; draw_at: the address
+sp_mdirty       rmb     1               ; the moon wants redrawing
+sp_grace        rmb     1               ; frames before the aliens may fire
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)

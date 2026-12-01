@@ -17,6 +17,9 @@ byte), moving X on by 224 every 7 rows.  Uses A, B, X.
         each image has an erasing routine too, storing sky where it
         stores (the program erases every object's old place first).
   ps/as your shots and the aliens', 8x4 at their nearest.
+  x     an explosion, two frames, at the alien's sizes, on whole bytes.
+  moon  the moon in the sky, around the ROM's interrupt hook (see there),
+        and stars (redrawn every frame: a few bytes).
 
   sh    the ship again at the alien's five sizes (skipping sky), for the
         end of a level, as it pulls away.
@@ -75,6 +78,42 @@ ASHOT = [                           # an alien's
     ".GYY",
     ".GYY",
     "..GY",
+]
+EX1 = [                             # an explosion, its first frame
+    "................................",
+    "................................",
+    "..............R..R..............",
+    "..........RRR..RR..RRR..........",
+    ".......R.R.RRR.RR.RRR.R.R.......",
+    ".......RRRRRRR.YY.RRRRRRR.......",
+    "......R..RYYYYYYYYYYYYR..R......",
+    "......RRRYRYYYYYYYYYYRYRRR......",
+    ".....RRR.YYRYYYYYYYYRYY.RRR.....",
+    ".....RR.RRYRYYYYYYYYRYRR.RR.....",
+    "......RRR.YYRYYRRYYRYY.RRR......",
+    ".......RR...YY.RR.YY...RR.......",
+    ".........RR.RRRRRRRR.RR.........",
+    "..............RRRR..............",
+    "................................",
+    "................................",
+]
+EX2 = [                             # ... and its second
+    "............RR....RR............",
+    "............R......R............",
+    ".........RR...YYYY...RR.........",
+    "...R.R...RYYYYRYYRYYYYR...R.R...",
+    ".......RYYYRYYYYYYYYRYYYR.......",
+    "......RYRYRRRY.YY.YRRRYRYR......",
+    ".RR...R...RYYYY..YYYYR...R...RR.",
+    ".RR....RYYYYYYY..YYYYYYYR....RR.",
+    "..R...YYR..Y.YYYYYY.Y..RYY...R..",
+    "..R..YYR.RRY.YYYYYY.YRR.RYY..R..",
+    ".....RYYYRYRRYYYYYYRRYRYYYR.....",
+    "....R.RR.RR.R.YYYY.R.RR.RR.R....",
+    "......RRRYYRYRRRRRRYRYYRRR......",
+    "..........R...YYYY...R..........",
+    ".......R..R.RR....RR.R..R.......",
+    "...........R.R....R.R...........",
 ]
 SKY = 2
 COL = {'.': SKY, 'G': 0, 'Y': 1, 'R': 3}
@@ -184,32 +223,68 @@ print("ship_tab:       fdb     ship_s0,ship_s1,ship_s2,ship_s3")
 print(f"SHIP_W          equ     {len(ship[0])}            ; pixels, with its sky columns")
 print(f"SHIP_H          equ     {len(ship)}")
 
-def sized(name, img, sizes=SIZES):
+def pad(lab):
+    return lab + ":" + " " * max(1, 15 - len(lab))
+
+
+def sized(name, img, sizes=SIZES, imgs2=None):
     """name<k>_s<s>: img at each of sizes (width; height half), for each
     shift (sky bytes skipped), and name<k>_e<s> its erasing; the tables,
-    and name_desc: fdb name_tab, name_w, name_wb, name_h, name_etab"""
-    for k, w in enumerate(sizes):
-        sim = scale(img, w, max(1, w // 2))
-        for s in range(4):
-            rows = shifted(sim, s, wbytes(w))
-            compile_(f"{name}{k}_s{s}", rows, True)
-            compile_erase(f"{name}{k}_e{s}", rows)
-    for t, suf in (("tab", "s"), ("etab", "e")):
-        print(f"{name}_{t}:")
-        for k in range(len(sizes)):
-            print("                fdb     " + ",".join(f"{name}{k}_{suf}{s}" for s in range(4)))
-    pad = lambda lab: lab + ":" + " " * max(1, 15 - len(lab))
+    and name_desc: fdb name_tab, name_w, name_wb, name_h, name_etab.
+
+    With imgs2 (a second image, or "same": a two-frame sprite drawn on
+    whole bytes only, to save room): name<k>a / name<k>b draw the frames at shift 0,
+    name<k>e erases either (their bytes together); name_atab / name_btab
+    list each four times (every shift lands on the byte), and there are
+    two descs, name_adesc and name_bdesc."""
+    if imgs2 is None:
+        for k, w in enumerate(sizes):
+            sim = scale(img, w, max(1, w // 2))
+            for s in range(4):
+                rows = shifted(sim, s, wbytes(w))
+                compile_(f"{name}{k}_s{s}", rows, True)
+                compile_erase(f"{name}{k}_e{s}", rows)
+        for t, suf in (("tab", "s"), ("etab", "e")):
+            print(f"{name}_{t}:")
+            for k in range(len(sizes)):
+                print("                fdb     " + ",".join(f"{name}{k}_{suf}{s}" for s in range(4)))
+        tabs = [("desc", f"{name}_tab")]
+        wb = [wbytes(w) for w in sizes]
+    else:
+        sky = SKY * 0x55
+        for k, w in enumerate(sizes):
+            ra = shifted(scale(img, w, max(1, w // 2)), 0, w // 4)
+            compile_(f"{name}{k}a", ra, True)
+            if imgs2 == "same":         # (one frame: b is a)
+                rb = ra
+                print(f"{name}{k}b      equ     {name}{k}a")
+            else:
+                rb = shifted(scale(imgs2, w, max(1, w // 2)), 0, w // 4)
+                compile_(f"{name}{k}b", rb, True)
+            union = [[sky if a == sky and b == sky else 0 for a, b in zip(x, y)]
+                     for x, y in zip(ra, rb)]
+            compile_erase(f"{name}{k}e", union)
+        for t, suf in (("atab", "a"), ("btab", "b"), ("etab", "e")):
+            print(f"{name}_{t}:")
+            for k in range(len(sizes)):
+                print("                fdb     " + ",".join([f"{name}{k}{suf}"] * 4))
+        tabs = [("adesc", f"{name}_atab"), ("bdesc", f"{name}_btab")]
+        wb = [w // 4 for w in sizes]
     print(pad(f"{name}_w") + "fcb     " + ",".join(str(w) for w in sizes))
-    print(pad(f"{name}_wb") + "fcb     " + ",".join(str(wbytes(w)) for w in sizes))
+    print(pad(f"{name}_wb") + "fcb     " + ",".join(str(b) for b in wb))
     print(pad(f"{name}_h") + "fcb     " + ",".join(str(max(1, w // 2)) for w in sizes))
-    print(pad(f"{name}_desc") + f"fdb     {name}_tab,{name}_w,{name}_wb,{name}_h,{name}_etab")
+    for d, t in tabs:
+        print(pad(f"{name}_{d}") + f"fdb     {t},{name}_w,{name}_wb,{name}_h,{name}_etab")
 
 
-sized("sh", full(SHIP))         # the ship pulling away (the level's end)
+sized("sh", full(SHIP), imgs2="same")         # the ship pulling away
+                                # ... (the level's end: whole bytes)
 
 sized("al", full(ALIEN))         # the aliens
 sized("ps", full(PSHOT), [2, 2, 4, 6, 8])   # the shots
 sized("as", full(ASHOT), [2, 2, 4, 6, 8])
+sized("x", [[COL[c] for c in r] for r in EX1],     # explosions (whole bytes)
+      imgs2=[[COL[c] for c in r] for r in EX2])
 
 # the approach: distance 4 (far) to 1 (near); width 32 / distance
 size, recip = [], []
@@ -222,6 +297,46 @@ for name, t in (("pz_size", size), ("pz_recip", recip)):
     print(f"{name}:")
     for i in range(0, 64, 16):
         print("                fcb     " + ",".join(str(v) for v in t[i:i + 16]))
+
+# the moon: drawn every frame (aliens pass in front) at fixed places,
+# round (12 pixels by 24 scanlines), lit from the left, its right limb in
+# red.  On a stock ROM the timer interrupt's hook, JMP $8AAA, lies in the
+# screen at scanline 16, bytes 6-8: 7E 8A AA, yellow red red sky, sky
+# green sky sky, sky x 4.  The moon is placed so its limb is those first
+# four pixels, and the green one is a star: the moon stores exactly those
+# bytes there, so redrawing it never changes the hook, even for an instant.
+MOON = {}
+for y in range(4, 30):
+    xs = [x for x in range(10, 30) if ((x - 20.5) / 6.0) ** 2 + ((y - 16.5) / 12.0) ** 2 <= 1.0]
+    for x in xs:
+        MOON[(x, y)] = 'Y'
+    if xs:
+        MOON[(xs[-1], y)] = MOON[(xs[-2], y)] = 'R'
+for x, y in ((17, 10), (18, 10), (19, 20), (20, 20), (16, 24), (21, 13)):   # craters
+    MOON[(x, y)] = 'R'
+MOON[(29, 16)] = 'G'                # (the hook's star)
+STARS = [(100, 8), (70, 30), (44, 46), (116, 52), (6, 40), (88, 70)]
+
+
+def fixed(name, pix):
+    """name: code storing the bytes of pix ((x, y): color) at their places"""
+    bytes_ = {}
+    for (x, y), c in pix.items():
+        bytes_.setdefault((y, x // 4), [SKY] * 4)[x % 4] = COL[c]
+    print(f"{name}:")
+    for (y, b) in sorted(bytes_):
+        p = bytes_[(y, b)]
+        v = (p[0] << 6) | (p[1] << 4) | (p[2] << 2) | p[3]
+        print(f"                ldaa    #${v:02X}")
+        print(f"                staa    SCREEN+{y * 32 + b}")
+    print("                rts")
+    return bytes_
+
+
+mb = fixed("moon_draw", MOON)
+assert mb[(16, 6)] == [1, 3, 3, SKY] and mb[(16, 7)] == [SKY, 0, SKY, SKY], "moon/hook"
+print(f"MOON_LIM        equ     SCREEN+{(max(y for (x, y) in MOON) + 1) * 32}   ; (below: clear of it)")
+fixed("stars_draw", {p: 'G' for p in STARS})
 
 # sin64: 64 sin(2 pi i / 256), signed bytes (the aliens' loops)
 import math

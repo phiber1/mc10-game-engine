@@ -794,7 +794,7 @@ ship_s3:
 ship_tab:       fdb     ship_s0,ship_s1,ship_s2,ship_s3
 SHIP_W          equ     40            ; pixels, with its sky columns
 SHIP_H          equ     16
-sh0_s0:
+sh0a:
                 ldd     #$A55A
                 std     32,x
                 ldd     #$5D75
@@ -802,64 +802,14 @@ sh0_s0:
                 ldd     #$A55A
                 std     96,x
                 rts
-sh0_e0:
+sh0b      equ     sh0a
+sh0e:
                 ldd     #$AAAA
                 std     32,x
                 std     64,x
                 std     96,x
                 rts
-sh0_s1:
-                ldd     #$A956
-                std     32,x
-                ldd     #$975D
-                std     64,x
-                ldaa    #$6A
-                staa    66,x
-                ldd     #$A956
-                std     96,x
-                rts
-sh0_e1:
-                ldd     #$AAAA
-                std     32,x
-                std     64,x
-                staa    66,x
-                std     96,x
-                rts
-sh0_s2:
-                ldaa    #$55
-                staa    33,x
-                ldd     #$A5D7
-                std     64,x
-                ldaa    #$5A
-                staa    66,x
-                ldaa    #$55
-                staa    97,x
-                rts
-sh0_e2:
-                ldd     #$AAAA
-                staa    33,x
-                std     64,x
-                staa    66,x
-                staa    97,x
-                rts
-sh0_s3:
-                ldd     #$956A
-                std     33,x
-                ldd     #$A975
-                std     64,x
-                ldaa    #$D6
-                staa    66,x
-                ldd     #$956A
-                std     97,x
-                rts
-sh0_e3:
-                ldd     #$AAAA
-                std     33,x
-                std     64,x
-                staa    66,x
-                std     97,x
-                rts
-sh1_s0:
+sh1a:
                 ldaa    #$A6
                 staa    1,x
                 ldaa    #$82
@@ -881,7 +831,8 @@ sh1_s0:
                 ldaa    #$6A
                 staa    162,x
                 rts
-sh1_e0:
+sh1b      equ     sh1a
+sh1e:
                 ldd     #$AAAA
                 staa    1,x
                 staa    33,x
@@ -894,97 +845,7 @@ sh1_e0:
                 std     160,x
                 staa    162,x
                 rts
-sh1_s1:
-                ldaa    #$A9
-                staa    1,x
-                ldaa    #$A0
-                staa    33,x
-                ldd     #$5556
-                std     65,x
-                ldd     #$A935
-                std     96,x
-                ldaa    #$F5
-                staa    98,x
-                ldd     #$9535
-                std     128,x
-                ldd     #$056A
-                std     130,x
-                ldd     #$555A
-                std     161,x
-                rts
-sh1_e1:
-                ldd     #$AAAA
-                staa    1,x
-                staa    33,x
-                std     65,x
-                std     96,x
-                staa    98,x
-                std     128,x
-                std     130,x
-                std     161,x
-                rts
-sh1_s2:
-                ldaa    #$6A
-                staa    2,x
-                ldd     #$A82A
-                std     33,x
-                ldd     #$9555
-                std     65,x
-                ldd     #$4D7D
-                std     97,x
-                ldaa    #$6A
-                staa    99,x
-                ldd     #$A54D
-                std     128,x
-                ldd     #$415A
-                std     130,x
-                ldd     #$9556
-                std     161,x
-                rts
-sh1_e2:
-                ldd     #$AAAA
-                staa    2,x
-                std     33,x
-                std     65,x
-                std     97,x
-                staa    99,x
-                std     128,x
-                std     130,x
-                std     161,x
-                rts
-sh1_s3:
-                ldaa    #$9A
-                staa    2,x
-                ldaa    #$0A
-                staa    34,x
-                ldd     #$A555
-                std     65,x
-                ldaa    #$6A
-                staa    67,x
-                ldd     #$935F
-                std     97,x
-                ldaa    #$5A
-                staa    99,x
-                ldd     #$A953
-                std     128,x
-                ldd     #$5056
-                std     130,x
-                ldd     #$A555
-                std     161,x
-                rts
-sh1_e3:
-                ldd     #$AAAA
-                staa    2,x
-                staa    34,x
-                std     65,x
-                staa    67,x
-                std     97,x
-                staa    99,x
-                std     128,x
-                std     130,x
-                std     161,x
-                rts
-sh2_s0:
+sh2a:
                 ldd     #$A96A
                 std     1,x
                 ldd     #$A96A
@@ -1012,7 +873,8 @@ sh2_s0:
                 ldd     #$9556
                 std     1,x
                 rts
-sh2_e0:
+sh2b      equ     sh2a
+sh2e:
                 ldd     #$AAAA
                 std     1,x
                 std     33,x
@@ -1030,169 +892,7 @@ sh2_e0:
                 ldab    #$AA
                 std     1,x
                 rts
-sh2_s1:
-                ldaa    #$5A
-                staa    2,x
-                ldaa    #$5A
-                staa    34,x
-                ldd     #$A501
-                std     65,x
-                ldd     #$5555
-                std     97,x
-                ldaa    #$5A
-                staa    99,x
-                ldd     #$A94F
-                std     128,x
-                ldd     #$53D6
-                std     130,x
-                ldd     #$9547
-                std     160,x
-                ldd     #$51D5
-                std     162,x
-                ldaa    #$6A
-                staa    164,x
-                ldd     #$9551
-                std     192,x
-                ldd     #$5455
-                std     194,x
-                ldaa    #$6A
-                staa    196,x
-                ldab    #224
-                abx
-                ldd     #$A555
-                std     1,x
-                rts
-sh2_e1:
-                ldd     #$AAAA
-                staa    2,x
-                staa    34,x
-                std     65,x
-                std     97,x
-                staa    99,x
-                std     128,x
-                std     130,x
-                std     160,x
-                std     162,x
-                staa    164,x
-                std     192,x
-                std     194,x
-                staa    196,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     1,x
-                rts
-sh2_s2:
-                ldaa    #$96
-                staa    2,x
-                ldaa    #$96
-                staa    34,x
-                ldd     #$A940
-                std     65,x
-                ldaa    #$6A
-                staa    67,x
-                ldd     #$9555
-                std     97,x
-                ldaa    #$56
-                staa    99,x
-                ldd     #$53D4
-                std     129,x
-                ldaa    #$F5
-                staa    131,x
-                ldd     #$A551
-                std     160,x
-                ldd     #$D475
-                std     162,x
-                ldaa    #$5A
-                staa    164,x
-                ldd     #$A554
-                std     192,x
-                ldd     #$5515
-                std     194,x
-                ldaa    #$5A
-                staa    196,x
-                ldab    #224
-                abx
-                ldd     #$A955
-                std     1,x
-                ldaa    #$6A
-                staa    3,x
-                rts
-sh2_e2:
-                ldd     #$AAAA
-                staa    2,x
-                staa    34,x
-                std     65,x
-                staa    67,x
-                std     97,x
-                staa    99,x
-                std     129,x
-                staa    131,x
-                std     160,x
-                std     162,x
-                staa    164,x
-                std     192,x
-                std     194,x
-                staa    196,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     1,x
-                staa    3,x
-                rts
-sh2_s3:
-                ldaa    #$A5
-                staa    2,x
-                ldaa    #$A5
-                staa    34,x
-                ldd     #$501A
-                std     66,x
-                ldd     #$A555
-                std     97,x
-                ldaa    #$55
-                staa    99,x
-                ldd     #$94F5
-                std     129,x
-                ldd     #$3D6A
-                std     131,x
-                ldd     #$A954
-                std     160,x
-                ldd     #$751D
-                std     162,x
-                ldaa    #$56
-                staa    164,x
-                ldd     #$A955
-                std     192,x
-                ldd     #$1545
-                std     194,x
-                ldaa    #$56
-                staa    196,x
-                ldab    #224
-                abx
-                ldd     #$555A
-                std     2,x
-                rts
-sh2_e3:
-                ldd     #$AAAA
-                staa    2,x
-                staa    34,x
-                std     66,x
-                std     97,x
-                staa    99,x
-                std     129,x
-                std     131,x
-                std     160,x
-                std     162,x
-                staa    164,x
-                std     192,x
-                std     194,x
-                staa    196,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     2,x
-                rts
-sh3_s0:
+sh3a:
                 ldd     #$A96A
                 std     2,x
                 ldd     #$A96A
@@ -1244,7 +944,8 @@ sh3_s0:
                 ldd     #$556A
                 std     131,x
                 rts
-sh3_e0:
+sh3b      equ     sh3a
+sh3e:
                 ldd     #$AAAA
                 std     2,x
                 std     34,x
@@ -1274,289 +975,7 @@ sh3_e0:
                 std     129,x
                 std     131,x
                 rts
-sh3_s1:
-                ldaa    #$5A
-                staa    3,x
-                ldaa    #$5A
-                staa    35,x
-                ldd     #$A956
-                std     66,x
-                ldd     #$9400
-                std     98,x
-                ldaa    #$6A
-                staa    100,x
-                ldd     #$5400
-                std     130,x
-                ldaa    #$56
-                staa    132,x
-                ldd     #$A555
-                std     161,x
-                ldd     #$5555
-                std     163,x
-                ldaa    #$6A
-                staa    165,x
-                ldd     #$94FC
-                std     193,x
-                ldd     #$54FD
-                std     195,x
-                ldaa    #$5A
-                staa    197,x
-                ldab    #224
-                abx
-                ldd     #$A954
-                std     0,x
-                ldd     #$DC54
-                std     2,x
-                ldd     #$5D56
-                std     4,x
-                ldd     #$9554
-                std     32,x
-                ldd     #$DC54
-                std     34,x
-                ldd     #$5D55
-                std     36,x
-                ldaa    #$6A
-                staa    38,x
-                ldd     #$9555
-                std     64,x
-                ldd     #$0155
-                std     66,x
-                ldd     #$0155
-                std     68,x
-                ldaa    #$6A
-                staa    70,x
-                ldd     #$A555
-                std     97,x
-                ldd     #$5555
-                std     99,x
-                ldd     #$5555
-                std     130,x
-                ldaa    #$5A
-                staa    132,x
-                rts
-sh3_e1:
-                ldd     #$AAAA
-                staa    3,x
-                staa    35,x
-                std     66,x
-                std     98,x
-                staa    100,x
-                std     130,x
-                staa    132,x
-                std     161,x
-                std     163,x
-                staa    165,x
-                std     193,x
-                std     195,x
-                staa    197,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     0,x
-                std     2,x
-                std     4,x
-                std     32,x
-                std     34,x
-                std     36,x
-                staa    38,x
-                std     64,x
-                std     66,x
-                std     68,x
-                staa    70,x
-                std     97,x
-                std     99,x
-                std     130,x
-                staa    132,x
-                rts
-sh3_s2:
-                ldaa    #$96
-                staa    3,x
-                ldaa    #$96
-                staa    35,x
-                ldaa    #$55
-                staa    67,x
-                ldd     #$A500
-                std     98,x
-                ldaa    #$1A
-                staa    100,x
-                ldd     #$9500
-                std     130,x
-                ldaa    #$15
-                staa    132,x
-                ldd     #$A955
-                std     161,x
-                ldd     #$5555
-                std     163,x
-                ldaa    #$5A
-                staa    165,x
-                ldd     #$A53F
-                std     193,x
-                ldd     #$153F
-                std     195,x
-                ldaa    #$56
-                staa    197,x
-                ldab    #224
-                abx
-                ldd     #$5537
-                std     1,x
-                ldd     #$1517
-                std     3,x
-                ldaa    #$55
-                staa    5,x
-                ldd     #$A555
-                std     32,x
-                ldd     #$3715
-                std     34,x
-                ldd     #$1755
-                std     36,x
-                ldaa    #$5A
-                staa    38,x
-                ldd     #$A555
-                std     64,x
-                ldd     #$4055
-                std     66,x
-                ldd     #$4055
-                std     68,x
-                ldaa    #$5A
-                staa    70,x
-                ldd     #$A955
-                std     97,x
-                ldd     #$5555
-                std     99,x
-                ldaa    #$6A
-                staa    101,x
-                ldd     #$9555
-                std     130,x
-                ldaa    #$56
-                staa    132,x
-                rts
-sh3_e2:
-                ldd     #$AAAA
-                staa    3,x
-                staa    35,x
-                staa    67,x
-                std     98,x
-                staa    100,x
-                std     130,x
-                staa    132,x
-                std     161,x
-                std     163,x
-                staa    165,x
-                std     193,x
-                std     195,x
-                staa    197,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     1,x
-                std     3,x
-                staa    5,x
-                std     32,x
-                std     34,x
-                std     36,x
-                staa    38,x
-                std     64,x
-                std     66,x
-                std     68,x
-                staa    70,x
-                std     97,x
-                std     99,x
-                staa    101,x
-                std     130,x
-                staa    132,x
-                rts
-sh3_s3:
-                ldaa    #$A5
-                staa    3,x
-                ldaa    #$A5
-                staa    35,x
-                ldd     #$956A
-                std     67,x
-                ldd     #$A940
-                std     98,x
-                ldaa    #$06
-                staa    100,x
-                ldd     #$A540
-                std     130,x
-                ldd     #$056A
-                std     132,x
-                ldd     #$5555
-                std     162,x
-                ldd     #$5556
-                std     164,x
-                ldd     #$A94F
-                std     193,x
-                ldd     #$C54F
-                std     195,x
-                ldaa    #$D5
-                staa    197,x
-                ldab    #224
-                abx
-                ldd     #$954D
-                std     1,x
-                ldd     #$C545
-                std     3,x
-                ldd     #$D56A
-                std     5,x
-                ldd     #$A955
-                std     32,x
-                ldd     #$4DC5
-                std     34,x
-                ldd     #$45D5
-                std     36,x
-                ldaa    #$56
-                staa    38,x
-                ldd     #$A955
-                std     64,x
-                ldd     #$5015
-                std     66,x
-                ldd     #$5015
-                std     68,x
-                ldaa    #$56
-                staa    70,x
-                ldd     #$5555
-                std     98,x
-                ldd     #$555A
-                std     100,x
-                ldd     #$A555
-                std     130,x
-                ldaa    #$55
-                staa    132,x
-                rts
-sh3_e3:
-                ldd     #$AAAA
-                staa    3,x
-                staa    35,x
-                std     67,x
-                std     98,x
-                staa    100,x
-                std     130,x
-                std     132,x
-                std     162,x
-                std     164,x
-                std     193,x
-                std     195,x
-                staa    197,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     1,x
-                std     3,x
-                std     5,x
-                std     32,x
-                std     34,x
-                std     36,x
-                staa    38,x
-                std     64,x
-                std     66,x
-                std     68,x
-                staa    70,x
-                std     98,x
-                std     100,x
-                std     130,x
-                staa    132,x
-                rts
-sh4_s0:
+sh4a:
                 ldd     #$A96A
                 std     3,x
                 ldd     #$A96A
@@ -1642,7 +1061,8 @@ sh4_s0:
                 ldd     #$556A
                 std     36,x
                 rts
-sh4_e0:
+sh4b      equ     sh4a
+sh4e:
                 ldd     #$AAAA
                 std     3,x
                 std     35,x
@@ -1691,460 +1111,29 @@ sh4_e0:
                 std     34,x
                 std     36,x
                 rts
-sh4_s1:
-                ldaa    #$5A
-                staa    4,x
-                ldaa    #$5A
-                staa    36,x
-                ldd     #$A956
-                std     67,x
-                ldd     #$A401
-                std     99,x
-                ldd     #$5000
-                std     131,x
-                ldaa    #$5A
-                staa    133,x
-                ldd     #$A550
-                std     162,x
-                ldd     #$0055
-                std     164,x
-                ldd     #$5555
-                std     194,x
-                ldd     #$5555
-                std     196,x
-                ldaa    #$5A
-                staa    198,x
-                ldab    #224
-                abx
-                ldd     #$A950
-                std     1,x
-                ldd     #$0555
-                std     3,x
-                ldd     #$0056
-                std     5,x
-                ldd     #$A54F
-                std     33,x
-                ldd     #$F154
-                std     35,x
-                ldd     #$FF15
-                std     37,x
-                ldd     #$554D
-                std     65,x
-                ldd     #$7154
-                std     67,x
-                ldd     #$D715
-                std     69,x
-                ldaa    #$5A
-                staa    71,x
-                ldd     #$A555
-                std     96,x
-                ldd     #$4D71
-                std     98,x
-                ldd     #$54D7
-                std     100,x
-                ldd     #$1555
-                std     102,x
-                ldd     #$9555
-                std     128,x
-                ldd     #$4FF1
-                std     130,x
-                ldd     #$54FF
-                std     132,x
-                ldd     #$1555
-                std     134,x
-                ldaa    #$6A
-                staa    136,x
-                ldd     #$9555
-                std     160,x
-                ldd     #$5005
-                std     162,x
-                ldd     #$5500
-                std     164,x
-                ldd     #$5555
-                std     166,x
-                ldaa    #$6A
-                staa    168,x
-                ldd     #$5555
-                std     194,x
-                ldd     #$5555
-                std     196,x
-                ldaa    #$5A
-                staa    198,x
-                ldab    #224
-                abx
-                ldd     #$A555
-                std     2,x
-                ldd     #$5555
-                std     4,x
-                ldd     #$5555
-                std     35,x
-                ldaa    #$5A
-                staa    37,x
-                rts
-sh4_e1:
-                ldd     #$AAAA
-                staa    4,x
-                staa    36,x
-                std     67,x
-                std     99,x
-                std     131,x
-                staa    133,x
-                std     162,x
-                std     164,x
-                std     194,x
-                std     196,x
-                staa    198,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     1,x
-                std     3,x
-                std     5,x
-                std     33,x
-                std     35,x
-                std     37,x
-                std     65,x
-                std     67,x
-                std     69,x
-                staa    71,x
-                std     96,x
-                std     98,x
-                std     100,x
-                std     102,x
-                std     128,x
-                std     130,x
-                std     132,x
-                std     134,x
-                staa    136,x
-                std     160,x
-                std     162,x
-                std     164,x
-                std     166,x
-                staa    168,x
-                std     194,x
-                std     196,x
-                staa    198,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     2,x
-                std     4,x
-                std     35,x
-                staa    37,x
-                rts
-sh4_s2:
-                ldaa    #$96
-                staa    4,x
-                ldaa    #$96
-                staa    36,x
-                ldaa    #$55
-                staa    68,x
-                ldd     #$A900
-                std     99,x
-                ldaa    #$6A
-                staa    101,x
-                ldd     #$9400
-                std     131,x
-                ldaa    #$16
-                staa    133,x
-                ldd     #$A954
-                std     162,x
-                ldd     #$0015
-                std     164,x
-                ldaa    #$6A
-                staa    166,x
-                ldd     #$9555
-                std     194,x
-                ldd     #$5555
-                std     196,x
-                ldaa    #$56
-                staa    198,x
-                ldab    #224
-                abx
-                ldd     #$5401
-                std     2,x
-                ldd     #$5540
-                std     4,x
-                ldaa    #$15
-                staa    6,x
-                ldd     #$A953
-                std     33,x
-                ldd     #$FC55
-                std     35,x
-                ldd     #$3FC5
-                std     37,x
-                ldaa    #$6A
-                staa    39,x
-                ldd     #$9553
-                std     65,x
-                ldd     #$5C55
-                std     67,x
-                ldd     #$35C5
-                std     69,x
-                ldaa    #$56
-                staa    71,x
-                ldd     #$A955
-                std     96,x
-                ldd     #$535C
-                std     98,x
-                ldd     #$5535
-                std     100,x
-                ldd     #$C555
-                std     102,x
-                ldaa    #$6A
-                staa    104,x
-                ldd     #$A555
-                std     128,x
-                ldd     #$53FC
-                std     130,x
-                ldd     #$553F
-                std     132,x
-                ldd     #$C555
-                std     134,x
-                ldaa    #$5A
-                staa    136,x
-                ldd     #$A555
-                std     160,x
-                ldd     #$5401
-                std     162,x
-                ldd     #$5540
-                std     164,x
-                ldd     #$1555
-                std     166,x
-                ldaa    #$5A
-                staa    168,x
-                ldd     #$9555
-                std     194,x
-                ldd     #$5555
-                std     196,x
-                ldaa    #$56
-                staa    198,x
-                ldab    #224
-                abx
-                ldd     #$A955
-                std     2,x
-                ldd     #$5555
-                std     4,x
-                ldaa    #$6A
-                staa    6,x
-                ldd     #$9555
-                std     35,x
-                ldaa    #$56
-                staa    37,x
-                rts
-sh4_e2:
-                ldd     #$AAAA
-                staa    4,x
-                staa    36,x
-                staa    68,x
-                std     99,x
-                staa    101,x
-                std     131,x
-                staa    133,x
-                std     162,x
-                std     164,x
-                staa    166,x
-                std     194,x
-                std     196,x
-                staa    198,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     2,x
-                std     4,x
-                staa    6,x
-                std     33,x
-                std     35,x
-                std     37,x
-                staa    39,x
-                std     65,x
-                std     67,x
-                std     69,x
-                staa    71,x
-                std     96,x
-                std     98,x
-                std     100,x
-                std     102,x
-                staa    104,x
-                std     128,x
-                std     130,x
-                std     132,x
-                std     134,x
-                staa    136,x
-                std     160,x
-                std     162,x
-                std     164,x
-                std     166,x
-                staa    168,x
-                std     194,x
-                std     196,x
-                staa    198,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     2,x
-                std     4,x
-                staa    6,x
-                std     35,x
-                staa    37,x
-                rts
-sh4_s3:
-                ldaa    #$A5
-                staa    4,x
-                ldaa    #$A5
-                staa    36,x
-                ldd     #$956A
-                std     68,x
-                ldd     #$401A
-                std     100,x
-                ldd     #$A500
-                std     131,x
-                ldaa    #$05
-                staa    133,x
-                ldd     #$5500
-                std     163,x
-                ldd     #$055A
-                std     165,x
-                ldd     #$A555
-                std     194,x
-                ldd     #$5555
-                std     196,x
-                ldaa    #$55
-                staa    198,x
-                ldab    #224
-                abx
-                ldd     #$9500
-                std     2,x
-                ldd     #$5550
-                std     4,x
-                ldd     #$056A
-                std     6,x
-                ldd     #$54FF
-                std     34,x
-                ldd     #$154F
-                std     36,x
-                ldd     #$F15A
-                std     38,x
-                ldd     #$A554
-                std     65,x
-                ldd     #$D715
-                std     67,x
-                ldd     #$4D71
-                std     69,x
-                ldaa    #$55
-                staa    71,x
-                ldd     #$5554
-                std     97,x
-                ldd     #$D715
-                std     99,x
-                ldd     #$4D71
-                std     101,x
-                ldd     #$555A
-                std     103,x
-                ldd     #$A955
-                std     128,x
-                ldd     #$54FF
-                std     130,x
-                ldd     #$154F
-                std     132,x
-                ldd     #$F155
-                std     134,x
-                ldaa    #$56
-                staa    136,x
-                ldd     #$A955
-                std     160,x
-                ldd     #$5500
-                std     162,x
-                ldd     #$5550
-                std     164,x
-                ldd     #$0555
-                std     166,x
-                ldaa    #$56
-                staa    168,x
-                ldd     #$A555
-                std     194,x
-                ldd     #$5555
-                std     196,x
-                ldaa    #$55
-                staa    198,x
-                ldab    #224
-                abx
-                ldd     #$5555
-                std     3,x
-                ldd     #$555A
-                std     5,x
-                ldd     #$A555
-                std     35,x
-                ldaa    #$55
-                staa    37,x
-                rts
-sh4_e3:
-                ldd     #$AAAA
-                staa    4,x
-                staa    36,x
-                std     68,x
-                std     100,x
-                std     131,x
-                staa    133,x
-                std     163,x
-                std     165,x
-                std     194,x
-                std     196,x
-                staa    198,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     2,x
-                std     4,x
-                std     6,x
-                std     34,x
-                std     36,x
-                std     38,x
-                std     65,x
-                std     67,x
-                std     69,x
-                staa    71,x
-                std     97,x
-                std     99,x
-                std     101,x
-                std     103,x
-                std     128,x
-                std     130,x
-                std     132,x
-                std     134,x
-                staa    136,x
-                std     160,x
-                std     162,x
-                std     164,x
-                std     166,x
-                staa    168,x
-                std     194,x
-                std     196,x
-                staa    198,x
-                ldab    #224
-                abx
-                ldab    #$AA
-                std     3,x
-                std     5,x
-                std     35,x
-                staa    37,x
-                rts
-sh_tab:
-                fdb     sh0_s0,sh0_s1,sh0_s2,sh0_s3
-                fdb     sh1_s0,sh1_s1,sh1_s2,sh1_s3
-                fdb     sh2_s0,sh2_s1,sh2_s2,sh2_s3
-                fdb     sh3_s0,sh3_s1,sh3_s2,sh3_s3
-                fdb     sh4_s0,sh4_s1,sh4_s2,sh4_s3
+sh_atab:
+                fdb     sh0a,sh0a,sh0a,sh0a
+                fdb     sh1a,sh1a,sh1a,sh1a
+                fdb     sh2a,sh2a,sh2a,sh2a
+                fdb     sh3a,sh3a,sh3a,sh3a
+                fdb     sh4a,sh4a,sh4a,sh4a
+sh_btab:
+                fdb     sh0b,sh0b,sh0b,sh0b
+                fdb     sh1b,sh1b,sh1b,sh1b
+                fdb     sh2b,sh2b,sh2b,sh2b
+                fdb     sh3b,sh3b,sh3b,sh3b
+                fdb     sh4b,sh4b,sh4b,sh4b
 sh_etab:
-                fdb     sh0_e0,sh0_e1,sh0_e2,sh0_e3
-                fdb     sh1_e0,sh1_e1,sh1_e2,sh1_e3
-                fdb     sh2_e0,sh2_e1,sh2_e2,sh2_e3
-                fdb     sh3_e0,sh3_e1,sh3_e2,sh3_e3
-                fdb     sh4_e0,sh4_e1,sh4_e2,sh4_e3
+                fdb     sh0e,sh0e,sh0e,sh0e
+                fdb     sh1e,sh1e,sh1e,sh1e
+                fdb     sh2e,sh2e,sh2e,sh2e
+                fdb     sh3e,sh3e,sh3e,sh3e
+                fdb     sh4e,sh4e,sh4e,sh4e
 sh_w:           fcb     8,12,16,24,32
-sh_wb:          fcb     3,4,5,7,9
+sh_wb:          fcb     2,3,4,6,8
 sh_h:           fcb     4,6,8,12,16
-sh_desc:        fdb     sh_tab,sh_w,sh_wb,sh_h,sh_etab
+sh_adesc:       fdb     sh_atab,sh_w,sh_wb,sh_h,sh_etab
+sh_bdesc:       fdb     sh_btab,sh_w,sh_wb,sh_h,sh_etab
 al0_s0:
                 ldd     #$A00A
                 std     0,x
@@ -4316,6 +3305,525 @@ as_w:           fcb     2,2,4,6,8
 as_wb:          fcb     2,2,2,3,3
 as_h:           fcb     1,1,2,3,4
 as_desc:        fdb     as_tab,as_w,as_wb,as_h,as_etab
+x0a:
+                ldd     #$AD7A
+                std     32,x
+                ldd     #$BD7E
+                std     64,x
+                rts
+x0b:
+                ldd     #$A96A
+                std     0,x
+                ldd     #$A55A
+                std     32,x
+                ldd     #$9D76
+                std     64,x
+                ldd     #$ABEA
+                std     96,x
+                rts
+x0e:
+                ldd     #$AAAA
+                std     0,x
+                std     32,x
+                std     64,x
+                std     96,x
+                rts
+x1a:
+                ldaa    #$EF
+                staa    33,x
+                ldd     #$AB55
+                std     64,x
+                ldaa    #$FA
+                staa    66,x
+                ldd     #$AF55
+                std     96,x
+                ldaa    #$7A
+                staa    98,x
+                ldd     #$AB7D
+                std     128,x
+                ldaa    #$FA
+                staa    130,x
+                rts
+x1b:
+                ldaa    #$AB
+                staa    1,x
+                ldd     #$AB55
+                std     32,x
+                ldaa    #$6A
+                staa    34,x
+                ldd     #$A955
+                std     64,x
+                ldaa    #$7A
+                staa    66,x
+                ldd     #$A755
+                std     96,x
+                ldaa    #$DA
+                staa    98,x
+                ldd     #$AFD7
+                std     128,x
+                ldaa    #$7A
+                staa    130,x
+                rts
+x1e:
+                ldd     #$AAAA
+                staa    1,x
+                std     32,x
+                staa    34,x
+                std     64,x
+                staa    66,x
+                std     96,x
+                staa    98,x
+                std     128,x
+                staa    130,x
+                rts
+x2a:
+                ldd     #$BBEE
+                std     33,x
+                ldd     #$ABFF
+                std     64,x
+                ldd     #$FFEA
+                std     66,x
+                ldd     #$ABD5
+                std     96,x
+                ldd     #$57EA
+                std     98,x
+                ldd     #$AFD5
+                std     128,x
+                ldd     #$5FFA
+                std     130,x
+                ldd     #$ABD7
+                std     160,x
+                ldd     #$D7EA
+                std     162,x
+                ldd     #$AFFA
+                std     193,x
+                ldab    #224
+                abx
+                rts
+x2b:
+                ldd     #$AEBA
+                std     1,x
+                ldd     #$D557
+                std     33,x
+                ldd     #$AB75
+                std     64,x
+                ldd     #$5DEA
+                std     66,x
+                ldd     #$FB55
+                std     96,x
+                ldd     #$55EF
+                std     98,x
+                ldd     #$B9D5
+                std     128,x
+                ldd     #$576E
+                std     130,x
+                ldd     #$ADFD
+                std     160,x
+                ldd     #$7F7A
+                std     162,x
+                ldd     #$ABF7
+                std     192,x
+                ldd     #$FDEA
+                std     194,x
+                ldab    #224
+                abx
+                ldd     #$BEBE
+                std     1,x
+                rts
+x2e:
+                ldd     #$AAAA
+                std     1,x
+                std     33,x
+                std     64,x
+                std     66,x
+                std     96,x
+                std     98,x
+                std     128,x
+                std     130,x
+                std     160,x
+                std     162,x
+                std     192,x
+                std     194,x
+                ldab    #224
+                abx
+                ldab    #$AA
+                std     1,x
+                rts
+x3a:
+                ldd     #$FBFB
+                std     66,x
+                ldaa    #$EA
+                staa    68,x
+                ldd     #$BBFF
+                std     97,x
+                ldd     #$EFBE
+                std     99,x
+                ldd     #$BFFD
+                std     129,x
+                ldd     #$6FFE
+                std     131,x
+                ldd     #$BF55
+                std     161,x
+                ldd     #$557F
+                std     163,x
+                ldd     #$F955
+                std     193,x
+                ldd     #$575F
+                std     195,x
+                ldaa    #$EA
+                staa    197,x
+                ldab    #224
+                abx
+                ldd     #$FF55
+                std     1,x
+                ldd     #$577B
+                std     3,x
+                ldaa    #$EA
+                staa    5,x
+                ldd     #$BE77
+                std     33,x
+                ldd     #$D57F
+                std     35,x
+                ldd     #$ABFF
+                std     65,x
+                ldd     #$FEFA
+                std     67,x
+                ldd     #$ABFA
+                std     98,x
+                rts
+x3b:
+                ldd     #$BEAE
+                std     2,x
+                ldd     #$BAAE
+                std     34,x
+                ldd     #$EB55
+                std     65,x
+                ldd     #$55FA
+                std     67,x
+                ldaa    #$BA
+                staa    69,x
+                ldd     #$B555
+                std     97,x
+                ldd     #$575E
+                std     99,x
+                ldd     #$BDF5
+                std     129,x
+                ldd     #$67D7
+                std     131,x
+                ldd     #$BEB5
+                std     160,x
+                ldd     #$5595
+                std     162,x
+                ldd     #$DFAF
+                std     164,x
+                ldd     #$AE9E
+                std     192,x
+                ldd     #$6555
+                std     194,x
+                ldd     #$B5AE
+                std     196,x
+                ldab    #224
+                abx
+                ldd     #$AE5B
+                std     0,x
+                ldd     #$E555
+                std     2,x
+                ldd     #$FD6E
+                std     4,x
+                ldd     #$ABD7
+                std     32,x
+                ldd     #$F55F
+                std     34,x
+                ldd     #$75EA
+                std     36,x
+                ldd     #$BD5F
+                std     65,x
+                ldd     #$FF5F
+                std     67,x
+                ldd     #$E95A
+                std     98,x
+                ldaa    #$EA
+                staa    100,x
+                ldd     #$FEAF
+                std     130,x
+                ldaa    #$EE
+                staa    132,x
+                rts
+x3e:
+                ldd     #$AAAA
+                std     2,x
+                std     34,x
+                std     65,x
+                std     67,x
+                staa    69,x
+                std     97,x
+                std     99,x
+                std     129,x
+                std     131,x
+                std     160,x
+                std     162,x
+                std     164,x
+                std     192,x
+                std     194,x
+                std     196,x
+                ldab    #224
+                abx
+                ldab    #$AA
+                std     0,x
+                std     2,x
+                std     4,x
+                std     32,x
+                std     34,x
+                std     36,x
+                std     65,x
+                std     67,x
+                std     98,x
+                staa    100,x
+                std     130,x
+                staa    132,x
+                rts
+x4a:
+                ldd     #$AEBA
+                std     67,x
+                ldd     #$AFEB
+                std     98,x
+                ldd     #$EBFA
+                std     100,x
+                ldd     #$ABBB
+                std     129,x
+                ldd     #$FBEF
+                std     131,x
+                ldd     #$EEEA
+                std     133,x
+                ldd     #$ABFF
+                std     161,x
+                ldd     #$F96F
+                std     163,x
+                ldd     #$FFEA
+                std     165,x
+                ldd     #$AEB5
+                std     193,x
+                ldd     #$5555
+                std     195,x
+                ldd     #$5EBA
+                std     197,x
+                ldab    #224
+                abx
+                ldd     #$AFDD
+                std     1,x
+                ldd     #$5555
+                std     3,x
+                ldd     #$77FA
+                std     5,x
+                ldd     #$BF97
+                std     33,x
+                ldd     #$5555
+                std     35,x
+                ldd     #$D6FE
+                std     37,x
+                ldd     #$BEF7
+                std     65,x
+                ldd     #$5555
+                std     67,x
+                ldd     #$DFBE
+                std     69,x
+                ldd     #$AFE5
+                std     97,x
+                ldd     #$D7D7
+                std     99,x
+                ldd     #$5BFA
+                std     101,x
+                ldd     #$ABEA
+                std     129,x
+                ldd     #$5BE5
+                std     131,x
+                ldd     #$ABEA
+                std     133,x
+                ldd     #$BEFF
+                std     162,x
+                ldd     #$FFBE
+                std     164,x
+                ldd     #$AFFA
+                std     195,x
+                ldab    #224
+                abx
+                rts
+x4b:
+                ldd     #$FAAF
+                std     3,x
+                ldd     #$EAAB
+                std     35,x
+                ldd     #$BEA5
+                std     66,x
+                ldd     #$5ABE
+                std     68,x
+                ldd     #$ABBA
+                std     96,x
+                ldd     #$B55D
+                std     98,x
+                ldd     #$755E
+                std     100,x
+                ldd     #$AEEA
+                std     102,x
+                ldd     #$AB57
+                std     129,x
+                ldd     #$5555
+                std     131,x
+                ldd     #$D5EA
+                std     133,x
+                ldd     #$ADDF
+                std     161,x
+                ldd     #$D967
+                std     163,x
+                ldd     #$F77A
+                std     165,x
+                ldd     #$BEAE
+                std     192,x
+                ldd     #$AD56
+                std     194,x
+                ldd     #$957A
+                std     196,x
+                ldd     #$BABE
+                std     198,x
+                ldab    #224
+                abx
+                ldd     #$BEAB
+                std     0,x
+                ldd     #$5556
+                std     2,x
+                ldd     #$9555
+                std     4,x
+                ldd     #$EABE
+                std     6,x
+                ldd     #$AEA5
+                std     32,x
+                ldd     #$E995
+                std     34,x
+                ldd     #$566B
+                std     36,x
+                ldd     #$5ABA
+                std     38,x
+                ldd     #$AE97
+                std     64,x
+                ldd     #$BD95
+                std     66,x
+                ldd     #$567E
+                std     68,x
+                ldd     #$D6BA
+                std     70,x
+                ldd     #$B577
+                std     97,x
+                ldd     #$D557
+                std     99,x
+                ldd     #$DD5E
+                std     101,x
+                ldd     #$EFBE
+                std     129,x
+                ldd     #$E55B
+                std     131,x
+                ldd     #$BEFB
+                std     133,x
+                ldd     #$AFD7
+                std     161,x
+                ldd     #$7FFD
+                std     163,x
+                ldd     #$D7FA
+                std     165,x
+                ldd     #$AEA5
+                std     194,x
+                ldd     #$5ABA
+                std     196,x
+                ldab    #224
+                abx
+                ldd     #$ABAE
+                std     1,x
+                ldd     #$FAAF
+                std     3,x
+                ldd     #$BAEA
+                std     5,x
+                ldd     #$ABBA
+                std     34,x
+                ldd     #$AEEA
+                std     36,x
+                rts
+x4e:
+                ldd     #$AAAA
+                std     3,x
+                std     35,x
+                std     66,x
+                std     68,x
+                std     96,x
+                std     98,x
+                std     100,x
+                std     102,x
+                std     129,x
+                std     131,x
+                std     133,x
+                std     161,x
+                std     163,x
+                std     165,x
+                std     192,x
+                std     194,x
+                std     196,x
+                std     198,x
+                ldab    #224
+                abx
+                ldab    #$AA
+                std     0,x
+                std     2,x
+                std     4,x
+                std     6,x
+                std     32,x
+                std     34,x
+                std     36,x
+                std     38,x
+                std     64,x
+                std     66,x
+                std     68,x
+                std     70,x
+                std     97,x
+                std     99,x
+                std     101,x
+                std     129,x
+                std     131,x
+                std     133,x
+                std     161,x
+                std     163,x
+                std     165,x
+                std     194,x
+                std     196,x
+                ldab    #224
+                abx
+                ldab    #$AA
+                std     1,x
+                std     3,x
+                std     5,x
+                std     34,x
+                std     36,x
+                rts
+x_atab:
+                fdb     x0a,x0a,x0a,x0a
+                fdb     x1a,x1a,x1a,x1a
+                fdb     x2a,x2a,x2a,x2a
+                fdb     x3a,x3a,x3a,x3a
+                fdb     x4a,x4a,x4a,x4a
+x_btab:
+                fdb     x0b,x0b,x0b,x0b
+                fdb     x1b,x1b,x1b,x1b
+                fdb     x2b,x2b,x2b,x2b
+                fdb     x3b,x3b,x3b,x3b
+                fdb     x4b,x4b,x4b,x4b
+x_etab:
+                fdb     x0e,x0e,x0e,x0e
+                fdb     x1e,x1e,x1e,x1e
+                fdb     x2e,x2e,x2e,x2e
+                fdb     x3e,x3e,x3e,x3e
+                fdb     x4e,x4e,x4e,x4e
+x_w:            fcb     8,12,16,24,32
+x_wb:           fcb     2,3,4,6,8
+x_h:            fcb     4,6,8,12,16
+x_adesc:        fdb     x_atab,x_w,x_wb,x_h,x_etab
+x_bdesc:        fdb     x_btab,x_w,x_wb,x_h,x_etab
 pz_size:
                 fcb     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
                 fcb     0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
@@ -4326,6 +3834,181 @@ pz_recip:
                 fcb     79,80,81,83,84,85,87,88,90,91,93,94,96,98,100,101
                 fcb     103,105,108,110,112,114,117,119,122,125,128,131,134,138,141,145
                 fcb     149,154,158,163,168,173,179,185,192,199,207,215,224,234,244,255
+moon_draw:
+                ldaa    #$A9
+                staa    SCREEN+164
+                ldaa    #$7E
+                staa    SCREEN+165
+                ldaa    #$A5
+                staa    SCREEN+196
+                ldaa    #$5F
+                staa    SCREEN+197
+                ldaa    #$95
+                staa    SCREEN+228
+                ldaa    #$57
+                staa    SCREEN+229
+                ldaa    #$EA
+                staa    SCREEN+230
+                ldaa    #$95
+                staa    SCREEN+260
+                ldaa    #$57
+                staa    SCREEN+261
+                ldaa    #$EA
+                staa    SCREEN+262
+                ldaa    #$55
+                staa    SCREEN+292
+                ldaa    #$55
+                staa    SCREEN+293
+                ldaa    #$FA
+                staa    SCREEN+294
+                ldaa    #$7D
+                staa    SCREEN+324
+                ldaa    #$55
+                staa    SCREEN+325
+                ldaa    #$FA
+                staa    SCREEN+326
+                ldaa    #$55
+                staa    SCREEN+356
+                ldaa    #$55
+                staa    SCREEN+357
+                ldaa    #$FA
+                staa    SCREEN+358
+                ldaa    #$A9
+                staa    SCREEN+387
+                ldaa    #$55
+                staa    SCREEN+388
+                ldaa    #$55
+                staa    SCREEN+389
+                ldaa    #$7E
+                staa    SCREEN+390
+                ldaa    #$A9
+                staa    SCREEN+419
+                ldaa    #$55
+                staa    SCREEN+420
+                ldaa    #$75
+                staa    SCREEN+421
+                ldaa    #$7E
+                staa    SCREEN+422
+                ldaa    #$A9
+                staa    SCREEN+451
+                ldaa    #$55
+                staa    SCREEN+452
+                ldaa    #$55
+                staa    SCREEN+453
+                ldaa    #$7E
+                staa    SCREEN+454
+                ldaa    #$A9
+                staa    SCREEN+483
+                ldaa    #$55
+                staa    SCREEN+484
+                ldaa    #$55
+                staa    SCREEN+485
+                ldaa    #$7E
+                staa    SCREEN+486
+                ldaa    #$A9
+                staa    SCREEN+515
+                ldaa    #$55
+                staa    SCREEN+516
+                ldaa    #$55
+                staa    SCREEN+517
+                ldaa    #$7E
+                staa    SCREEN+518
+                ldaa    #$8A
+                staa    SCREEN+519
+                ldaa    #$A9
+                staa    SCREEN+547
+                ldaa    #$55
+                staa    SCREEN+548
+                ldaa    #$55
+                staa    SCREEN+549
+                ldaa    #$7E
+                staa    SCREEN+550
+                ldaa    #$A9
+                staa    SCREEN+579
+                ldaa    #$55
+                staa    SCREEN+580
+                ldaa    #$55
+                staa    SCREEN+581
+                ldaa    #$7E
+                staa    SCREEN+582
+                ldaa    #$A9
+                staa    SCREEN+611
+                ldaa    #$55
+                staa    SCREEN+612
+                ldaa    #$55
+                staa    SCREEN+613
+                ldaa    #$7E
+                staa    SCREEN+614
+                ldaa    #$A9
+                staa    SCREEN+643
+                ldaa    #$57
+                staa    SCREEN+644
+                ldaa    #$D5
+                staa    SCREEN+645
+                ldaa    #$7E
+                staa    SCREEN+646
+                ldaa    #$A9
+                staa    SCREEN+675
+                ldaa    #$55
+                staa    SCREEN+676
+                ldaa    #$55
+                staa    SCREEN+677
+                ldaa    #$7E
+                staa    SCREEN+678
+                ldaa    #$55
+                staa    SCREEN+708
+                ldaa    #$55
+                staa    SCREEN+709
+                ldaa    #$FA
+                staa    SCREEN+710
+                ldaa    #$55
+                staa    SCREEN+740
+                ldaa    #$55
+                staa    SCREEN+741
+                ldaa    #$FA
+                staa    SCREEN+742
+                ldaa    #$D5
+                staa    SCREEN+772
+                ldaa    #$55
+                staa    SCREEN+773
+                ldaa    #$FA
+                staa    SCREEN+774
+                ldaa    #$95
+                staa    SCREEN+804
+                ldaa    #$57
+                staa    SCREEN+805
+                ldaa    #$EA
+                staa    SCREEN+806
+                ldaa    #$95
+                staa    SCREEN+836
+                ldaa    #$57
+                staa    SCREEN+837
+                ldaa    #$EA
+                staa    SCREEN+838
+                ldaa    #$A5
+                staa    SCREEN+868
+                ldaa    #$5F
+                staa    SCREEN+869
+                ldaa    #$A9
+                staa    SCREEN+900
+                ldaa    #$7E
+                staa    SCREEN+901
+                rts
+MOON_LIM        equ     SCREEN+928   ; (below: clear of it)
+stars_draw:
+                ldaa    #$2A
+                staa    SCREEN+281
+                ldaa    #$A2
+                staa    SCREEN+977
+                ldaa    #$A2
+                staa    SCREEN+1281
+                ldaa    #$2A
+                staa    SCREEN+1483
+                ldaa    #$2A
+                staa    SCREEN+1693
+                ldaa    #$2A
+                staa    SCREEN+2262
+                rts
 sin64:
                 fcb     0,2,3,5,6,8,9,11,12,14,16,17,19,20,22,23
                 fcb     24,26,27,29,30,32,33,34,36,37,38,39,41,42,43,44
