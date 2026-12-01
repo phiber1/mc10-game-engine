@@ -11,7 +11,8 @@ byte), moving X on by 224 every 7 rows.  Uses A, B, X.
 
   ship  the player's ship from behind: 32x16, with a column of sky either
         side, so a move of up to 4 pixels a frame erases itself: every byte
-        is stored.
+        is stored.  Only shifts 0 and 2: the ship moves 2 pixels at a time,
+        always at an even x.
   al    an alien saucer, 32x16 at its nearest, scaled to 8x4, 12x6, 16x8,
         24x12 and 32x16 as it approaches; bytes all sky are skipped, and
         each image has an erasing routine too, storing sky where it
@@ -226,9 +227,11 @@ print("; ground_spr.inc: made by tools/bigspr.py: the big sprites (see the tool)
 ship = full(SHIP)
 ship = [[SKY] * 4 + r + [SKY] * 4 for r in ship]     # a column of sky each side
 SHIP_WB = 11
-for s in range(4):
-    compile_(f"ship_s{s}", shifted(ship, s, SHIP_WB), False)
-print("ship_tab:       fdb     ship_s0,ship_s1,ship_s2,ship_s3")
+for s in (0, 2):                    # (the ship moves 2 pixels at a time
+    compile_(f"ship_s{s}", shifted(ship, s, SHIP_WB), False)   # ... from an
+print("ship_tab:       fdb     ship_s0,ship_s0,ship_s2,ship_s2")  # even x: shifts
+                                    # ... 1 and 3 never come up; mapped to
+                                    # ... their neighbors, for safety)
 print(f"SHIP_W          equ     {len(ship[0])}            ; pixels, with its sky columns")
 print(f"SHIP_H          equ     {len(ship)}")
 

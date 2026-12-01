@@ -2002,6 +2002,9 @@ kd_f2:          anda    KBD
                 if      * > ISR
                 error   "the code runs into the ISR"
                 endif
+                if      (RSHIP_XMIN|RSHIP_XMAX|((128-SHIP_W)/2))&1
+                error   "the ship's x must stay even (its code has shifts 0, 2)"
+                endif
 #if MEM_20K
                 if      sp_isr_end-sp_isr > BSS-ISR
                 error   "the ISR runs into BSS"
