@@ -2251,7 +2251,7 @@ s_cal:          fcc     "THIS ROW ON TOP? PRESS SPACE    "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
-                fcc     "THIS ROW ON TOP? HIT A          "
+                fcc     "ON TOP? HIT A    AN ABENE GAME  "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcc     "THIS ROW ON TOP? HIT A          "
                 fcb     0
@@ -2316,6 +2316,8 @@ fx_b3:          staa    0,x
                 rts
 ; title: the title screen (text mode; the timer's not running yet), till
 ; SPACE is pressed and let go
+; (s_title: 12 rows from row 4, the last the text screen's 16th: more
+; would run past the screen, onto the ROM's hook)
 title:          ldaa    #MODE_TEXT
                 staa    VDG
                 ldx     #SCREEN         ; (blank: dark-on-green spaces)
@@ -2347,7 +2349,11 @@ s_title:        fcc     "          PLANET ZORP!          "
                 fcc     "                                "
                 fcc     "                                "
                 fcc     "      PRESS SPACE TO START      "
+                fcc     "                                "
+                fcc     "                                "
+                fcc     "         AN ABENE GAME          "
                 fcb     0
+s_title_end:
 
 ; play_pic: the CG6 band: blue sky down to a red horizon
 play_pic:       ldx     #SCREEN
@@ -2442,6 +2448,9 @@ kd_f2:          anda    KBD
 
                 if      * > ISR
                 error   "the code runs into the ISR"
+                endif
+                if      s_title_end-s_title > 12*32+1
+                error   "the title runs past the text screen"
                 endif
                 if      (RSHIP_XMIN|RSHIP_XMAX|((128-SHIP_W)/2))&1
                 error   "the ship's x must stay even (its code has shifts 0, 2)"
