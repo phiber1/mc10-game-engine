@@ -1793,7 +1793,7 @@ new_round:      tst     sp_rdy          ; (ready: doot-doot dooooo and a
                 staa    sp_lead
                 ldaa    #1              ; (then the aliens come in)
                 staa    sp_leadk
-                ldx     #s_ready
+                ldx     #s_player       ; (PLAYER 1  GET READY)
                 jsr     message
 nr_f0:          clr     sp_rdy
                 ldaa    #GRACE
@@ -1911,9 +1911,7 @@ dg_b1:          inc     sp_c
                 jmp     chr
 s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
                 fcb     0
-s_wave:         fcc     "WAVE 1                          "
-                fcb     0
-s_ready:        fcc     "                 GET READY      "
+s_wave:         fcc     "WAVE 1           GET READY      "
                 fcb     0
 s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
