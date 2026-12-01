@@ -16,7 +16,8 @@ byte), moving X on by 224 every 7 rows.  Uses A, B, X.
         24x12 and 32x16 as it approaches; bytes all sky are skipped, and
         each image has an erasing routine too, storing sky where it
         stores (the program erases every object's old place first).
-  ps/as your shots and the aliens', 8x4 at their nearest.
+  ps    your shots, 8x4 at their nearest.
+  as    the aliens' bombs: round, 6x12 at their nearest.
   x     an explosion, two frames, at the alien's sizes, on whole bytes.
   moon  the moon in the sky, around the ROM's interrupt hook (see there),
         and stars (redrawn every frame: a few bytes).
@@ -73,11 +74,19 @@ PSHOT = [                           # your shot, 8x4 at its nearest
     ".RYY",
     "..RY",
 ]
-ASHOT = [                           # an alien's: a red fireball (not
-    ".RRR",                         # ... to be taken for a star)
-    "RRYY",
-    "RRYY",
-    ".RRR",
+BOMB = [                            # an alien's bomb: round (as tall in
+    "..RR..",                       # ... scanlines as twice its width in
+    ".RYYR.",                       # ... pixels, CG6's being 2 wide),
+    "RYYYYR",                       # ... glowing; the program blinks it
+    "RYYYYR",
+    "RYYYYR",
+    "RYYYYR",
+    "RYYYYR",
+    "RYYYYR",
+    "RYYYYR",
+    "RYYYYR",
+    ".RYYR.",
+    "..RR..",
 ]
 EX1 = [                             # an explosion, its first frame
     "................................",
@@ -227,7 +236,7 @@ def pad(lab):
     return lab + ":" + " " * max(1, 15 - len(lab))
 
 
-def sized(name, img, sizes=SIZES, imgs2=None):
+def sized(name, img, sizes=SIZES, imgs2=None, tall=False):
     """name<k>_s<s>: img at each of sizes (width; height half), for each
     shift (sky bytes skipped), and name<k>_e<s> its erasing; the tables,
     and name_desc: fdb name_tab, name_w, name_wb, name_h, name_etab.
@@ -236,10 +245,12 @@ def sized(name, img, sizes=SIZES, imgs2=None):
     whole bytes only, to save room): name<k>a / name<k>b draw the frames at shift 0,
     name<k>e erases either (their bytes together); name_atab / name_btab
     list each four times (every shift lands on the byte), and there are
-    two descs, name_adesc and name_bdesc."""
+    two descs, name_adesc and name_bdesc.  tall: heights twice the widths
+    (round on the screen), not half."""
+    hgt = (lambda w: 2 * w) if tall else (lambda w: max(1, w // 2))
     if imgs2 is None:
         for k, w in enumerate(sizes):
-            sim = scale(img, w, max(1, w // 2))
+            sim = scale(img, w, hgt(w))
             for s in range(4):
                 rows = shifted(sim, s, wbytes(w))
                 compile_(f"{name}{k}_s{s}", rows, True)
@@ -272,7 +283,7 @@ def sized(name, img, sizes=SIZES, imgs2=None):
         wb = [w // 4 for w in sizes]
     print(pad(f"{name}_w") + "fcb     " + ",".join(str(w) for w in sizes))
     print(pad(f"{name}_wb") + "fcb     " + ",".join(str(b) for b in wb))
-    print(pad(f"{name}_h") + "fcb     " + ",".join(str(max(1, w // 2)) for w in sizes))
+    print(pad(f"{name}_h") + "fcb     " + ",".join(str(hgt(w)) for w in sizes))
     for d, t in tabs:
         print(pad(f"{name}_{d}") + f"fdb     {t},{name}_w,{name}_wb,{name}_h,{name}_etab")
 
@@ -282,7 +293,7 @@ sized("sh", full(SHIP), imgs2="same")         # the ship pulling away
 
 sized("al", full(ALIEN))         # the aliens
 sized("ps", full(PSHOT), [2, 2, 4, 6, 8])   # the shots
-sized("as", full(ASHOT), [4, 4, 6, 8, 12])
+sized("as", [[COL[c] for c in r] for r in BOMB], [2, 2, 3, 4, 6], tall=True)
 sized("x", [[COL[c] for c in r] for r in EX1],     # explosions (whole bytes)
       imgs2=[[COL[c] for c in r] for r in EX2])
 

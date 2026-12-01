@@ -77,6 +77,7 @@ HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
 MINSP           equ     -32             ; speed: ground units a frame (a
                                         ; ... band and a gap are 512)
 AL_GLIDE        equ     3               ; an alien's most across or up a frame
+START_SP        equ     24              ; your speed at a start (rolling)
 AL_VMIN         equ     -24             ; an alien's speeds ahead
 AL_VMAX         equ     72
 
@@ -483,6 +484,7 @@ A_TZ            equ     19              ; the nearness it makes for
 A_EX            equ     20              ; frames of its explosion left
 AL_SZ           equ     21
 LEAD            equ     150             ; frames of PLAYER 1 before a game
+OVER_MIN        equ     120             ; frames GAME OVER stays at least
 GRACE           equ     150             ; frames a wave (or a round) holds
                                         ; ... its fire at first
 EX_FRAMES       equ     20              ; an explosion: its frames (the
@@ -495,6 +497,7 @@ S_X             equ     3               ; across
 S_DX            equ     4               ; ... a frame
 S_H             equ     5               ; height (signed)
 S_DH            equ     6               ; ... a frame
+S_TX            equ     7               ; (theirs) across: where you were
 S_PL            equ     8               ; its place drawn (4 bytes)
 SH_SZ           equ     12
 
@@ -588,6 +591,10 @@ sr_b4:          stx     sp_op
                 ldab    sp_cnt
                 cmpb    #NAS
                 bhi     sr_f5
+                ldaa    sp_frame        ; (a bomb blinks: 2 frames in 8
+                anda    #6              ; ... unseen)
+                cmpa    #6
+                beq     sr_f4
                 ldx     #as_desc
 sr_f5:          stx     sp_od
                 ldx     sp_op
@@ -879,10 +886,24 @@ od_r:           rts
 ; Upon you: dead ahead you crash; anywhere else it zips past and comes
 ; back from far ahead two seconds later.  Shots fly straight into the
 ; screen (yours) or at you (theirs, aimed where you are as they fire).
-move:           tst     sp_over         ; game over: a pause, a new game
-                beq     mv_f0
+move:           ldaa    sp_over         ; game over: it stays (2 seconds at
+                beq     mv_f0           ; ... least), then a new game on a
+                cmpa    #1              ; ... fresh press of SPACE (held
+                beq     mv_o1           ; ... from firing, it doesn't count)
                 dec     sp_over
+                cmpa    #2
                 bne     mv_r0
+                ldx     #SCORE+15       ; (the 2 seconds up: how to go on)
+                ldd     #s_again
+                jmp     text
+mv_o1:          ldaa    joy
+                bita    #J_FIRE
+                bne     mv_o2
+                ldaa    #$FF            ; (SPACE up: the next press counts)
+                staa    sp_orel
+                rts
+mv_o2:          tst     sp_orel
+                beq     mv_r0
                 jmp     new_game
 mv_f0:          tst     sp_crash
                 beq     mv_nc
@@ -902,9 +923,10 @@ mv_c2:          staa    sp_modes
                 bne     mv_f1
                 ldx     #s_over         ; (no ships left)
                 jsr     message
-                ldaa    #180
+                ldaa    #OVER_MIN
                 staa    sp_over
-                staa    sp_msgt
+                clr     sp_orel
+                clr     sp_msgt         ; (the message stays: see status)
 mv_r0:          rts
 mv_f1:          jmp     new_round
 mv_nc:          tst     sp_lead         ; the lead in: then the first wave
@@ -1246,6 +1268,8 @@ af_f1:          stx     sp_sp
                 jsr     sdiv
                 ldx     sp_sp
                 staa    S_DH,x
+                ldaa    sp_shx          ; (aimed where you are now)
+                staa    S_TX,x
                 rts
 
 ; sdiv: A (signed) / sp_dv (1-64), toward 0; X kept
@@ -1264,8 +1288,16 @@ sd_f2:          tba
                 nega
 sd_r:           rts
 
-; as_move: the aliens' shots on (AS_SPEED); one reaching you where you
-; are: a crash
+; absb1: B = |B| + 1
+absb1:          tstb
+                bpl     ab_f1
+                negb
+ab_f1:          incb
+                rts
+
+; as_move: the aliens' bombs on (AS_SPEED), steering to where you were
+; when they were dropped, at your ship's height; one reaching you where
+; you are now (across within 7, height within 6): a crash
 AS_SPEED        equ     192             ; 3/4 of a nearness step a frame
 as_move:        ldx     #sp_as
                 ldab    #NAS
@@ -1275,15 +1307,31 @@ sm_b1:          tst     S_ON,x
                 ldd     S_NZ,x
                 addd    #AS_SPEED
                 std     S_NZ,x
-                ldab    S_X,x
-                addb    S_DX,x
-                stab    S_X,x
-                ldab    S_H,x
-                addb    S_DH,x
-                stab    S_H,x
+                staa    sp_c2           ; (its whole steps)
+                ldaa    S_TX,x          ; (across: toward its aim, by its
+                staa    sp_gt           ; ... step a frame and 1 more, so
+                ldab    S_DX,x          ; ... it's there when it reaches
+                bsr     absb1           ; ... you)
+                ldaa    S_X,x
+                jsr     gl_f0
+                staa    S_X,x
+                ldaa    #SHIP_HT        ; (height: toward your ship's)
+                staa    sp_gt
+                ldab    S_DH,x
+                bsr     absb1
+                ldaa    S_H,x
+                jsr     gl_f0
+                staa    S_H,x
+                ldaa    sp_c2
                 cmpa    #64
                 bcs     sm_nx
-                clr     S_ON,x          ; (here: on you?)
+                clr     S_ON,x          ; (here: on you, at your height?)
+                ldaa    S_H,x
+                suba    #SHIP_HT
+                bpl     sm_f2
+                nega
+sm_f2:          cmpa    #6
+                bcc     sm_nx
                 ldaa    S_X,x
                 suba    sp_shx
                 bpl     sm_f1
@@ -1473,9 +1521,9 @@ ng_b1:          clr     0,x
                 inx
                 decb
                 bne     ng_b1
-                ldaa    #(128-SHIP_W)/2 ; (the ship in the middle, the
-                staa    sp_sx           ; ... ground still, no shots)
-                ldd     #0
+                ldaa    #(128-SHIP_W)/2 ; (the ship in the middle, rolling
+                staa    sp_sx           ; ... ahead slowly, no shots)
+                ldd     #START_SP
                 std     sp_speed
                 ldx     #sp_ps
                 ldab    #NPS+NAS
@@ -1547,13 +1595,13 @@ nw_b1:          ldaa    #$FF
                 dec     sp_cnt
                 bne     nw_b1
                 rts
-; new_round: the ship in the middle, standing; no shots; the wave's aliens
+; new_round: the ship in the middle, rolling ahead; no shots; the wave's aliens
 ; still to be shot down far ahead
 new_round:      ldaa    #GRACE
                 staa    sp_grace
                 ldaa    #(128-SHIP_W)/2
                 staa    sp_sx
-                ldd     #0
+                ldd     #START_SP
                 std     sp_speed
                 clr     sp_crash
                 clr     sp_fcd
@@ -1582,7 +1630,9 @@ nr_f1:          ldx     sp_op
 
 ; ------------------------------------------------------------- the status
 ; status: "SCORE 00000   SHIPS 3   LEFT 6", or a message for a while
-status:         tst     sp_msgt
+status:         tst     sp_over         ; (game over: its message stays)
+                bne     st_r
+                tst     sp_msgt
                 beq     st_f1
                 dec     sp_msgt
                 bne     st_r
@@ -1607,10 +1657,7 @@ message:        stx     sp_t
                 ldx     #SCORE
                 jsr     text
                 ldaa    #120
-                tst     sp_over
-                beq     ms_f1
-                ldaa    #180
-ms_f1:          staa    sp_msgt
+                staa    sp_msgt
                 rts
 ; num5: D (0-65535) as 5 digits at X; num3: as 3
 num5:           std     sp_v
@@ -1643,6 +1690,8 @@ s_wave:         fcc     "WAVE 1                          "
 s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
 s_over:         fcc     "GAME OVER                       "
+                fcb     0
+s_again:        fcc     "SPACE: PLAY AGAIN"
                 fcb     0
 s_max:          fcc     "TOP SPEED 000                   "
                 fcb     0
@@ -2027,6 +2076,7 @@ sp_hx           rmb     2               ; draw_at: the address
 sp_mdirty       rmb     1               ; the moon wants redrawing
 sp_grace        rmb     1               ; frames before the aliens may fire
 sp_lead         rmb     1               ; frames of the lead in left
+sp_orel         rmb     1               ; game over: $FF once SPACE was up
 sp_crash        rmb     1               ; frames of a crash left
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)
