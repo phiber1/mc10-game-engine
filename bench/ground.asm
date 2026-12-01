@@ -1,42 +1,36 @@
-; ground.asm: a playfield for a "stuff coming at you" game, on an
-; unmodified MC-10 with Tandy's 16K pack (build ground20k.c10, CLOADM).
+; ground.asm: a "stuff coming at you" game taking shape, on an unmodified
+; MC-10 with Tandy's 16K pack (build ground20k.c10, CLOADM).
 ;
 ; Three bands a frame, the VDG's mode changed by the timer's output
 ; compare interrupt (see split.asm for how and why):
 ;
 ;   scanlines   0-119   CG6 (128x120, 4 colors): the sky and the action
-;   scanlines 120-179   the ground: SG4 or SG6, five character rows
-;   scanlines 180-191   one row of text: the score line
+;   scanlines 120-179   the ground: SG6, five character rows
+;   scanlines 180-191   one row of text: the status line
 ;
-; and a fourth event just after the score line, back to CG6 for the
+; and a fourth event just after the status line, back to CG6 for the
 ; border: the 6847's border is black in text and semigraphics but green
-; in CG6 (buff with CSS), and the last mode set holds through the bottom
-; border, the vertical blank and the top border, so the picture is framed
-; in green (black only beside the ground and score line).
+; in CG6, and the last mode set holds through the bottom border, the
+; vertical blank and the top border, so the picture is framed in green.
+; 3840 + 160 + 32 = 4032 bytes, inside the 4K the VDG sees.
 ;
-; 3840 + 160 + 32 = 4032 bytes, inside the 4K the VDG sees.  120 is a
-; whole number of 12-scanline character rows, so the text rows fall the
-; same however the 6847 counts them.
+; The ground: bands in a road narrowing toward the horizon, spaced in
+; perspective, streaming toward you at your speed.  SG6 (the MC-10's GM2,
+; also the VDG's INT/EXT): blocks of 4 scanlines, one color a band of the
+; four (CSS 0: blue, red; CSS 1: magenta, orange), a different one each
+; attack wave.  SG6 has no legible text, so the status line is a band of
+; its own, in text mode.  The ground is rewritten while the beam is in the
+; CG6 band, the sprites while it's out of it, so nothing tears.
 ;
-; The ground is bands across it, spaced in perspective, that stream toward
-; the viewer as the ship flies on.  SG4 has 8 colors (one a cell, on
-; black) and blocks of 6 scanlines; SG6 (the MC-10's GM2, which is also
-; the VDG's INT/EXT) has blocks of 4 scanlines but 2 colors a band (bit 7
-; is the MC-10's semigraphics bit, leaving one color bit; CSS picks the
-; pair) and no legible text, so the score line is always text mode.  The
-; ground's 160 bytes are rewritten each frame while the beam is in the
-; CG6 band, so they never tear.
-;
-; Over it, the player's ship from behind (A / S move it) and an alien
-; flying on its own in three dimensions (see "the physics"): faster than
-; it, you close in and it grows through five sizes; slower, it gets away
-; toward the horizon.  Upon you dead ahead, you crash (the sky flashes);
-; elsewhere it zips past.  V plays the level's end: the ship speeds up,
-; pulls away shrinking, and swoops up off the top.  (tools/bigspr.py
-; makes the sprites, compiled to straight-line stores.)  The CG6
-; band is redrawn only while the beam is away from it, after the ground
-; event, so nothing flickers or tears.  At 60 frames a second, ground,
-; sprites and score are done by about scanline 200 (debug builds log it).
+; The game: your ship from behind, and attack waves of three aliens flying
+; on their own in three dimensions (see "the physics"), looping and diving,
+; firing at you.  Faster than an alien, you close in and it grows; slower,
+; it gets away toward the horizon (and must still be run down).  Upon you
+; dead ahead, or hit by its shot, you crash; elsewhere it zips past and
+; comes back.  A level is two waves (later three); when all are shot
+; down, your ship speeds up, pulls away shrinking, and swoops up off the
+; top.  (tools/bigspr.py makes the sprites, compiled to straight-line
+; stores, each with its erasing; tools/roadgen.py the road.)
 ;
 ; First the picture is put in place, as in split.asm:
 ;   A / S   held: move it up / down a scanline a frame (four after half a
@@ -45,45 +39,41 @@
 ;   W / Z   held: move it a CPU cycle a frame.  The timer's events must
 ;           fall in a scanline's blanking: too early, and the last
 ;           scanline of the text shows specks on its right (the event
-;           after the score line, back to CG6, tears it): hold Z until
+;           after the status line, back to CG6, tears it): hold Z until
 ;           they're gone (too late, and the same specks: hold W)
-;   SPACE   done: the playfield
+;   SPACE   done: the game
 ; Then:
-;   W / Z   faster / slower (to backwards, a little)
-;   A / S   the ship left / right
-;   V       the level's end (a test: later, when the quota's met)
-;   G       the ground in SG4 or SG6
-;   K       the ground's color
-;   R       the bands in a road narrowing toward the horizon (to 200 dots
-;           of 256 at the ground's top: ROAD_TOPW), or the whole width;
-;           on the road the ship keeps within its top's width
-;   X       CSS for the ground band (SG6: blue/red or magenta/orange)
+;   W / Z   throttle: faster / slower (to backwards, a little)
+;   A / S   the ship left / right (kept over the road's top)
+;   SPACE   fire
+;   1-5     the top speed: 96, 128, 160, 192, 224 (for choosing one)
+;   V       the level's end at once (a test)
 ;   C       back to putting the picture in place
 
 #include "layout.inc"
 
 LINE_CYCLES     equ     57
 MODE_CG6        equ     VDG_AG|VDG_GM2|VDG_GM1
-MODE_TEXT       equ     0               ; (and SG4)
+MODE_TEXT       equ     0
 MODE_SG6        equ     VDG_GM2
 TOP_LINES       equ     120
 GND_LINES       equ     60
 GROUND          equ     SCREEN+TOP_LINES*32     ; 5 rows of 32
-SCORE           equ     GROUND+5*32             ; 1 row of 32
+SCORE           equ     GROUND+5*32             ; the status line
 #if MEM_20K
 ISR             equ     $8AAA           ; sp_isr runs here: the ROM's hook
                                         ; ... is then JMP $8AAA (7E 8A AA):
                                         ; ... on the blue sky, 5 pixels show
+SCR_HOOK        equ     VEC_HOOK        ; (the hook, in the screen)
 #else
 ISR             equ     $A000           ; (MCX32-SD: the hook is at $0206,
                                         ; ... off the screen)
+SCR_HOOK        equ     $0206
 #endif
-BUF             equ     ISR-$1000       ; the CG6 band is drawn here, then
-                                        ; ... copied to the screen
 HORIZON         equ     TOP_LINES-1     ; the horizon: the CG6 band's last
                                         ; ... scanline, on the ground
-MAXSP           equ     192             ; speed: ground units a frame (a
-MINSP           equ     -64             ; ... band and a gap are 512)
+MINSP           equ     -64             ; speed: ground units a frame (a
+                                        ; ... band and a gap are 512)
 
                 org     CODE
 
@@ -108,11 +98,8 @@ start:
                 ldaa    #$7E            ; (JMP, for the sprites)
                 staa    sp_jmp
                 clr     sp_kprev
-                clr     sp_sg6
-                clr     sp_css
-                clr     sp_color        ; (SG4 green)
-                ldaa    #$FF            ; (the road)
-                staa    sp_road
+                ldd     #160            ; (the top speed)
+                std     sp_maxsp
                 ldd     #0
                 std     sp_speed
                 std     sp_pos
@@ -137,7 +124,6 @@ start:
 calib:          ldaa    #MODE_TEXT      ; the ground band in text
                 staa    sp_modes+1
                 jsr     cal_pic
-                jsr     show
                 ldaa    #$40            ; (dark text on green)
                 staa    sp_inv
                 ldx     #GROUND         ; its rows: how to
@@ -186,112 +172,110 @@ nudge:          std     sp_t            ; (every event after this one moves)
                 cli
                 bra     cl_loop
 
-; ------------------------------------------------------------- playfield
+; ------------------------------------------------------------------ play
 play:           jsr     play_pic
-                jsr     show
-                clr     sp_inv          ; (the score line inverse: light
-                ldx     #SCORE          ; ... on dark)
-                ldd     #s_score
-                jsr     text
-                jsr     gnd_mode
-                clr     sp_vic
-                clr     sp_crash
-                clr     sp_ast+3        ; (nothing drawn to erase)
-                clr     sp_sst+3
-                jsr     new_round
+                clr     sp_inv          ; (the status line inverse: light
+                jsr     new_game        ; ... on dark)
+                ldaa    #$FF            ; (the keys down when play began
+                staa    sp_kprev        ; ... don't count)
 pl_loop:        jsr     wait_frame      ; (the beam: at the top)
                 ldaa    sp_low
                 staa    sp_lw
                 jsr     ground          ; (done before it reaches the ground)
-pl_b1:          ldaa    sp_low          ; (the beam out of the CG6 band:
-                cmpa    sp_lw           ; ... the sprites while it's away)
-                beq     pl_b1
-                jsr     sprites
-                jsr     score
-                jsr     move
-                if      DEBUG
-                ldaa    #$EE            ; (the loop's work done: the debug
-                DBGA                    ; ... log gives the scanline)
-                endif
-                ldd     sp_pos          ; on
+                jsr     kbd_read        ; the game moves while the beam is
+                jsr     move            ; ... still in the sky
+                ldd     sp_pos          ; (the ground on)
                 addd    sp_speed
                 std     sp_pos
-                jsr     kbd_read
-                ldaa    sp_vic          ; (the throttle: not while crashing
-                oraa    sp_crash        ; ... or leaving)
-                bne     pl_f2
-                ldaa    joy
-                bita    #J_UP           ; W: faster
-                beq     pl_f1
-                ldd     sp_speed
-                subd    #MAXSP
-                bge     pl_f1
-                ldd     sp_speed
-                addd    #2
-                std     sp_speed
-pl_f1:          ldaa    joy
-                bita    #J_DOWN         ; Z: slower
-                beq     pl_f2
-                ldd     sp_speed
-                subd    #MINSP
-                ble     pl_f2
-                ldd     sp_speed
-                subd    #2
-                std     sp_speed
-pl_f2:          ldaa    #'G'            ; G: SG4 / SG6
-                ldab    #$01
-                jsr     press
-                bcc     pl_f3
-                com     sp_sg6
-                jsr     gnd_mode
-pl_f3:          ldaa    #'K'            ; K: the color
-                ldab    #$02
-                jsr     press
-                bcc     pl_f4
-                inc     sp_color
-                ldaa    sp_color
-                anda    #7
-                staa    sp_color
-pl_f4:          ldaa    #'X'            ; X: CSS for the ground
-                ldab    #$04
-                jsr     press
-                bcc     pl_f5
-                com     sp_css
-                jsr     gnd_mode
-pl_f5:          ldaa    #'R'            ; R: the road, or bands the
-                ldab    #$10            ; ... whole width
-                jsr     press
-                bcc     pl_f6
-                com     sp_road
-pl_f6:          ldaa    #'V'            ; V: the level's end (a test, until
-                ldab    #$20            ; ... there's a quota to meet)
+                jsr     throttle
+                jsr     status
+                ldaa    sp_frame        ; (the other keys every 4th frame)
+                anda    #3
+                bne     pl_f9
+                jsr     topspeed
+                ldaa    #'V'            ; V: the level's end (a test)
+                ldab    #$20
                 jsr     press
                 bcc     pl_f8
-                ldaa    sp_vic
-                oraa    sp_crash
+                jsr     playing
                 bne     pl_f8
-                inc     sp_vic
-                clr     sp_vt
-                clr     sp_aon          ; (no alien: it can't come back
-                ldaa    #255            ; ... before the next round)
-                staa    sp_atm
+                jsr     vic_start
 pl_f8:          ldaa    #'C'            ; C: put the picture in place
                 ldab    #$08
                 jsr     press
                 bcs     pl_f7
+pl_f9:          if      DEBUG
+                ldaa    #$EE            ; (the game moved: the debug log
+                DBGA                    ; ... gives the scanline)
+                endif
+pl_b1:          ldaa    sp_low          ; the beam out of the CG6 band: the
+                cmpa    sp_lw           ; ... sprites while it's away
+                beq     pl_b1
+                jsr     sprites
+                if      DEBUG
+                ldaa    #$D1            ; (the sprites done)
+                DBGA
+                endif
                 jmp     pl_loop
 pl_f7:          jmp     calib
 
-; gnd_mode: the ground band's mode from sp_sg6, sp_css
-gnd_mode:       clra
-                tst     sp_sg6
-                beq     gm_f1
-                oraa    #MODE_SG6
-gm_f1:          tst     sp_css
-                beq     gm_f2
-                oraa    #VDG_CSS
-gm_f2:          staa    sp_modes+1      ; (one byte: the ISR sees old or new)
+; playing: Z set if the game is on (no crash, level's end or game over)
+playing:        ldaa    sp_vic
+                oraa    sp_crash
+                oraa    sp_over
                 rts
+
+; throttle: W / Z, up to the top speed
+throttle:       bsr     playing
+                bne     th_r
+                ldaa    joy
+                bita    #J_UP           ; W: faster
+                beq     th_f1
+                ldd     sp_speed
+                subd    sp_maxsp
+                bge     th_f1
+                ldd     sp_speed
+                addd    #2
+                std     sp_speed
+th_f1:          ldaa    joy
+                bita    #J_DOWN         ; Z: slower
+                beq     th_f2
+                ldd     sp_speed
+                subd    #MINSP
+                ble     th_f2
+                ldd     sp_speed
+                subd    #2
+                std     sp_speed
+th_f2:          ldd     sp_speed        ; (over a new, lower top speed: down
+                subd    sp_maxsp        ; ... to it)
+                ble     th_r
+                ldd     sp_speed
+                subd    #4
+                std     sp_speed
+th_r:           rts
+
+; topspeed: keys 1-5 set the top speed (shown a moment)
+topspeed:       ldaa    #'1'
+                staa    sp_c2
+ts_b1:          ldaa    sp_c2
+                jsr     keydn
+                beq     ts_hit
+                inc     sp_c2
+                ldaa    sp_c2
+                cmpa    #'6'
+                bne     ts_b1
+                rts
+ts_hit:         ldab    sp_c2           ; (96 + 32 x (key - 1))
+                subb    #'1'
+                ldaa    #32
+                mul
+                addd    #96
+                std     sp_maxsp
+                ldx     #s_max
+                jsr     message
+                ldx     #SCORE+10
+                ldd     sp_maxsp
+                jmp     num3
 
 ; wait_frame: until the next top event
 wait_frame:     ldaa    sp_frame
@@ -340,71 +324,29 @@ sp_dts:         fdb     TOP_LINES*LINE_CYCLES
 
 ; ------------------------------------------------------------- the ground
 ; ground: the ground's five rows for sp_pos.  A block row k is lit when
-; bit 8 of (its depth + sp_pos) is set: depths from gd4/gd6 (below), so a
-; band's rows thicken toward the viewer and stream down as sp_pos grows.
-ground:         ldx     #gd4            ; (lit bits, a block row at a time,
-                ldab    #10             ; ... into sp_bits, sp_bits+1)
-                tst     sp_sg6
-                beq     gr_f1
-                ldx     #gd6
-                ldab    #15
-gr_f1:          stab    sp_n
+; bit 8 of (its depth + sp_pos) is set, so a band's rows thicken toward
+; the viewer and stream down as sp_pos grows; in the road's shape, in the
+; wave's color (sp_gcol).
+ground:         ldx     #gd6            ; (lit bits, a block row at a time,
+                ldab    #15             ; ... into sp_bits)
+                stab    sp_n
                 ldd     #0
                 std     sp_bits
-                std     sp_bits+2
 gr_b1:          ldd     0,x             ; (a block row: lit?)
                 addd    sp_pos
                 inx
                 inx
                 lsra                    ; (bit 8 to carry)
-                rol     sp_bits+3       ; (a 32-bit shift register: the
-                rol     sp_bits+2       ; ... first row ends up highest)
-                rol     sp_bits+1
+                rol     sp_bits+1       ; (the first row ends up highest)
                 rol     sp_bits
                 dec     sp_n
                 bne     gr_b1
-                ldx     #road4          ; the road's shape (or flat)
-                ldaa    #$0F            ; ... and the block bits
-                tst     sp_sg6
-                beq     gr_f6
+                ldaa    #$3F            ; (the block bits)
+                staa    sp_fm
                 ldx     #road6
-                ldaa    #$3F
-gr_f6:          staa    sp_fm
-                tst     sp_road
-                bne     gr_f7
-                ldx     #roadflat
-gr_f7:          stx     sp_dp
+                stx     sp_dp
                 ldx     #GROUND
-                tst     sp_sg6
-                bne     gr_sg6
-                ldd     sp_bits+2       ; SG4: 10 bits, 2 a row; first in
-                std     sp_t            ; ... bit 9
-                ldab    #6              ; (to bits 15-6 of sp_t)
-gr_b0:          asl     sp_t+1
-                rol     sp_t
-                decb
-                bne     gr_b0
-                ldaa    #5
-                staa    sp_n
-gr_b2:          ldaa    sp_color        ; ($80 + color x 16)
-                asla
-                asla
-                asla
-                asla
-                oraa    #$80
-                asl     sp_t+1          ; (upper half: bits 3, 2)
-                rol     sp_t
-                bcc     gr_f2
-                oraa    #$0C
-gr_f2:          asl     sp_t+1          ; (lower half: bits 1, 0)
-                rol     sp_t
-                bcc     gr_f3
-                oraa    #$03
-gr_f3:          jsr     road_row
-                dec     sp_n
-                bne     gr_b2
-                rts
-gr_sg6:         ldd     sp_bits+2       ; SG6: 15 bits, 3 a row; first in
+                ldd     sp_bits         ; 15 bits, 3 a row; the first in
                 std     sp_t            ; ... bit 14: to bits 15-1
                 asl     sp_t+1
                 rol     sp_t
@@ -422,16 +364,13 @@ gr_b4:          asl     sp_c
                 staa    sp_c
 gr_f5:          decb
                 bne     gr_b4
-                ldaa    sp_color        ; ($80, + $40 for the pair's other
-                lsra                    ; ... color)
-                ldaa    #$80
-                bcc     gr_f4
-                oraa    #$40
-gr_f4:          oraa    sp_c
+                ldaa    sp_gcol
+                oraa    sp_c
                 jsr     road_row
                 dec     sp_n
                 bne     gr_b3
                 rts
+
 ; road_row: a row of the ground at X: A its cells' byte where wholly in
 ; the road (color and lit block rows); the road's descriptor at sp_dp
 ; (see tools/roadgen.py); X and sp_dp on
@@ -492,76 +431,161 @@ ed_b1:          stx     sp_scr
                 rts
 
 #include "ground_road.inc"
+#include "ground_spr.inc"
 
 ; depths: D / (y + Y0), y a block row's middle scanline from the ground's
-; top.  A band and its gap (512 units) span 512 (y + Y0)^2 / D scanlines;
-; at the top they must span at least 2.5 block rows or the bands there are
-; sampled too coarsely and seem to stream the wrong way (as a wagon wheel
-; turns backward on film).  So for each mode: 2.5 block rows at the top
-; (15 scanlines in SG4, 10 in SG6); at the bottom 40 scanlines in SG4 and
-; 24 in SG6, so SG6's finer blocks show more bands (about 3.9 bands and
-; gaps across the ground, to SG4's 2.5).
-GD4             function y,265421/(y+86)
+; top.  A band and its gap (512 units) span 512 (y + Y0)^2 / D scanlines:
+; at the top at least 2.5 block rows (10 scanlines), or the bands there
+; are sampled too coarsely and seem to stream the wrong way (as a wagon
+; wheel turns backward on film); 24 at the bottom.
 GD6             function y,532565/(y+100)
-gd4:            fdb     GD4(3),GD4(9),GD4(15),GD4(21),GD4(27)
-                fdb     GD4(33),GD4(39),GD4(45),GD4(51),GD4(57)
 gd6:            fdb     GD6(2),GD6(6),GD6(10),GD6(14),GD6(18)
                 fdb     GD6(22),GD6(26),GD6(30),GD6(34),GD6(38)
                 fdb     GD6(42),GD6(46),GD6(50),GD6(54),GD6(58)
 
-;------------------------------------------------------------ the sprites
-; The CG6 band is redrawn only while the beam is away from it (from the
-; ground event to the next frame's top: 142 scanlines, about 8,000 cycles),
-; so the sprites never flicker or tear.  The sky is one color, so a sprite
-; carries its own sky: the ship a column each side (it moves up to 4
-; pixels a frame, erasing itself); the alien, and the ship shrinking at
-; the level's end, skip their sky bytes and have their old place erased
-; first.
+; the waves' colors: the ground band's mode (CSS) and its cells' color
+; bit (bit 6): red, orange, magenta, blue
+wave_col:       fcb     MODE_SG6,$C0
+                fcb     MODE_SG6|VDG_CSS,$C0
+                fcb     MODE_SG6|VDG_CSS,$80
+                fcb     MODE_SG6,$80
+
+; ------------------------------------------------------------ the objects
+; Aliens and shots are objects of a few bytes (offsets below); each keeps
+; the place it was last drawn (address, and the erasing code for what was
+; drawn there; 0: nothing), so each frame all are erased, then all drawn.
+NAL             equ     3               ; aliens at a time (a wave)
+A_ON            equ     0               ; $FF: in play
+A_NZ            equ     1               ; nearness: 8.8 steps, 0 far, 64 upon you
+A_X             equ     3               ; across (signed; pixels at nearness 64)
+A_H             equ     4               ; height
+A_V             equ     5               ; its own speed ahead (signed)
+A_PH            equ     6               ; its loop: angle,
+A_R             equ     7               ; ... radius,
+A_CX            equ     8               ; ... middle across,
+A_CH            equ     9               ; ... and height
+A_T             equ     10              ; frames to its next choice
+A_BK            equ     11              ; frames till it's back (zipped past)
+A_FI            equ     12              ; frames to its next shot
+A_LV            equ     13              ; $FF: still to be shot down
+A_PL            equ     14              ; its place drawn (4 bytes)
+AL_SZ           equ     18
+NPS             equ     2               ; your shots at a time
+NAS             equ     3               ; the aliens'
+S_ON            equ     0
+S_NZ            equ     1               ; nearness (8.8)
+S_X             equ     3               ; across
+S_DX            equ     4               ; ... a frame
+S_H             equ     5               ; height (signed)
+S_DH            equ     6               ; ... a frame
+S_PL            equ     8               ; its place drawn (4 bytes)
+SH_SZ           equ     12
+
 SHIP_Y          equ     TOP_LINES-2-SHIP_H      ; the ship's top scanline
-SHIP_XMAX       equ     84              ; (11 bytes stored from x / 4)
 ROAD_IN         equ     (256-ROAD_TOPW)/4       ; the road's top: pixels in
-RSHIP_XMIN      equ     ROAD_IN-4               ; ... the ship kept over it
+RSHIP_XMIN      equ     ROAD_IN-4               ; the ship kept over it
 RSHIP_XMAX      equ     128-ROAD_IN-SHIP_W+4    ; ... (its sky columns aside)
+SHIP_HT         equ     -8              ; the ship's height (its nose, at
+                                        ; ... nearness 64: EYE_Y + 8); your
+                                        ; ... shots start here, theirs aim
+                                        ; ... here
 EYE_Y           equ     96              ; heights are measured up from here
-                                        ; ... (far off, just over the ship)
 VICSP           equ     224             ; the speed the ship leaves at
 
-; sprites: the alien (if any) and the ship
-sprites:        ldx     #sp_ast         ; the alien
+; ------------------------------------------------------------ the sprites
+; Drawn only while the beam is away from the CG6 band (from the ground
+; event to the next frame's top: 142 scanlines, about 8,000 cycles), so
+; nothing flickers or tears.  The sky is one color: the ship carries a
+; column of it each side (it moves up to 4 pixels a frame, erasing
+; itself); everything else skips its sky bytes and is erased first.
+sprites:        ldx     #sp_al+A_PL     ; erase: the aliens,
+                ldab    #NAL
+                stab    sp_cnt
+sr_b1:          stx     sp_op
                 jsr     obj_erase
-                tst     sp_aon
-                beq     sr_ship
-                ldab    sp_az           ; (its nearness step: size and
-                ldx     #pz_size        ; ... 256 / distance)
+                ldx     sp_op
+                ldab    #AL_SZ
                 abx
-                ldaa    0,x
-                staa    sp_ok
-                ldx     #pz_recip
+                dec     sp_cnt
+                bne     sr_b1
+                ldx     #sp_ps+S_PL     ; ... the shots
+                ldab    #NPS+NAS
+                stab    sp_cnt
+sr_b2:          stx     sp_op
+                jsr     obj_erase
+                ldx     sp_op
+                ldab    #SH_SZ
                 abx
-                ldaa    0,x
-                staa    sp_t
-                ldab    sp_awx          ; (across: 64 + x / distance)
-                bpl     sr_f1
-                negb
-sr_f1:          mul
-                tst     sp_awx
-                bpl     sr_f2
-                nega
-sr_f2:          adda    #64
-                staa    sp_ocx
-                ldaa    sp_t            ; (up: EYE_Y - height / distance)
-                ldab    sp_awy
-                mul
-                nega
-                adda    #EYE_Y
-                staa    sp_ocy
+                dec     sp_cnt
+                bne     sr_b2
+                jsr     ship_draw       ; draw: the ship (first: the rest
+                ldx     #sp_al          ; ... show over it), the aliens,
+                ldab    #NAL
+                stab    sp_cnt
+sr_b3:          stx     sp_op
+                tst     A_ON,x
+                beq     sr_f3
+                ldaa    A_X,x
+                staa    sp_px
+                ldaa    A_H,x
+                staa    sp_ph
+                ldaa    A_NZ,x
+                jsr     project
                 ldx     #al_desc
                 stx     sp_od
-                ldx     #sp_ast
+                ldx     sp_op
+                ldab    #A_PL
+                abx
                 jsr     obj_draw
-sr_ship:        tst     sp_vic          ; the ship: leaving?
+sr_f3:          ldx     sp_op
+                ldab    #AL_SZ
+                abx
+                dec     sp_cnt
+                bne     sr_b3
+                ldx     #sp_ps          ; ... the shots (yours, then theirs)
+                ldab    #NPS+NAS
+                stab    sp_cnt
+sr_b4:          stx     sp_op
+                tst     S_ON,x
+                beq     sr_f4
+                ldaa    S_X,x
+                staa    sp_px
+                ldaa    S_H,x
+                staa    sp_ph
+                ldaa    S_NZ,x
+                jsr     project
+                ldx     #ps_desc
+                ldab    sp_cnt
+                cmpb    #NAS
+                bhi     sr_f5
+                ldx     #as_desc
+sr_f5:          stx     sp_od
+                ldx     sp_op
+                ldab    #S_PL
+                abx
+                jsr     obj_draw
+sr_f4:          ldx     sp_op
+                ldab    #SH_SZ
+                abx
+                dec     sp_cnt
+                bne     sr_b4
+                rts
+
+; ship_draw: the ship (leaving: shrinking, then gone)
+ship_draw:      tst     sp_vic          ; leaving?
                 bne     sr_vic
-                ldaa    #SHIP_Y         ; the ship
+                ldaa    sp_sxd          ; (jumped more than 4 pixels since
+                cmpa    #$FF            ; ... it was drawn: wipe the old)
+                beq     sr_f6
+                suba    sp_sx
+                bpl     sr_f7
+                nega
+sr_f7:          cmpa    #5
+                bcs     sr_f6
+                jsr     ship_wipe
+sr_f6:          ldaa    sp_sx
+                staa    sp_sxd
+                ldaa    #SHIP_Y
                 ldab    #32
                 mul
                 addd    #SCREEN
@@ -598,36 +622,88 @@ sr_vic:         ldx     #sp_sst         ; (leaving: shrinking, then gone)
                 jmp     obj_draw
 sr_r:           rts
 
-; obj_erase: X = an object's place (address, bytes, rows; rows 0: none):
-; sky there, and none
-obj_erase:      stx     sp_os
-                ldab    3,x
-                beq     oe_r
+; ship_wipe: sky where the ship was drawn (at sp_sxd); none drawn
+ship_wipe:      ldaa    #SHIP_Y
+                ldab    #32
+                mul
+                addd    #SCREEN
+                std     sp_t
+                ldab    sp_sxd
+                lsrb
+                lsrb
+                clra
+                addd    sp_t
+                std     sp_t
+                ldx     sp_t
+                ldab    #SHIP_H
                 stab    sp_n
-                ldab    2,x
-                stab    sp_c
-                ldx     0,x
-oe_b1:          ldab    sp_c
                 ldaa    #$AA
-oe_b2:          staa    0,x
+sw_b1:          ldab    #11
+sw_b2:          staa    0,x
                 inx
                 decb
-                bne     oe_b2
-                ldab    #32
-                subb    sp_c
+                bne     sw_b2
+                ldab    #32-11
                 abx
                 dec     sp_n
-                bne     oe_b1
-                ldx     sp_os
-                clr     3,x
+                bne     sw_b1
+                ldaa    #$FF
+                staa    sp_sxd
+                rts
+
+; project: an object at nearness A (its whole steps), across sp_px and
+; height sp_ph (signed) to the screen: sp_ok its size, sp_ocx / sp_ocy
+; its middle (across 64 + x / distance, down EYE_Y - height / distance)
+project:        cmpa    #63
+                bls     pj_f0
+                ldaa    #63
+pj_f0:          tab
+                ldx     #pz_size
+                abx
+                ldaa    0,x
+                staa    sp_ok
+                ldx     #pz_recip
+                abx
+                ldaa    0,x             ; (256 / distance)
+                staa    sp_rc
+                ldab    sp_px
+                bpl     pj_f1
+                negb
+pj_f1:          mul
+                tst     sp_px
+                bpl     pj_f2
+                nega
+pj_f2:          adda    #64
+                staa    sp_ocx
+                ldaa    sp_rc
+                ldab    sp_ph
+                bpl     pj_f3
+                negb
+pj_f3:          mul
+                tst     sp_ph
+                bmi     pj_f4
+                nega
+pj_f4:          adda    #EYE_Y
+                staa    sp_ocy
+                rts
+
+; obj_erase: X = an object's place: sky where it was drawn; none now
+obj_erase:      ldd     2,x
+                beq     oe_r
+                std     sp_jmp+1
+                ldd     #0
+                std     2,x
+                ldx     0,x
+                jmp     sp_jmp
 oe_r:           rts
 
 ; obj_draw: X = an object's place (set here); sp_od its sprite (a _desc:
-; code, widths, bytes, heights), sp_ok its size, sp_ocx / sp_ocy its
-; middle.  Not drawn if its top would be above the screen.
+; code, widths, bytes, heights, erasing), sp_ok its size, sp_ocx / sp_ocy
+; its middle.  Kept within the screen across; not drawn if its top would
+; be above the screen.
 obj_draw:       stx     sp_os
                 ldx     sp_od           ; (its left: the middle less half
-                ldx     2,x             ; ... its width, at least 0)
+                ldx     2,x             ; ... its width, 0 at least ...)
                 ldab    sp_ok
                 abx
                 ldaa    sp_ocx
@@ -637,12 +713,23 @@ obj_draw:       stx     sp_os
                 bcc     od_f1
                 clra
 od_f1:          staa    sp_ox
-                ldx     sp_od           ; (its top)
+                ldx     sp_od           ; (... and its right in the screen)
+                ldx     4,x
+                ldab    sp_ok
+                abx
+                ldab    0,x
+                aslb
+                aslb
+                negb
+                addb    #128
+                cmpb    sp_ox
+                bcc     od_f2
+                stab    sp_ox
+od_f2:          ldx     sp_od           ; (its top)
                 ldx     6,x
                 ldab    sp_ok
                 abx
                 ldab    0,x
-                stab    sp_oh
                 lsrb
                 ldaa    sp_ocy
                 sba
@@ -657,27 +744,26 @@ od_f1:          staa    sp_ox
                 clra
                 addd    sp_s
                 std     sp_s
-                ldx     sp_os           ; (the place, to erase next time)
-                std     0,x
-                ldaa    sp_oh
-                staa    3,x
-                ldx     sp_od
-                ldx     4,x
-                ldab    sp_ok
-                abx
-                ldaa    0,x
                 ldx     sp_os
-                staa    2,x
-                ldab    sp_ok           ; (its code: size x 8 + shift x 2)
+                std     0,x
+                ldab    sp_ok           ; (its code: (size x 4 + shift) x 2)
                 aslb
                 aslb
                 ldaa    sp_ox
                 anda    #3
                 aba
                 asla
-                tab
-                ldx     sp_od
+                staa    sp_c
+                ldx     sp_od           ; (the erasing, kept)
+                ldx     8,x
+                ldab    sp_c
+                abx
+                ldd     0,x
+                ldx     sp_os
+                std     2,x
+                ldx     sp_od           ; (the drawing)
                 ldx     0,x
+                ldab    sp_c
                 abx
                 ldx     0,x
                 stx     sp_jmp+1
@@ -686,14 +772,20 @@ od_f1:          staa    sp_ox
 od_r:           rts
 
 ; ------------------------------------------------------------- the physics
-; The alien flies on its own in three dimensions: across (sp_awx), height
-; (sp_awy) and nearness (sp_az: 8.8 steps, 0 far, 64 upon you); its own
-; speed ahead (sp_ava) against yours (sp_speed) sets whether you close on
-; it or it gets away: nearness changes by (yours - its) / 2 a frame.  Got
-; away, it's a speck on the horizon still to be run down.  Upon you: dead
-; ahead you crash; anywhere else it zips past, and comes back from far
-; ahead two seconds later.
-move:           tst     sp_crash
+; Each alien flies on its own in three dimensions: across, height and
+; nearness (0 far, 64 upon you), looping around a point that drifts, now
+; and then diving at you.  Its own speed ahead against yours sets whether
+; you close on it or it gets away: nearness changes by (yours - its) x 2
+; a frame.  Got away, it's a speck on the horizon still to be run down.
+; Upon you: dead ahead you crash; anywhere else it zips past and comes
+; back from far ahead two seconds later.  Shots fly straight into the
+; screen (yours) or at you (theirs, aimed where you are as they fire).
+move:           tst     sp_over         ; game over: a pause, a new game
+                beq     mv_f0
+                dec     sp_over
+                bne     mv_r0
+                jmp     new_game
+mv_f0:          tst     sp_crash
                 beq     mv_nc
                 dec     sp_crash        ; crashing: the sky flashes
                 ldaa    sp_crash
@@ -704,157 +796,588 @@ move:           tst     sp_crash
 mv_c1:          ldaa    #MODE_CG6
 mv_c2:          staa    sp_modes
                 tst     sp_crash
-                bne     mv_cr
+                bne     mv_r0
                 ldaa    #MODE_CG6
                 staa    sp_modes
-                jmp     new_round
-mv_cr:          rts
+                tst     sp_ships
+                bne     mv_f1
+                ldx     #s_over         ; (no ships left)
+                jsr     message
+                ldaa    #180
+                staa    sp_over
+                staa    sp_msgt
+mv_r0:          rts
+mv_f1:          jmp     new_round
 mv_nc:          tst     sp_vic
                 beq     mv_play
                 jmp     victory
-mv_play:        ldd     #SHIP_XMAX      ; (the ship's range: over the
-                tst     sp_road         ; ... road's top, or the screen)
-                beq     mv_f0
-                ldd     #(RSHIP_XMIN<<8)|RSHIP_XMAX
-mv_f0:          std     sp_xr
-                ldab    sp_sx           ; (back in range, if the road
-                cmpb    sp_xr           ; ... has just come on)
-                bcc     mv_g1
-                ldab    sp_xr
-mv_g1:          cmpb    sp_xr+1
-                bls     mv_g2
-                ldab    sp_xr+1
-mv_g2:          stab    sp_sx
-                ldaa    joy
+mv_play:        ldd     #(RSHIP_XMIN<<8)|RSHIP_XMAX
+                std     sp_xr
+                ldaa    joy             ; the ship: A / S
                 bita    #J_LEFT
-                beq     mv_f1
+                beq     mv_f2
                 ldab    sp_sx
                 subb    #2
-                bcs     mv_f1
                 cmpb    sp_xr
-                bcs     mv_f1
+                blt     mv_f2
                 stab    sp_sx
-mv_f1:          bita    #J_RIGHT
-                beq     mv_f2
+mv_f2:          bita    #J_RIGHT
+                beq     mv_f3
                 ldab    sp_sx
                 addb    #2
                 cmpb    sp_xr+1
-                bhi     mv_f2
+                bhi     mv_f3
                 stab    sp_sx
-mv_f2:          tst     sp_aon          ; the alien
-                bne     mv_a1
-                dec     sp_atm          ; (gone: back in a while)
-                beq     mv_new
-                rts
-mv_new:         jmp     alien_new
-mv_a1:          dec     sp_ait          ; (its own steering)
-                bne     mv_a2
-                jsr     alien_steer
-mv_a2:          ldaa    sp_frame        ; (toward its aims, every other
-                lsra                    ; ... frame)
-                bcs     mv_a4
-                ldaa    sp_awx
-                cmpa    sp_atx
-                beq     mv_a3
-                bgt     mv_h1
-                inca
-                bra     mv_h2
-mv_h1:          deca
-mv_h2:          staa    sp_awx
-mv_a3:          ldaa    sp_awy
-                cmpa    sp_aty
-                beq     mv_a4
-                bhi     mv_h3
-                inca
-                bra     mv_h4
-mv_h3:          deca
-mv_h4:          staa    sp_awy
-mv_a4:          ldab    sp_ava          ; (nearness: + (yours - its) / 2)
+mv_f3:          ldaa    sp_sx           ; (across, as the aliens count it)
+                adda    #SHIP_W/2-64
+                staa    sp_shx
+                tst     sp_fcd          ; SPACE: fire (every 10 frames)
+                beq     mv_f4
+                dec     sp_fcd
+                bra     mv_f5
+mv_f4:          ldaa    joy
+                bita    #J_FIRE
+                beq     mv_f5
+                jsr     ps_fire
+mv_f5:          jsr     ps_move         ; your shots,
+                jsr     al_move         ; ... the aliens,
+                tst     sp_crash
+                bne     mv_r
+                jsr     as_move         ; ... their shots
+                tst     sp_crash
+                bne     mv_r
+                tst     sp_wleft        ; the wave shot down?
+                bne     mv_r
+                tst     sp_lleft
+                bne     mv_f6
+                jmp     vic_start       ; (the level too)
+mv_f6:          jmp     next_wave
+mv_r:           rts
+
+; al_move: each alien
+al_move:        ldx     #sp_al
+                ldab    #NAL
+                stab    sp_cnt
+am_b1:          stx     sp_op
+                tst     A_ON,x
+                bne     am_on
+                tst     A_BK,x          ; (zipped past: back in a while)
+                beq     am_j
+                dec     A_BK,x
+                bne     am_j
+                jsr     al_spawn
+am_j:           jmp     am_nx
+am_on:          dec     A_T,x           ; (its own choices)
+                bne     am_f1
+                jsr     al_choose
+am_f1:          ldab    A_PH,x          ; (its loop: across CX + R sin / 64,
+                addb    #4              ; ... height CH + R cos / 128)
+                stab    A_PH,x
+                jsr     sinr
+                aslb
+                rola
+                aslb
+                rola
+                tst     sp_sg
+                bpl     am_f2
+                nega
+am_f2:          adda    A_CX,x
+                staa    A_X,x
+                ldab    A_PH,x
+                addb    #64
+                jsr     sinr
+                aslb
+                rola
+                tst     sp_sg
+                bpl     am_f3
+                nega
+am_f3:          adda    A_CH,x
+                bpl     am_f4
+                clra
+am_f4:          staa    A_H,x
+                ldab    A_V,x           ; (nearness: + (yours - its) x 2)
                 clra
                 tstb
-                bpl     mv_f3
+                bpl     am_f5
                 coma
-mv_f3:          std     sp_t
+am_f5:          std     sp_t
                 ldd     sp_speed
                 subd    sp_t
-                asra
-                rorb
-                addd    sp_az
-                bpl     mv_f4
+                asld
+                addd    A_NZ,x
+                bpl     am_f6
                 ldd     #0              ; (got away: on the horizon)
-mv_f4:          std     sp_az
+am_f6:          std     A_NZ,x
                 cmpa    #64
-                bcs     mv_r
-                ldaa    sp_sx           ; (upon you: dead ahead?)
-                adda    #SHIP_W/2
-                suba    #64
-                suba    sp_awx
-                bpl     mv_f5
+                bcs     am_fire
+                ldaa    A_X,x           ; (upon you: dead ahead?)
+                suba    sp_shx
+                bpl     am_f7
                 nega
-mv_f5:          cmpa    #14
-                bcc     mv_past
-                ldaa    sp_awy
+am_f7:          cmpa    #14
+                bcc     am_past
+                ldaa    A_H,x
                 cmpa    #16
-                bcc     mv_past
-                ldaa    #60             ; (a crash)
+                bcc     am_past
+                jmp     crash
+am_past:        clr     A_ON,x          ; (it zips past, back from far
+                ldaa    #120            ; ... ahead in 2 seconds)
+                staa    A_BK,x
+                bra     am_nx
+am_fire:        dec     A_FI,x          ; (its shots)
+                bne     am_nx
+                jsr     rnd
+                anda    #63
+                adda    #40
+                ldx     sp_op
+                staa    A_FI,x
+                ldaa    A_NZ,x
+                cmpa    #6
+                bcs     am_nx
+                cmpa    #50
+                bcc     am_nx
+                jsr     as_fire
+am_nx:          ldx     sp_op
+                ldab    #AL_SZ
+                abx
+                dec     sp_cnt
+                beq     am_r
+                jmp     am_b1
+am_r:           rts
+
+; sinr: D = the alien's radius x |sin64(B)| (sp_sg: the sign); X kept
+sinr:           pshx
+                ldx     #sin64
+                abx
+                ldaa    0,x
+                pulx
+                staa    sp_sg
+                bpl     sn_f1
+                nega
+sn_f1:          ldab    A_R,x
+                mul
+                rts
+
+; al_choose: the alien's next move (X): now and then a dive at you,
+; firing; else a loop somewhere new, at its own speed ahead
+al_choose:      jsr     rnd
+                cmpa    #56
+                bcc     ac_f1
+                ldaa    #-40            ; (a dive)
+                staa    A_V,x
+                ldaa    #50
+                staa    A_T,x
+                ldaa    #8
+                staa    A_FI,x
+                rts
+ac_f1:          jsr     rnd
+                anda    #47
+                adda    #16
+                staa    A_V,x
+                jsr     rnd
+                anda    #31
+                suba    #16
+                staa    A_CX,x
+                jsr     rnd
+                anda    #15
+                adda    #10
+                staa    A_CH,x
+                jsr     rnd
+                anda    #15
+                adda    #10
+                staa    A_R,x
+                jsr     rnd
+                anda    #63
+                adda    #60
+                staa    A_T,x
+                rts
+
+; al_spawn: the alien (X) far ahead
+al_spawn:       ldaa    #$FF
+                staa    A_ON,x
+                clr     A_BK,x
+                jsr     rnd
+                anda    #3
+                clrb
+                std     A_NZ,x
+                jsr     rnd
+                staa    A_PH,x
+                jsr     rnd
+                anda    #63
+                adda    #60
+                staa    A_FI,x
+                jmp     ac_f1
+
+; as_fire: a shot from the alien (sp_op) at where you are, if one's free
+as_fire:        ldx     #sp_as
+                ldab    #NAS
+af_b1:          tst     S_ON,x
+                beq     af_f1
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     af_b1
+                rts
+af_f1:          stx     sp_sp
+                ldx     sp_op
+                ldd     A_NZ,x
+                std     sp_t
+                ldaa    A_X,x
+                staa    sp_px
+                ldaa    A_H,x
+                staa    sp_ph
+                ldx     sp_sp
+                ldaa    #$FF
+                staa    S_ON,x
+                ldd     sp_t
+                std     S_NZ,x
+                ldaa    sp_px
+                staa    S_X,x
+                ldaa    sp_ph
+                staa    S_H,x
+                ldab    #64             ; (its frames to you: 2 steps a
+                subb    sp_t            ; ... frame)
+                lsrb
+                stab    sp_dv
+                ldaa    sp_shx          ; (across a frame: to you)
+                suba    sp_px
+                jsr     sdiv
+                ldx     sp_sp
+                staa    S_DX,x
+                ldaa    #SHIP_HT        ; (height a frame)
+                suba    sp_ph
+                jsr     sdiv
+                ldx     sp_sp
+                staa    S_DH,x
+                rts
+
+; sdiv: A (signed) / sp_dv (1-32), toward 0; X kept
+sdiv:           staa    sp_sg
+                bpl     sd_f1
+                nega
+sd_f1:          clrb
+sd_b1:          cmpa    sp_dv
+                bcs     sd_f2
+                suba    sp_dv
+                incb
+                bra     sd_b1
+sd_f2:          tba
+                tst     sp_sg
+                bpl     sd_r
+                nega
+sd_r:           rts
+
+; as_move: the aliens' shots on; one reaching you where you are: a crash
+as_move:        ldx     #sp_as
+                ldab    #NAS
+                stab    sp_cnt
+sm_b1:          tst     S_ON,x
+                beq     sm_nx
+                ldd     S_NZ,x
+                addd    #512
+                std     S_NZ,x
+                ldab    S_X,x
+                addb    S_DX,x
+                stab    S_X,x
+                ldab    S_H,x
+                addb    S_DH,x
+                stab    S_H,x
+                cmpa    #64
+                bcs     sm_nx
+                clr     S_ON,x          ; (here: on you?)
+                ldaa    S_X,x
+                suba    sp_shx
+                bpl     sm_f1
+                nega
+sm_f1:          cmpa    #12
+                bcc     sm_nx
+                jmp     crash
+sm_nx:          ldab    #SH_SZ
+                abx
+                dec     sp_cnt
+                bne     sm_b1
+                rts
+
+; ps_fire: a shot from your ship, if one's free
+ps_fire:        ldx     #sp_ps
+                ldab    #NPS
+pf_b1:          tst     S_ON,x
+                beq     pf_f1
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     pf_b1
+                rts
+pf_f1:          ldaa    #$FF
+                staa    S_ON,x
+                ldd     #63*256
+                std     S_NZ,x
+                ldaa    sp_shx
+                staa    S_X,x
+                ldaa    #SHIP_HT
+                staa    S_H,x
+                ldaa    #10
+                staa    sp_fcd
+                rts
+
+; ps_move: your shots on, into the screen (3 steps a frame) as far as
+; nearness PS_RANGE (an alien farther off must be chased down); one that
+; meets an alien (nearness within 4, across within 14) shoots it down
+PS_RANGE        equ     20
+ps_move:        ldx     #sp_ps
+                ldab    #NPS
+                stab    sp_cnt
+pm_b1:          stx     sp_sp
+                tst     S_ON,x
+                beq     pm_nx
+                ldd     S_NZ,x
+                subd    #3*256
+                cmpa    #PS_RANGE
+                bcc     pm_f1
+                clr     S_ON,x          ; (out of range)
+                bra     pm_nx
+pm_f1:          std     S_NZ,x
+                ldx     #sp_al          ; (an alien there?)
+                ldab    #NAL
+                stab    sp_cnt2
+pm_b2:          tst     A_ON,x
+                beq     pm_n2
+                ldaa    A_NZ,x
+                pshx
+                ldx     sp_sp
+                suba    S_NZ,x
+                pulx
+                bpl     pm_f2
+                nega
+pm_f2:          cmpa    #4
+                bhi     pm_n2
+                ldaa    A_X,x
+                pshx
+                ldx     sp_sp
+                suba    S_X,x
+                pulx
+                bpl     pm_f3
+                nega
+pm_f3:          cmpa    #14
+                bcc     pm_n2
+                clr     A_ON,x          ; (hit: shot down)
+                clr     A_BK,x
+                clr     A_LV,x
+                dec     sp_wleft
+                dec     sp_lleft
+                ldd     sp_score
+                addd    #100
+                std     sp_score
+                ldx     sp_sp
+                clr     S_ON,x
+                bra     pm_nx
+pm_n2:          ldab    #AL_SZ
+                abx
+                dec     sp_cnt2
+                bne     pm_b2
+pm_nx:          ldx     sp_sp
+                ldab    #SH_SZ
+                abx
+                dec     sp_cnt
+                bne     pm_b1
+                rts
+
+; crash: a ship lost; the sky flashes a second, then a new round (or the
+; game's over)
+crash:          dec     sp_ships
+                ldaa    #60
                 staa    sp_crash
-                clr     sp_aon
                 ldd     #0
                 std     sp_speed
                 rts
-mv_past:        clr     sp_aon          ; (it zips past)
-                ldaa    #120
-                staa    sp_atm
-mv_r:           rts
 
-; new_round: the ship in the middle, standing; an alien far off
+; --------------------------------------------------------- rounds, waves
+; new_game: three ships, level 1
+new_game:       ldd     #0
+                std     sp_score
+                ldaa    #3
+                staa    sp_ships
+                ldaa    #1
+                staa    sp_level
+                clr     sp_over
+                ldaa    #-1
+                staa    sp_wave
+                ldx     #sp_al          ; (no aliens yet)
+                ldab    #NAL*AL_SZ
+ng_b1:          clr     0,x
+                inx
+                decb
+                bne     ng_b1
+; new_level: its quota (2 waves of 3, from level 2 on 3), the first wave
+new_level:      ldaa    #6
+                ldab    sp_level
+                cmpb    #1
+                beq     nl_f1
+                ldaa    #9
+nl_f1:          staa    sp_lleft
+                clr     sp_vic
+                bsr     new_round
+; next_wave: three aliens, the ground in the wave's color
+next_wave:      inc     sp_wave
+                ldab    sp_wave
+                andb    #3
+                aslb
+                ldx     #wave_col
+                abx
+                ldaa    0,x
+                staa    sp_modes+1
+                ldaa    1,x
+                staa    sp_gcol
+                ldaa    #NAL
+                staa    sp_wleft
+                ldx     #sp_al
+                ldab    #NAL
+                stab    sp_cnt
+nw_b1:          ldaa    #$FF
+                staa    A_LV,x
+                stx     sp_op
+                jsr     al_spawn
+                ldx     sp_op
+                ldab    #AL_SZ
+                abx
+                dec     sp_cnt
+                bne     nw_b1
+                ldx     #s_wave
+                jsr     message
+                ldaa    sp_wave
+                adda    #'1'
+                ldx     #SCORE+5
+                jmp     chr
+; new_round: the ship in the middle, standing; no shots; the wave's aliens
+; still to be shot down far ahead
 new_round:      ldaa    #(128-SHIP_W)/2
                 staa    sp_sx
                 ldd     #0
                 std     sp_speed
-; alien_new: an alien far ahead
-alien_new:      ldaa    #$FF
-                staa    sp_aon
-                ldd     #0
-                std     sp_az
-                jsr     rnd
-                anda    #63
-                suba    #32
-                staa    sp_awx
-                jsr     rnd
-                anda    #31
-                adda    #4
-                staa    sp_awy
-; alien_steer: the alien's new aims: its speed ahead (48-111, or now and
-; then -48: it turns on you), a place across and a height, for 40-103
-; frames
-alien_steer:    jsr     rnd
-                anda    #63
-                adda    #48
-                staa    sp_ava
-                jsr     rnd
-                cmpa    #24
-                bcc     as_f1
-                ldaa    #-48
-                staa    sp_ava
-as_f1:          jsr     rnd
-                anda    #63
-                suba    #32
-                staa    sp_atx
-                jsr     rnd
-                anda    #31
-                adda    #4
-                staa    sp_aty
-                jsr     rnd
-                anda    #63
-                adda    #40
-                staa    sp_ait
+                clr     sp_crash
+                clr     sp_fcd
+                ldx     #sp_ps
+                ldab    #NPS+NAS
+nr_b1:          clr     S_ON,x
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     nr_b1
+                ldx     #sp_al
+                ldab    #NAL
+                stab    sp_cnt
+nr_b2:          stx     sp_op
+                tst     A_LV,x
+                beq     nr_f1
+                jsr     al_spawn
+nr_f1:          ldx     sp_op
+                ldab    #AL_SZ
+                abx
+                dec     sp_cnt
+                bne     nr_b2
                 rts
 
-; victory: the level's end.  1: the ship speeds up on its own; 2: it pulls
-; away, shrinking a size every 8 frames, drifting to the middle; 3: at its
-; smallest it swoops up, faster and faster, off the top; 4: a pause, then
-; a new round.
+; ------------------------------------------------------------- the status
+; status: "SCORE 00000   SHIPS 3   LEFT 6", or a message for a while
+status:         tst     sp_msgt
+                beq     st_f1
+                dec     sp_msgt
+                bne     st_r
+                ldx     #SCORE          ; (the message done: the line again)
+                ldd     #s_stat
+                jsr     text
+st_f1:          ldx     #SCORE+6
+                ldd     sp_score
+                jsr     num5
+                ldx     #SCORE+20
+                ldaa    sp_ships
+                adda    #'0'
+                jsr     chr
+                ldx     #SCORE+29
+                ldaa    sp_lleft
+                adda    #'0'
+                jmp     chr
+st_r:           rts
+; message: the line at X shown for 2 seconds
+message:        stx     sp_t
+                ldd     sp_t
+                ldx     #SCORE
+                jsr     text
+                ldaa    #120
+                tst     sp_over
+                beq     ms_f1
+                ldaa    #180
+ms_f1:          staa    sp_msgt
+                rts
+; num5: D (0-65535) as 5 digits at X; num3: as 3
+num5:           std     sp_v
+                ldd     #10000
+                bsr     digit
+                ldd     #1000
+                bsr     digit
+                bra     n3_f1
+num3:           std     sp_v
+n3_f1:          ldd     #100
+                bsr     digit
+                ldd     #10
+                bsr     digit
+                ldd     #1
+digit:          std     sp_dd
+                ldaa    #'0'-1
+                staa    sp_c
+                ldd     sp_v
+dg_b1:          inc     sp_c
+                subd    sp_dd
+                bcc     dg_b1
+                addd    sp_dd
+                std     sp_v
+                ldaa    sp_c
+                jmp     chr
+s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
+                fcb     0
+s_wave:         fcc     "WAVE 1                          "
+                fcb     0
+s_over:         fcc     "GAME OVER                       "
+                fcb     0
+s_max:          fcc     "TOP SPEED 000                   "
+                fcb     0
+
+; ---------------------------------------------------------- the level end
+; vic_start: the level's end: no aliens or shots left on screen
+vic_start:      ldaa    #1
+                staa    sp_vic
+                clr     sp_vt
+                ldx     #sp_al
+                ldab    #NAL
+vs_b1:          clr     A_ON,x
+                clr     A_BK,x
+                pshb
+                ldab    #AL_SZ
+                abx
+                pulb
+                decb
+                bne     vs_b1
+                ldx     #sp_ps
+                ldab    #NPS+NAS
+vs_b2:          clr     S_ON,x
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     vs_b2
+                rts
+
+; victory: 1: the ship speeds up on its own; 2: it pulls away, shrinking a
+; size every 8 frames, drifting to the middle; 3: at its smallest it
+; swoops up, faster and faster, off the top; 4: a pause, then the next
+; level
 victory:        ldaa    sp_vic
                 cmpa    #1
                 bne     vi_2
@@ -870,19 +1393,15 @@ vi_1a:          inc     sp_vt
                 cmpa    #40
                 bcs     vi_r
                 ldaa    #SHIP_Y         ; (to 2: the ship's place now an
-                ldab    #32             ; ... object's, to erase)
+                ldab    #32             ; ... object's, wiped by hand)
                 mul
                 addd    #SCREEN
                 std     sp_t
-                ldab    sp_sx
-                lsrb
-                lsrb
-                clra
-                addd    sp_t
-                std     sp_sst
-                ldd     #(11<<8)|SHIP_H
-                std     sp_sst+2
-                ldaa    #4
+                ldaa    sp_sxd
+                cmpa    #$FF
+                beq     vi_1b
+                jsr     ship_wipe
+vi_1b:          ldaa    #4
                 staa    sp_vk
                 ldaa    sp_sx
                 adda    #SHIP_W/2
@@ -938,10 +1457,10 @@ vi_4:           inc     sp_vt           ; 4: a pause
                 ldaa    sp_vt
                 cmpa    #90
                 bcs     vi_r
-                clr     sp_vic
-                jmp     new_round
+                inc     sp_level
+                jmp     new_level
 
-; rnd: A = a pseudo-random byte (an 8-bit LFSR)
+; rnd: A = a pseudo-random byte (an 8-bit LFSR); B, X kept
 rnd:            ldaa    sp_rnd
                 bne     rn_f1
                 inca
@@ -951,53 +1470,9 @@ rn_f1:          lsla
 rn_f2:          staa    sp_rnd
                 rts
 
-#include "ground_spr.inc"
-
-; -------------------------------------------------------------- the score
-; score: the score line's fields: speed, ground mode, color, CSS
-;   "SPEED +000  SG4  COLOR 0  CSS 0 "
-score:          ldx     #SCORE+6
-                ldaa    #'+'
-                ldab    sp_speed
-                bpl     sc_f1
-                ldaa    #'-'
-sc_f1:          bsr     chr
-                ldd     sp_speed        ; (|speed|)
-                bpl     sc_f2
-                coma
-                comb
-                addd    #1
-sc_f2:          ldaa    #'0'-1          ; (hundreds)
-sc_b1:          inca
-                subb    #100
-                bcc     sc_b1
-                addb    #100
-                bsr     chr
-                ldaa    #'0'-1          ; (tens)
-sc_b2:          inca
-                subb    #10
-                bcc     sc_b2
-                addb    #10+'0'
-                bsr     chr
-                tba
-                bsr     chr
-                ldx     #SCORE+14
-                ldaa    #'4'
-                tst     sp_sg6
-                beq     sc_f3
-                ldaa    #'6'
-sc_f3:          bsr     chr
-                ldx     #SCORE+23
-                ldaa    sp_color
-                adda    #'0'
-                bsr     chr
-                ldx     #SCORE+30
-                ldaa    #'0'
-                tst     sp_css
-                beq     sc_f4
-                inca
-sc_f4:
-; chr: the character A at X (6847 internal, dark on green); X on
+; ------------------------------------------------------------- the text
+; chr: the character A at X (6847 internal; sp_inv: $40 dark on green, 0
+; light on dark); X on
 chr:            anda    #$3F
                 oraa    sp_inv
                 staa    0,x
@@ -1015,8 +1490,6 @@ tx_b1:          stx     sp_t
                 bsr     chr
                 bra     tx_b1
 tx_end:         rts
-s_score:        fcc     "SPEED +000  SG4  COLOR 0  CSS 0 "
-                fcb     0
 s_cal:          fcc     "PUT THE PICTURE IN PLACE:       "
                 fcc     "A S  UP, DOWN A SCANLINE        "
                 fcc     "W Z  EARLIER, LATER A CPU CYCLE "
@@ -1026,9 +1499,9 @@ s_cal:          fcc     "PUT THE PICTURE IN PLACE:       "
                 fcb     0
 
 ; ------------------------------------------------------------ the pictures
-; cal_pic: the CG6 band in BUF: a box edged in red, striped green and
+; cal_pic: the CG6 band: a box edged in red, striped green and
 ; yellow a scanline at a time (shown in the wrong mode the stripes coarsen)
-cal_pic:        ldx     #BUF
+cal_pic:        ldx     #SCREEN
                 clrb
 cp_b1:          ldaa    #$FF            ; (top and bottom: red)
                 tstb
@@ -1060,15 +1533,34 @@ cp_f2:          incb
                 cmpb    #TOP_LINES
                 bne     cp_b1
                 rts
-; fill32x: X: 32 bytes of A (B lost); X on
-fill32x:        ldab    #32
+; fill32x: X: 32 bytes of A (B lost); X on.  The pictures are drawn
+; straight to the screen with the interrupts on (a missed event would lose
+; the picture's place), so the ROM's hook, a JMP in the CG6 band ($4206),
+; is stepped around.
+fill32x:        cpx     #SCR_HOOK&$FFE0
+                beq     fx_hook
+                ldab    #32
 fx_b1:          staa    0,x
                 inx
                 decb
                 bne     fx_b1
                 rts
-; play_pic: the CG6 band in BUF: blue sky down to a yellow horizon
-play_pic:       ldx     #BUF
+fx_hook:        ldab    #SCR_HOOK&$1F   ; (the hook's row: up to it,
+fx_b2:          staa    0,x             ; ... past it)
+                inx
+                decb
+                bne     fx_b2
+                inx
+                inx
+                inx
+                ldab    #32-3-(SCR_HOOK&$1F)
+fx_b3:          staa    0,x
+                inx
+                decb
+                bne     fx_b3
+                rts
+; play_pic: the CG6 band: blue sky down to a yellow horizon
+play_pic:       ldx     #SCREEN
                 clrb
 pp_b1:          ldaa    #$AA            ; (the sky: blue)
                 cmpb    #HORIZON
@@ -1085,25 +1577,6 @@ pp_f1:          pshb
                 bne     pp_b1
                 rts
 
-; show: BUF to the CG6 band, around the ROM's hook (interrupts on: a
-; missed event would lose the picture's place)
-show:           ldx     #BUF            ; up to the hook
-                stx     sp_src
-                ldx     #SCREEN
-                stx     sp_dst
-                ldd     sp_hook
-                subd    #SCREEN
-                std     sp_n2
-                bsr     cpy
-                ldd     sp_src          ; past it
-                addd    #3
-                std     sp_src
-                ldd     sp_dst
-                addd    #3
-                std     sp_dst
-                ldd     #SCREEN+TOP_LINES*32
-                subd    sp_dst
-                std     sp_n2
 ; cpy: sp_n2 bytes from sp_src to sp_dst
 cpy:            ldd     sp_n2
                 beq     cy_r
@@ -1140,7 +1613,7 @@ pr_up:          ldaa    sp_c            ; (up)
                 staa    sp_kprev
 pr_no:          clc
                 rts
-; keydn: Z set if key A ('@'-'_') is down
+; keydn: Z set if key A ('0'-'?' or '@'-'_') is down
 keydn:          psha
                 anda    #7              ; (its column: that strobe low)
                 tab
@@ -1153,10 +1626,13 @@ kd_b1:          tstb
                 bra     kd_b1
 kd_f1:          staa    P1DAT
                 pula
-                lsra                    ; (its row: that bit)
+                lsra                    ; (its row: that bit: '@'-'_' rows
+                lsra                    ; ... 0-3, '0'-'?' rows 4-5)
                 lsra
-                lsra
-                anda    #3
+                cmpa    #8
+                bcc     kd_f3
+                adda    #4+8-6
+kd_f3:          suba    #8
                 tab
                 ldaa    #1
 kd_b2:          tstb
@@ -1172,36 +1648,25 @@ kd_f2:          anda    KBD
 
 #include "input.asm"
 
-                if      * > BUF
-                error   "the code runs into BUF"
-                endif
-                if      BUF+TOP_LINES*32 > ISR
-                error   "BUF runs into the ISR"
+                if      * > ISR
+                error   "the code runs into the ISR"
                 endif
 
                 org     BSS
 sp_phase        rmb     1               ; the next event: 0 top, 1 ground,
-                                        ; ... 2 score line, 3 border
+                                        ; ... 2 status line, 3 border
 sp_frame        rmb     1               ; frames (the top events)
+sp_low          rmb     1               ; ground events (the beam leaves CG6)
+sp_lw           rmb     1
 sp_modes        rmb     4               ; each band's mode
 sp_held         rmb     1               ; frames a key has been held
-sp_kprev        rmb     1               ; G K X C R V down last time
-sp_sg6          rmb     1               ; $FF: the ground in SG6
-sp_css          rmb     1               ; $FF: CSS on the ground band
-sp_color        rmb     1               ; the ground's color (0-7)
-sp_speed        rmb     2
-sp_pos          rmb     2
-sp_bits         rmb     4               ; ground: lit block rows
-sp_hook         rmb     2
-sp_t            rmb     2
-sp_s            rmb     2
-sp_c            rmb     1
-sp_n            rmb     1
-sp_n2           rmb     2
-sp_src          rmb     2
-sp_dst          rmb     2
-sp_road         rmb     1               ; $FF: the bands in a road
-sp_fm           rmb     1               ; ground: a cell's block bits,
+sp_kprev        rmb     1               ; V C down last time
+sp_speed        rmb     2               ; your speed (ground units a frame)
+sp_maxsp        rmb     2               ; ... its top
+sp_pos          rmb     2               ; the ground's place
+sp_gcol         rmb     1               ; the ground's color bits ($80/$C0)
+sp_bits         rmb     2               ; ground: lit block rows
+sp_fm           rmb     1               ; ... a cell's block bits,
 sp_dp           rmb     2               ; ... the road's descriptors,
 sp_scr          rmb     2               ; ... the screen,
 sp_full         rmb     1               ; ... a cell wholly in the road,
@@ -1209,34 +1674,55 @@ sp_cb           rmb     1               ; ... a black cell,
 sp_rb           rmb     1               ; ... the row's lit blocks,
 sp_nb           rmb     1               ; ... black cells a side,
 sp_ne           rmb     1               ; ... edge cells a side
+sp_hook         rmb     2
+sp_t            rmb     2
+sp_s            rmb     2
+sp_c            rmb     1
+sp_c2           rmb     1
+sp_n            rmb     1
+sp_n2           rmb     2
+sp_src          rmb     2
+sp_dst          rmb     2
 sp_inv          rmb     1               ; chr: $40 dark on green, 0 inverse
-sp_low          rmb     1               ; ground events (the beam leaves CG6)
-sp_lw           rmb     1
 sp_jmp          rmb     3               ; JMP to a sprite's code
 sp_sx           rmb     1               ; the ship's x (pixels)
-sp_az           rmb     2               ; the alien: nearness (8.8 steps, 0-63)
-sp_awx          rmb     1               ; ... across (signed)
-sp_awy          rmb     1               ; ... height
-sp_ava          rmb     1               ; ... its own speed ahead (signed)
-sp_atx          rmb     1               ; ... its aims: across,
-sp_aty          rmb     1               ; ... height,
-sp_ait          rmb     1               ; ... frames till new ones
-sp_aon          rmb     1               ; ... $FF: in play
-sp_atm          rmb     1               ; ... frames till it's back
-sp_ast          rmb     4               ; ... its place drawn
+sp_sxd          rmb     1               ; ... where drawn ($FF: not)
+sp_shx          rmb     1               ; ... across, as the aliens count it
+sp_xr           rmb     2               ; ... its range: least, most x
+sp_fcd          rmb     1               ; frames till you can fire again
+sp_al           rmb     NAL*AL_SZ       ; the aliens
+sp_ps           rmb     NPS*SH_SZ       ; your shots
+sp_as           rmb     NAS*SH_SZ       ; ... theirs (after yours)
 sp_sst          rmb     4               ; the ship's place drawn (leaving)
-sp_crash        rmb     1               ; frames of a crash left
-sp_vic          rmb     1               ; the level's end: its stage (0: none)
-sp_vt           rmb     1               ; ... frames into it
-sp_vk           rmb     1               ; ... the ship's size,
-sp_vx           rmb     1               ; ... middle across,
-sp_vy           rmb     1               ; ... and down
+sp_cnt          rmb     1               ; loops
+sp_cnt2         rmb     1
+sp_op           rmb     2               ; ... an object
+sp_sp           rmb     2               ; ... a shot
+sp_sg           rmb     1               ; a sign
+sp_dv           rmb     1               ; sdiv's divisor
+sp_px           rmb     1               ; project: across,
+sp_ph           rmb     1               ; ... height,
+sp_rc           rmb     1               ; ... 256 / distance
 sp_od           rmb     2               ; obj_draw: the sprite,
 sp_ok           rmb     1               ; ... its size,
 sp_ocx          rmb     1               ; ... middle,
 sp_ocy          rmb     1
 sp_ox           rmb     1               ; ... left,
-sp_oh           rmb     1               ; ... height
 sp_os           rmb     2               ; ... the place
+sp_crash        rmb     1               ; frames of a crash left
+sp_over         rmb     1               ; frames of "game over" left
+sp_vic          rmb     1               ; the level's end: its stage (0: none)
+sp_vt           rmb     1               ; ... frames into it
+sp_vk           rmb     1               ; ... the ship's size,
+sp_vx           rmb     1               ; ... middle across,
+sp_vy           rmb     1               ; ... and down
+sp_score        rmb     2
+sp_ships        rmb     1
+sp_level        rmb     1
+sp_wave         rmb     1               ; waves begun (from 0)
+sp_wleft        rmb     1               ; aliens left: this wave,
+sp_lleft        rmb     1               ; ... this level
+sp_msgt         rmb     1               ; frames the message has left
+sp_v            rmb     2               ; num5
+sp_dd           rmb     2
 sp_rnd          rmb     1
-sp_xr           rmb     2               ; the ship's range: least, most x
