@@ -16,9 +16,11 @@ byte), moving X on by 224 every 7 rows.  Uses A, B, X.
         and 32x16 as it approaches; bytes all sky are skipped (the program
         erases the alien's old place first).
 
-And the approach: an alien's depth step 0-63, far to near: its size, the
-scale of its sideways offset (256 / distance), and the scanline of its
-middle.
+  sh    the ship again at the alien's five sizes (skipping sky), for the
+        end of a level, as it pulls away.
+
+And the approach: an alien's nearness step 0-63, far to near: its size
+and the scale of its offsets (256 / distance).
 
     python3 tools/bigspr.py > bench/ground_spr.inc
 """
@@ -135,6 +137,25 @@ print("ship_tab:       fdb     ship_s0,ship_s1,ship_s2,ship_s3")
 print(f"SHIP_W          equ     {len(ship[0])}            ; pixels, with its sky columns")
 print(f"SHIP_H          equ     {len(ship)}")
 
+def sized(name, img):
+    """name0-4: img at each of SIZES (sky bytes skipped), its tables, and
+    name_desc: fdb name_tab, name_w, name_wb, name_h"""
+    for k, w in enumerate(SIZES):
+        sim = scale(img, w, w // 2)
+        wb = w // 4 + 1
+        for s in range(4):
+            compile_(f"{name}{k}_s{s}", shifted(sim, s, wb), True)
+    print(f"{name}_tab:")
+    for k in range(len(SIZES)):
+        print("                fdb     " + ",".join(f"{name}{k}_s{s}" for s in range(4)))
+    print(f"{name}_w:" + " " * (15 - len(name) - 3) + "fcb     " + ",".join(str(w) for w in SIZES))
+    print(f"{name}_wb:" + " " * (15 - len(name) - 4) + "fcb     " + ",".join(str(w // 4 + 1) for w in SIZES))
+    print(f"{name}_h:" + " " * (15 - len(name) - 3) + "fcb     " + ",".join(str(w // 2) for w in SIZES))
+    print(f"{name}_desc:" + " " * max(1, 15 - len(name) - 6) + f"fdb     {name}_tab,{name}_w,{name}_wb,{name}_h")
+
+
+sized("sh", full(SHIP))         # the ship pulling away (the level's end)
+
 alien = full(ALIEN)
 for k, w in enumerate(SIZES):
     img = scale(alien, w, w // 2)
@@ -148,15 +169,15 @@ print("al_w:           fcb     " + ",".join(str(w) for w in SIZES) + "     ; pix
 print("al_wb:          fcb     " + ",".join(str(w // 4 + 1) for w in SIZES) + "     ; bytes stored")
 print("al_h:           fcb     " + ",".join(str(w // 2) for w in SIZES))
 
+print("al_desc:        fdb     al_tab,al_w,al_wb,al_h")
 # the approach: distance 4 (far) to 1 (near); width 32 / distance
-size, recip, ymid = [], [], []
+size, recip = [], []
 for z in range(64):
     d = 4 - 3 * z / 63
     w = 32 / d
     size.append(min(range(len(SIZES)), key=lambda k: abs(SIZES[k] - w)))
     recip.append(min(255, round(256 / d)))
-    ymid.append(round(100 - 30 / d))
-for name, t in (("pz_size", size), ("pz_recip", recip), ("pz_y", ymid)):
+for name, t in (("pz_size", size), ("pz_recip", recip)):
     print(f"{name}:")
     for i in range(0, 64, 16):
         print("                fcb     " + ",".join(str(v) for v in t[i:i + 16]))
