@@ -2,11 +2,11 @@
 ship_s0:
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$A96A
-                std     2,x
                 ldd     #$AAAA
-                std     4,x
+                std     2,x
                 ldd     #$A96A
+                std     4,x
+                ldd     #$AAAA
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -14,11 +14,11 @@ ship_s0:
                 staa    10,x
                 ldd     #$AAAA
                 std     32,x
-                ldd     #$A95A
-                std     34,x
                 ldd     #$AAAA
+                std     34,x
+                ldd     #$A96A
                 std     36,x
-                ldd     #$A56A
+                ldd     #$AAAA
                 std     38,x
                 ldd     #$AAAA
                 std     40,x
@@ -26,11 +26,11 @@ ship_s0:
                 staa    42,x
                 ldd     #$AAAA
                 std     64,x
-                ldd     #$AA56
-                std     66,x
                 ldd     #$AAAA
+                std     66,x
+                ldd     #$A55A
                 std     68,x
-                ldd     #$95AA
+                ldd     #$AAAA
                 std     70,x
                 ldd     #$AAAA
                 std     72,x
@@ -38,11 +38,11 @@ ship_s0:
                 staa    74,x
                 ldd     #$AAAA
                 std     96,x
-                ldd     #$AA56
+                ldd     #$AAAA
                 std     98,x
-                ldd     #$A55A
+                ldd     #$9006
                 std     100,x
-                ldd     #$95AA
+                ldd     #$AAAA
                 std     102,x
                 ldd     #$AAAA
                 std     104,x
@@ -50,11 +50,11 @@ ship_s0:
                 staa    106,x
                 ldd     #$AAAA
                 std     128,x
-                ldd     #$AA95
+                ldd     #$AAA9
                 std     130,x
-                ldd     #$9006
+                ldd     #$4001
                 std     132,x
-                ldd     #$56AA
+                ldd     #$6AAA
                 std     134,x
                 ldd     #$AAAA
                 std     136,x
@@ -72,99 +72,99 @@ ship_s0:
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
-                ldd     #$AA5A
+                ldd     #$AAAA
                 std     192,x
-                ldd     #$AA95
+                ldd     #$A955
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$56AA
+                ldd     #$556A
                 std     198,x
-                ldd     #$A5AA
+                ldd     #$AAAA
                 std     200,x
                 ldaa    #$AA
                 staa    202,x
                 ldab    #224
                 abx
-                ldd     #$AA55
+                ldd     #$AAAA
                 std     0,x
-                ldd     #$AA95
+                ldd     #$A540
                 std     2,x
-                ldd     #$5555
+                ldd     #$1554
                 std     4,x
-                ldd     #$56AA
+                ldd     #$015A
                 std     6,x
-                ldd     #$55AA
+                ldd     #$AAAA
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AA55
+                ldd     #$AAAA
                 std     32,x
-                ldd     #$5A95
+                ldd     #$953F
                 std     34,x
-                ldd     #$5555
+                ldd     #$C553
                 std     36,x
-                ldd     #$56A5
+                ldd     #$FC56
                 std     38,x
-                ldd     #$55AA
+                ldd     #$AAAA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AA95
+                ldd     #$AAA9
                 std     64,x
-                ldd     #$5550
+                ldd     #$5535
                 std     66,x
-                ldd     #$0550
+                ldd     #$C553
                 std     68,x
-                ldd     #$0555
+                ldd     #$5C55
                 std     70,x
-                ldd     #$56AA
+                ldd     #$6AAA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
-                ldd     #$AAA9
+                ldd     #$AA95
                 std     96,x
-                ldd     #$5553
+                ldd     #$5535
                 std     98,x
                 ldd     #$C553
                 std     100,x
-                ldd     #$C555
+                ldd     #$5C55
                 std     102,x
-                ldd     #$6AAA
+                ldd     #$56AA
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
-                ldd     #$AAAA
+                ldd     #$AA55
                 std     128,x
-                ldd     #$9553
+                ldd     #$553F
                 std     130,x
                 ldd     #$C553
                 std     132,x
-                ldd     #$C556
+                ldd     #$FC55
                 std     134,x
-                ldd     #$AAAA
+                ldd     #$55AA
                 std     136,x
                 ldaa    #$AA
                 staa    138,x
-                ldd     #$AAAA
+                ldd     #$AA55
                 std     160,x
-                ldd     #$A950
+                ldd     #$5540
                 std     162,x
-                ldd     #$0550
+                ldd     #$1554
                 std     164,x
-                ldd     #$056A
+                ldd     #$0155
                 std     166,x
-                ldd     #$AAAA
+                ldd     #$55AA
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
                 ldd     #$AAAA
                 std     192,x
-                ldd     #$AA95
+                ldd     #$A955
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$56AA
+                ldd     #$556A
                 std     198,x
                 ldd     #$AAAA
                 std     200,x
@@ -174,11 +174,11 @@ ship_s0:
                 abx
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$AAA5
+                ldd     #$AA95
                 std     2,x
                 ldd     #$5555
                 std     4,x
-                ldd     #$5AAA
+                ldd     #$56AA
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -200,11 +200,11 @@ ship_s0:
 ship_s1:
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$AA5A
-                std     2,x
                 ldd     #$AAAA
-                std     4,x
+                std     2,x
                 ldd     #$AA5A
+                std     4,x
+                ldd     #$AAAA
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -212,11 +212,11 @@ ship_s1:
                 staa    10,x
                 ldd     #$AAAA
                 std     32,x
-                ldd     #$AA56
-                std     34,x
                 ldd     #$AAAA
+                std     34,x
+                ldd     #$AA5A
                 std     36,x
-                ldd     #$A95A
+                ldd     #$AAAA
                 std     38,x
                 ldd     #$AAAA
                 std     40,x
@@ -224,11 +224,11 @@ ship_s1:
                 staa    42,x
                 ldd     #$AAAA
                 std     64,x
-                ldd     #$AA95
-                std     66,x
                 ldd     #$AAAA
+                std     66,x
+                ldd     #$A956
                 std     68,x
-                ldd     #$A56A
+                ldd     #$AAAA
                 std     70,x
                 ldd     #$AAAA
                 std     72,x
@@ -236,11 +236,11 @@ ship_s1:
                 staa    74,x
                 ldd     #$AAAA
                 std     96,x
-                ldd     #$AA95
+                ldd     #$AAAA
                 std     98,x
-                ldd     #$A956
+                ldd     #$A401
                 std     100,x
-                ldd     #$A56A
+                ldd     #$AAAA
                 std     102,x
                 ldd     #$AAAA
                 std     104,x
@@ -248,11 +248,11 @@ ship_s1:
                 staa    106,x
                 ldd     #$AAAA
                 std     128,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     130,x
-                ldd     #$6401
+                ldd     #$5000
                 std     132,x
-                ldd     #$95AA
+                ldd     #$5AAA
                 std     134,x
                 ldd     #$AAAA
                 std     136,x
@@ -270,99 +270,99 @@ ship_s1:
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
-                ldd     #$AA96
+                ldd     #$AAAA
                 std     192,x
-                ldd     #$AAA5
+                ldd     #$AA55
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$55AA
+                ldd     #$555A
                 std     198,x
-                ldd     #$A96A
+                ldd     #$AAAA
                 std     200,x
                 ldaa    #$AA
                 staa    202,x
                 ldab    #224
                 abx
-                ldd     #$AA95
+                ldd     #$AAAA
                 std     0,x
-                ldd     #$6AA5
+                ldd     #$A950
                 std     2,x
-                ldd     #$5555
+                ldd     #$0555
                 std     4,x
-                ldd     #$55AA
+                ldd     #$0056
                 std     6,x
-                ldd     #$956A
+                ldd     #$AAAA
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AA95
+                ldd     #$AAAA
                 std     32,x
-                ldd     #$56A5
+                ldd     #$A54F
                 std     34,x
-                ldd     #$5555
+                ldd     #$F154
                 std     36,x
-                ldd     #$55A9
+                ldd     #$FF15
                 std     38,x
-                ldd     #$556A
+                ldd     #$AAAA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     64,x
-                ldd     #$5554
+                ldd     #$554D
                 std     66,x
-                ldd     #$0154
+                ldd     #$7154
                 std     68,x
-                ldd     #$0155
+                ldd     #$D715
                 std     70,x
-                ldd     #$55AA
+                ldd     #$5AAA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
-                ldd     #$AAAA
+                ldd     #$AAA5
                 std     96,x
-                ldd     #$5554
+                ldd     #$554D
                 std     98,x
-                ldd     #$F154
+                ldd     #$7154
                 std     100,x
-                ldd     #$F155
+                ldd     #$D715
                 std     102,x
-                ldd     #$5AAA
+                ldd     #$55AA
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
-                ldd     #$AAAA
+                ldd     #$AA95
                 std     128,x
-                ldd     #$A554
+                ldd     #$554F
                 std     130,x
                 ldd     #$F154
                 std     132,x
-                ldd     #$F155
+                ldd     #$FF15
                 std     134,x
-                ldd     #$AAAA
+                ldd     #$556A
                 std     136,x
                 ldaa    #$AA
                 staa    138,x
-                ldd     #$AAAA
+                ldd     #$AA95
                 std     160,x
-                ldd     #$AA54
+                ldd     #$5550
                 std     162,x
-                ldd     #$0154
+                ldd     #$0555
                 std     164,x
-                ldd     #$015A
+                ldd     #$0055
                 std     166,x
-                ldd     #$AAAA
+                ldd     #$556A
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
                 ldd     #$AAAA
                 std     192,x
-                ldd     #$AAA5
+                ldd     #$AA55
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$55AA
+                ldd     #$555A
                 std     198,x
                 ldd     #$AAAA
                 std     200,x
@@ -372,11 +372,11 @@ ship_s1:
                 abx
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$AAA9
+                ldd     #$AAA5
                 std     2,x
                 ldd     #$5555
                 std     4,x
-                ldd     #$56AA
+                ldd     #$55AA
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -398,11 +398,11 @@ ship_s1:
 ship_s2:
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$AA96
-                std     2,x
                 ldd     #$AAAA
-                std     4,x
+                std     2,x
                 ldd     #$AA96
+                std     4,x
+                ldd     #$AAAA
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -410,11 +410,11 @@ ship_s2:
                 staa    10,x
                 ldd     #$AAAA
                 std     32,x
-                ldd     #$AA95
-                std     34,x
                 ldd     #$AAAA
+                std     34,x
+                ldd     #$AA96
                 std     36,x
-                ldd     #$AA56
+                ldd     #$AAAA
                 std     38,x
                 ldd     #$AAAA
                 std     40,x
@@ -422,11 +422,11 @@ ship_s2:
                 staa    42,x
                 ldd     #$AAAA
                 std     64,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     66,x
-                ldd     #$6AAA
+                ldd     #$AA55
                 std     68,x
-                ldd     #$A95A
+                ldd     #$AAAA
                 std     70,x
                 ldd     #$AAAA
                 std     72,x
@@ -434,11 +434,11 @@ ship_s2:
                 staa    74,x
                 ldd     #$AAAA
                 std     96,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     98,x
-                ldd     #$6A55
+                ldd     #$A900
                 std     100,x
-                ldd     #$A95A
+                ldd     #$6AAA
                 std     102,x
                 ldd     #$AAAA
                 std     104,x
@@ -446,11 +446,11 @@ ship_s2:
                 staa    106,x
                 ldd     #$AAAA
                 std     128,x
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     130,x
-                ldd     #$5900
+                ldd     #$9400
                 std     132,x
-                ldd     #$656A
+                ldd     #$16AA
                 std     134,x
                 ldd     #$AAAA
                 std     136,x
@@ -468,99 +468,99 @@ ship_s2:
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     192,x
-                ldd     #$AAA9
+                ldd     #$AA95
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$556A
+                ldd     #$5556
                 std     198,x
-                ldd     #$AA5A
+                ldd     #$AAAA
                 std     200,x
                 ldaa    #$AA
                 staa    202,x
                 ldab    #224
                 abx
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     0,x
-                ldd     #$5AA9
+                ldd     #$AA54
                 std     2,x
-                ldd     #$5555
+                ldd     #$0155
                 std     4,x
-                ldd     #$556A
+                ldd     #$4015
                 std     6,x
-                ldd     #$A55A
+                ldd     #$AAAA
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     32,x
-                ldd     #$55A9
+                ldd     #$A953
                 std     34,x
-                ldd     #$5555
+                ldd     #$FC55
                 std     36,x
-                ldd     #$556A
+                ldd     #$3FC5
                 std     38,x
-                ldd     #$555A
+                ldd     #$6AAA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     64,x
-                ldd     #$5555
+                ldd     #$9553
                 std     66,x
-                ldd     #$0055
+                ldd     #$5C55
                 std     68,x
-                ldd     #$0055
+                ldd     #$35C5
                 std     70,x
-                ldd     #$556A
+                ldd     #$56AA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
-                ldd     #$AAAA
+                ldd     #$AAA9
                 std     96,x
-                ldd     #$9555
+                ldd     #$5553
                 std     98,x
-                ldd     #$3C55
+                ldd     #$5C55
                 std     100,x
-                ldd     #$3C55
+                ldd     #$35C5
                 std     102,x
-                ldd     #$56AA
+                ldd     #$556A
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
-                ldd     #$AAAA
+                ldd     #$AAA5
                 std     128,x
-                ldd     #$A955
+                ldd     #$5553
                 std     130,x
-                ldd     #$3C55
+                ldd     #$FC55
                 std     132,x
-                ldd     #$3C55
+                ldd     #$3FC5
                 std     134,x
-                ldd     #$6AAA
+                ldd     #$555A
                 std     136,x
                 ldaa    #$AA
                 staa    138,x
-                ldd     #$AAAA
+                ldd     #$AAA5
                 std     160,x
-                ldd     #$AA95
+                ldd     #$5554
                 std     162,x
-                ldd     #$0055
+                ldd     #$0155
                 std     164,x
-                ldd     #$0056
+                ldd     #$4015
                 std     166,x
-                ldd     #$AAAA
+                ldd     #$555A
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
                 ldd     #$AAAA
                 std     192,x
-                ldd     #$AAA9
+                ldd     #$AA95
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$556A
+                ldd     #$5556
                 std     198,x
                 ldd     #$AAAA
                 std     200,x
@@ -570,11 +570,11 @@ ship_s2:
                 abx
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$AAAA
+                ldd     #$AAA9
                 std     2,x
                 ldd     #$5555
                 std     4,x
-                ldd     #$55AA
+                ldd     #$556A
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -596,11 +596,11 @@ ship_s2:
 ship_s3:
                 ldd     #$AAAA
                 std     0,x
-                ldd     #$AAA5
-                std     2,x
                 ldd     #$AAAA
-                std     4,x
+                std     2,x
                 ldd     #$AAA5
+                std     4,x
+                ldd     #$AAAA
                 std     6,x
                 ldd     #$AAAA
                 std     8,x
@@ -608,11 +608,11 @@ ship_s3:
                 staa    10,x
                 ldd     #$AAAA
                 std     32,x
-                ldd     #$AAA5
+                ldd     #$AAAA
                 std     34,x
-                ldd     #$6AAA
+                ldd     #$AAA5
                 std     36,x
-                ldd     #$AA95
+                ldd     #$AAAA
                 std     38,x
                 ldd     #$AAAA
                 std     40,x
@@ -620,11 +620,11 @@ ship_s3:
                 staa    42,x
                 ldd     #$AAAA
                 std     64,x
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     66,x
-                ldd     #$5AAA
+                ldd     #$AA95
                 std     68,x
-                ldd     #$AA56
+                ldd     #$6AAA
                 std     70,x
                 ldd     #$AAAA
                 std     72,x
@@ -632,11 +632,11 @@ ship_s3:
                 staa    74,x
                 ldd     #$AAAA
                 std     96,x
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     98,x
-                ldd     #$5A95
+                ldd     #$AA40
                 std     100,x
-                ldd     #$6A56
+                ldd     #$1AAA
                 std     102,x
                 ldd     #$AAAA
                 std     104,x
@@ -646,9 +646,9 @@ ship_s3:
                 std     128,x
                 ldd     #$AAAA
                 std     130,x
-                ldd     #$5640
+                ldd     #$A500
                 std     132,x
-                ldd     #$195A
+                ldd     #$05AA
                 std     134,x
                 ldd     #$AAAA
                 std     136,x
@@ -666,99 +666,99 @@ ship_s3:
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     192,x
-                ldd     #$6AAA
+                ldd     #$AAA5
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$555A
+                ldd     #$5555
                 std     198,x
-                ldd     #$AA96
+                ldd     #$AAAA
                 std     200,x
                 ldaa    #$AA
                 staa    202,x
                 ldab    #224
                 abx
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     0,x
-                ldd     #$56AA
+                ldd     #$AA95
                 std     2,x
-                ldd     #$5555
+                ldd     #$0055
                 std     4,x
-                ldd     #$555A
+                ldd     #$5005
                 std     6,x
-                ldd     #$A956
+                ldd     #$6AAA
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AAA9
+                ldd     #$AAAA
                 std     32,x
-                ldd     #$556A
+                ldd     #$AA54
                 std     34,x
-                ldd     #$5555
+                ldd     #$FF15
                 std     36,x
-                ldd     #$555A
+                ldd     #$4FF1
                 std     38,x
-                ldd     #$9556
+                ldd     #$5AAA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
                 ldd     #$AAAA
                 std     64,x
-                ldd     #$5555
+                ldd     #$A554
                 std     66,x
-                ldd     #$4015
+                ldd     #$D715
                 std     68,x
-                ldd     #$4015
+                ldd     #$4D71
                 std     70,x
-                ldd     #$555A
+                ldd     #$55AA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
                 ldd     #$AAAA
                 std     96,x
-                ldd     #$A555
+                ldd     #$5554
                 std     98,x
-                ldd     #$4F15
+                ldd     #$D715
                 std     100,x
-                ldd     #$4F15
+                ldd     #$4D71
                 std     102,x
-                ldd     #$55AA
+                ldd     #$555A
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
-                ldd     #$AAAA
+                ldd     #$AAA9
                 std     128,x
-                ldd     #$AA55
+                ldd     #$5554
                 std     130,x
-                ldd     #$4F15
+                ldd     #$FF15
                 std     132,x
-                ldd     #$4F15
+                ldd     #$4FF1
                 std     134,x
-                ldd     #$5AAA
+                ldd     #$5556
                 std     136,x
                 ldaa    #$AA
                 staa    138,x
-                ldd     #$AAAA
+                ldd     #$AAA9
                 std     160,x
-                ldd     #$AAA5
+                ldd     #$5555
                 std     162,x
-                ldd     #$4015
+                ldd     #$0055
                 std     164,x
-                ldd     #$4015
+                ldd     #$5005
                 std     166,x
-                ldd     #$AAAA
+                ldd     #$5556
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
                 ldd     #$AAAA
                 std     192,x
-                ldd     #$AAAA
+                ldd     #$AAA5
                 std     194,x
                 ldd     #$5555
                 std     196,x
-                ldd     #$555A
+                ldd     #$5555
                 std     198,x
                 ldd     #$AAAA
                 std     200,x
@@ -770,9 +770,9 @@ ship_s3:
                 std     0,x
                 ldd     #$AAAA
                 std     2,x
-                ldd     #$9555
+                ldd     #$5555
                 std     4,x
-                ldd     #$556A
+                ldd     #$555A
                 std     6,x
                 ldd     #$AAAA
                 std     8,x

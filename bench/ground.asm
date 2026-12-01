@@ -480,10 +480,12 @@ ed_b1:          stx     sp_scr
 ; top.  A band and its gap (512 units) span 512 (y + Y0)^2 / D scanlines;
 ; at the top they must span at least 2.5 block rows or the bands there are
 ; sampled too coarsely and seem to stream the wrong way (as a wagon wheel
-; turns backward on film).  So for each mode: 2.5 block rows at the top,
-; about 40 scanlines (SG4) or 36 (SG6) at the bottom.
-GD4             function y,265421/(y+86)        ; (15 scanlines at the top)
-GD6             function y,198030/(y+60)        ; (10 at the top)
+; turns backward on film).  So for each mode: 2.5 block rows at the top
+; (15 scanlines in SG4, 10 in SG6); at the bottom 40 scanlines in SG4 and
+; 24 in SG6, so SG6's finer blocks show more bands (about 3.9 bands and
+; gaps across the ground, to SG4's 2.5).
+GD4             function y,265421/(y+86)
+GD6             function y,532565/(y+100)
 gd4:            fdb     GD4(3),GD4(9),GD4(15),GD4(21),GD4(27)
                 fdb     GD4(33),GD4(39),GD4(45),GD4(51),GD4(57)
 gd6:            fdb     GD6(2),GD6(6),GD6(10),GD6(14),GD6(18)
