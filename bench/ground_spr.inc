@@ -122,7 +122,7 @@ ship_s0:
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
-                ldd     #$AAEA
+                ldd     #$AAEE
                 std     96,x
                 ldd     #$BD53
                 std     98,x
@@ -130,7 +130,7 @@ ship_s0:
                 std     100,x
                 ldd     #$C57E
                 std     102,x
-                ldd     #$ABAA
+                ldd     #$BBAA
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
@@ -146,7 +146,7 @@ ship_s0:
                 std     136,x
                 ldaa    #$AA
                 staa    138,x
-                ldd     #$AAAA
+                ldd     #$AAEA
                 std     160,x
                 ldd     #$AA93
                 std     162,x
@@ -154,7 +154,7 @@ ship_s0:
                 std     164,x
                 ldd     #$C6AA
                 std     166,x
-                ldd     #$AAAA
+                ldd     #$ABAA
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
@@ -322,13 +322,13 @@ ship_s2:
                 staa    74,x
                 ldd     #$AAAE
                 std     96,x
-                ldd     #$ABD5
+                ldd     #$EBD5
                 std     98,x
                 ldd     #$3F14
                 std     100,x
                 ldd     #$FC57
                 std     102,x
-                ldd     #$EABA
+                ldd     #$EBBA
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
@@ -344,7 +344,7 @@ ship_s2:
                 std     136,x
                 ldaa    #$AA
                 staa    138,x
-                ldd     #$AAAA
+                ldd     #$AAAE
                 std     160,x
                 ldd     #$AAA9
                 std     162,x
@@ -352,7 +352,7 @@ ship_s2:
                 std     164,x
                 ldd     #$DC6A
                 std     166,x
-                ldd     #$AAAA
+                ldd     #$AABA
                 std     168,x
                 ldaa    #$AA
                 staa    170,x
@@ -461,7 +461,7 @@ sh1a:
                 std     96,x
                 ldaa    #$57
                 staa    98,x
-                ldd     #$A9F7
+                ldd     #$E9F7
                 std     128,x
                 ldaa    #$7A
                 staa    130,x
@@ -590,12 +590,14 @@ sh3a:
                 std     32,x
                 ldd     #$3C4F
                 std     34,x
-                ldd     #$17AB
+                ldd     #$17AF
                 std     36,x
-                ldd     #$A91C
-                std     65,x
-                ldd     #$4F1A
-                std     67,x
+                ldd     #$EAA9
+                std     64,x
+                ldd     #$1C4F
+                std     66,x
+                ldd     #$1AAB
+                std     68,x
                 ldd     #$A93C
                 std     97,x
                 ldd     #$4F1A
@@ -638,8 +640,9 @@ sh3e:
                 std     32,x
                 std     34,x
                 std     36,x
-                std     65,x
-                std     67,x
+                std     64,x
+                std     66,x
+                std     68,x
                 std     97,x
                 std     99,x
                 std     130,x
@@ -716,13 +719,13 @@ sh4a:
                 std     68,x
                 ldd     #$57FB
                 std     70,x
-                ldd     #$EABD
+                ldd     #$EEBD
                 std     96,x
                 ldd     #$53F1
                 std     98,x
                 ldd     #$4FC5
                 std     100,x
-                ldd     #$7EAB
+                ldd     #$7EBB
                 std     102,x
                 ldd     #$EAAB
                 std     128,x
@@ -732,10 +735,14 @@ sh4a:
                 std     132,x
                 ldd     #$EAAB
                 std     134,x
+                ldaa    #$EA
+                staa    160,x
                 ldd     #$9371
                 std     162,x
                 ldd     #$4DC6
                 std     164,x
+                ldaa    #$AB
+                staa    167,x
                 ldd     #$93F1
                 std     194,x
                 ldd     #$4FC6
@@ -799,8 +806,10 @@ sh4e:
                 std     130,x
                 std     132,x
                 std     134,x
+                staa    160,x
                 std     162,x
                 std     164,x
+                staa    167,x
                 std     194,x
                 std     196,x
                 ldab    #224
