@@ -459,6 +459,17 @@ for g in groups:
     wx = round((mid - 64) * 256 / (2 * rc))
     print(f"                fdb     SCREEN+{LROWS[0] * 32 + MS_Y * 32 + b0}")
     print(f"                fcb     {n}," + ",".join(f"${v:02X}" for v in out) + f",{round(mid)},{wx & 0xFF}")
+# its underside: for each 2-pixel column across its width, the scanline
+# just under its lowest pixel there (a climbing shot stops there; past its
+# edges, 0: no hull)
+under = []
+full_rows = [r + r[::-1] for r in MOTHER]
+for c in range(0, 64, 2):
+    rows = [y for y, r in enumerate(full_rows) if r[c] != '.' or r[c + 1] != '.']
+    under.append(MS_Y + max(rows) + 1 if rows else 0)
+print("ms_under:")
+for i in range(0, 32, 16):
+    print("                fcb     " + ",".join(str(v) for v in under[i:i + 16]))
 LT_SZ = 2 + 1 + 12 + 2
 print(f"LT_SZ           equ     {LT_SZ}")
 

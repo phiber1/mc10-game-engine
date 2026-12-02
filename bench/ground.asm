@@ -2378,7 +2378,7 @@ me_b2:          staa    0,x
 ; it, climbing shots stop at it, the escort keeps below it), so it's
 ; drawn once; only its lights change.
 LT_HITS         equ     3
-FLASH_T         equ     60
+FLASH_T         equ     30
 RISE_SPD        equ     5               ; a climbing shot: scanlines a frame
 PS_BRANGE       equ     52              ; your shots' range in the stage: at
                                         ; ... 52, the perspective draws a
@@ -2433,31 +2433,51 @@ boss_move:      tst     sp_bend         ; bursting apart?
                 beq     bm_live
                 dec     sp_bend
                 beq     bm_done
-                ldaa    sp_bend         ; (a burst every 8 frames, here
-                anda    #7              ; ... and there on it)
-                bne     bm_r
-                ldx     #sp_al+AL_SZ
+                ldaa    #MODE_CG6       ; (the sky flashes)
+                ldab    sp_bend
+                andb    #4
+                beq     bm_g0
+                oraa    #VDG_CSS
+bm_g0:          staa    sp_modes
+                ldab    sp_bend         ; (the din, kept going)
+                andb    #15
+                bne     bm_g1
+                ldx     #fx_crash
+                ldaa    #5
+                jsr     snd_play
+bm_g1:          ldaa    sp_bend         ; (a big burst every 4 frames,
+                anda    #3              ; ... here and there on it, in
+                bne     bm_r            ; ... each slot by turn)
                 ldaa    sp_bend
-                anda    #8
-                beq     bm_f0
-                ldx     #sp_al+2*AL_SZ
-bm_f0:          clr     A_ON,x
+                lsra
+                lsra
+bm_g2:          cmpa    #3
+                bcs     bm_g3
+                suba    #3
+                bra     bm_g2
+bm_g3:          ldab    #AL_SZ
+                mul
+                addd    #sp_al
+                std     sp_t
+                ldx     sp_t
+                clr     A_ON,x
+                clr     A_BK,x
                 ldab    #EX_FRAMES
                 stab    A_EX,x
-                ldd     #BOSS_NZ*256
-                std     A_NZ,x
-                jsr     rnd
-                anda    #127
-                suba    #64
-                staa    A_X,x
+                ldd     #61*256         ; (near: drawn at full size, over
+                std     A_NZ,x          ; ... the mothership's hull)
                 jsr     rnd
                 anda    #31
-                adda    #BOSS_BH+8
+                suba    #16
+                staa    A_X,x
+                jsr     rnd
+                anda    #15
+                adda    #9
                 staa    A_H,x
-                ldx     #fx_boom
-                ldaa    #3
-                jmp     snd_play
-bm_done:        jmp     vic_start
+                rts
+bm_done:        ldaa    #MODE_CG6       ; (the sky as it was)
+                staa    sp_modes
+                jmp     vic_start
 bm_live:        tst     sp_lht          ; (a light just hit: red a moment)
                 beq     bm_f1
                 dec     sp_lht
@@ -2510,15 +2530,15 @@ bm_got:         staa    sp_lact
                 ldaa    #FLASH_T
                 staa    sp_ltm
                 rts
-; set_interval: the frames till the next light's turn: 60 + 24 a light
-; still lit, + up to 63 (sooner as they go dark)
+; set_interval: the frames till the next light's turn: 16 + 6 a light
+; still lit, + up to 31 (sooner as they go dark)
 set_interval:   ldaa    sp_lleft
-                ldab    #24
+                ldab    #6
                 mul
-                addb    #60
+                addb    #16
                 stab    sp_c
                 jsr     rnd
-                anda    #63
+                anda    #31
                 adda    sp_c
                 staa    sp_ltm
                 rts
@@ -2577,25 +2597,36 @@ light_set:      stab    sp_ls
                 staa    33,x
 ls_r:           rts
 
-; ps_rise: your shot (sp_sp) climbing: up RISE_SPD; at the mothership's
-; underside, within its width: a light's hit there, and the shot's spent
+; ps_rise: your shot (sp_sp) climbing: up RISE_SPD; reaching the
+; mothership's underside (ms_under: its bottom edge, wherever it is): a
+; light's hit there, and the shot's spent (never drawn over the hull)
 ps_rise:        ldaa    S_H,x
                 suba    #RISE_SPD
                 bcs     pr_off
                 cmpa    #4
                 bcs     pr_off
                 staa    S_H,x
-                cmpa    #BOSS_STOP
-                bhi     pr_r
+                ldab    S_X,x           ; (under the mothership? its
+                subb    #MS_X*4         ; ... underside there: ms_under,
+                bcs     pr_r            ; ... a 2-pixel column at a time)
+                cmpb    #64
+                bcc     pr_r
+                lsrb
+                ldx     #ms_under
+                abx
+                ldab    0,x
+                beq     pr_r1
+                addb    #2              ; (the shot's top at it: stopped,
+                cba                     ; ... before it's drawn over it)
+                bhi     pr_r1
+                ldx     sp_sp
                 ldaa    S_X,x
-                cmpa    #MS_LEFT
-                bcs     pr_r
-                cmpa    #MS_RIGHT
-                bhi     pr_r
                 jsr     boss_hit
                 ldx     sp_sp
 pr_off:         clr     S_ON,x
 pr_r:           jmp     pm_nx
+pr_r1:          ldx     sp_sp
+                jmp     pm_nx
 
 ; boss_hit: a shot meets the mothership's underside at across A (pixels)
 boss_hit:       staa    sp_c2
@@ -2637,10 +2668,14 @@ bh_f1:          cmpa    #3
                 ldaa    #$FF
                 staa    sp_lact
                 jsr     set_interval
-bh_f2:          tst     sp_lleft        ; (all dark: it bursts apart)
-                bne     bh_r
+bh_f2:          tst     sp_lleft        ; (all dark: it bursts apart; the
+                bne     bh_r            ; ... escort's gone)
                 ldaa    #150
                 staa    sp_bend
+                ldx     #sp_al
+                clr     A_ON,x
+                clr     A_BK,x
+                clr     A_LV,x
                 ldx     #fx_crash
                 ldaa    #5
                 jmp     snd_play
