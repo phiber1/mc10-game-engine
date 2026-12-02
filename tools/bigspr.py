@@ -125,6 +125,41 @@ EX2 = [                             # ... and its second
     ".......R..R.RR....RR.R..R.......",
     "...........R.R....R.R...........",
 ]
+MOTHER = [                          # the mothership, its left half
+    "...............................Y",
+    "...............................G",
+    "...............................G",
+    "..........................YYYYYY",
+    "........................RYYYYYYY",
+    ".......................RYYYYYYYY",
+    ".......................YYYYYYYYY",
+    "......................GRRRYYRRRY",
+    "......................YRRRYYRRRY",
+    ".....................GRRRRRRRRRR",
+    ".................GRRRRRYYYYYYYYY",
+    ".................RYYYYYYYYYYYYYY",
+    "..............YYYYYYYYYYYYYYYYYY",
+    "...........RYYYYYYYYRYYYYYRYYYYR",
+    ".........GGYYYYYYYYYYYYYYYYYYYYY",
+    "........YYYYYYYYYYYYYYYYYYYYYYYY",
+    ".....GRYYYYYYYYYYYYYYYYYYYYYYYYY",
+    "...GYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
+    "......GGGGGGGGGGGGGGGGGGGGGGGGGG",
+    "......GGGYYYGGGGGGGYYYGGGGGGGYYY",
+    "........GGGGGGGGGGGGGGGGGGGGGGGG",
+    ".........GGGGGGGGGGGGGGGGGGGGGGG",
+    "...........GGGGGGGGGGGGGGGGGGGGG",
+    ".............GGGGGGGGGGGGGGGGGGG",
+    "...............GGGGGGGGGGGGGGGGG",
+    ".................GGGGGRRRRRRRRRR",
+    "...................RRRRRRRRRRRRR",
+    "...................RRRYRRYYRRYRR",
+    "....................GRRRRRRRRRRR",
+    ".....................GRRRRRRRRRR",
+    "......................GGGGGGGGGG",
+    "..........................GGGRGG",
+]
+MS_X, MS_Y = 8, 8                   # its place: byte across, scanline down
 SKY = 2
 COL = {'.': SKY, 'G': 0, 'Y': 1, 'R': 3}
 SIZES = [8, 12, 16, 24, 32]         # the alien's widths (heights half)
@@ -239,7 +274,7 @@ def pad(lab):
     return lab + ":" + " " * max(1, 15 - len(lab))
 
 
-def sized(name, img, sizes=SIZES, imgs2=None, tall=False):
+def sized(name, img, sizes=SIZES, imgs2=None, tall=False, shifts=(0, 1, 2, 3)):
     """name<k>_s<s>: img at each of sizes (width; height half), for each
     shift (sky bytes skipped), and name<k>_e<s> its erasing; the tables,
     and name_desc: fdb name_tab, name_w, name_wb, name_h, name_etab.
@@ -249,19 +284,21 @@ def sized(name, img, sizes=SIZES, imgs2=None, tall=False):
     name<k>e erases either (their bytes together); name_atab / name_btab
     list each four times (every shift lands on the byte), and there are
     two descs, name_adesc and name_bdesc.  tall: heights twice the widths
-    (round on the screen), not half."""
+    (round on the screen), not half.  shifts: those compiled (with (0, 2)
+    an odd x is drawn a pixel left: half the code, for small sprites)."""
     hgt = (lambda w: 2 * w) if tall else (lambda w: max(1, w // 2))
     if imgs2 is None:
         for k, w in enumerate(sizes):
             sim = scale(img, w, hgt(w))
-            for s in range(4):
+            for s in shifts:
                 rows = shifted(sim, s, wbytes(w))
                 compile_(f"{name}{k}_s{s}", rows, True)
                 compile_erase(f"{name}{k}_e{s}", rows)
+        use = [max(t for t in shifts if t <= s) for s in range(4)]
         for t, suf in (("tab", "s"), ("etab", "e")):
             print(f"{name}_{t}:")
             for k in range(len(sizes)):
-                print("                fdb     " + ",".join(f"{name}{k}_{suf}{s}" for s in range(4)))
+                print("                fdb     " + ",".join(f"{name}{k}_{suf}{use[s]}" for s in range(4)))
         tabs = [("desc", f"{name}_tab")]
         wb = [wbytes(w) for w in sizes]
     else:
@@ -295,8 +332,8 @@ sized("sh", full(SHIP), imgs2="same")         # the ship pulling away
                                 # ... (the level's end: whole bytes)
 
 sized("al", full(ALIEN))         # the aliens
-sized("ps", full(PSHOT), [2, 2, 4, 6, 8])   # the shots
-sized("as", [[COL[c] for c in r] for r in BOMB], [2, 2, 3, 4, 6], tall=True)
+sized("ps", full(PSHOT), [2, 2, 4, 6, 8], shifts=(0, 2))   # the shots
+sized("as", [[COL[c] for c in r] for r in BOMB], [2, 2, 3, 4, 6], tall=True, shifts=(0, 2))
 sized("x", [[COL[c] for c in r] for r in EX1],     # explosions (whole bytes)
       imgs2=[[COL[c] for c in r] for r in EX2])
 
@@ -351,6 +388,32 @@ mb = fixed("moon_draw", MOON)
 assert mb[(16, 6)] == [1, 3, 3, SKY] and mb[(16, 7)] == [SKY, 0, SKY, SKY], "moon/hook"
 print(f"MOON_LIM        equ     SCREEN+{(max(y for (x, y) in MOON) + 1) * 32}   ; (below: clear of it)")
 fixed("stars_draw", {p: 'G' for p in STARS})
+
+# the mothership: 64x32, run-length coded a row at a time: pairs N, BYTE
+# (N bytes of BYTE; sky bytes, $AA, are skipped, not stored), 16 bytes a
+# row.  It hovers, so it's drawn once and touched up when something
+# passes in front (as the moon is).  It must not store over the ROM's
+# hook (scanline 16, bytes 6-8).
+ms = [[COL[c] for c in r + r[::-1]] for r in MOTHER]
+print(f"MS_X            equ     {MS_X}")
+print(f"MS_Y            equ     {MS_Y}")
+print(f"MS_ROWS         equ     {len(ms)}")
+print("ms_data:")
+nbytes = 0
+for y, row in enumerate(ms):
+    bs = [(row[i] << 6) | (row[i + 1] << 4) | (row[i + 2] << 2) | row[i + 3] for i in range(0, 64, 4)]
+    if MS_Y + y == 16:
+        for b in range(16):
+            assert not (6 <= MS_X + b <= 8 and bs[b] != SKY * 0x55), "mothership over the hook"
+    runs = []
+    for b in bs:
+        if runs and runs[-1][1] == b:
+            runs[-1][0] += 1
+        else:
+            runs.append([1, b])
+    print("                fcb     " + ",".join(f"{n},${b:02X}" for n, b in runs))
+    nbytes += 2 * len(runs)
+print(f"; ({nbytes} bytes)")
 
 # sin64: 64 sin(2 pi i / 256), signed bytes (the aliens' loops)
 import math

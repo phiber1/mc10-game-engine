@@ -58,6 +58,7 @@
 ;   SPACE   fire
 ;   1-5     the top speed: 64, 80, 96, 112, 128 (for choosing one)
 ;   V       the level's end at once (a test)
+;   M       the mothership shown / not (a test, to see its art)
 ; (The picture is put in place once, at the start.)
 
 #include "layout.inc"
@@ -242,7 +243,13 @@ pl_loop:        jsr     wait_frame      ; (the beam: at the top)
                 jsr     playing
                 bne     pl_f8
                 jsr     vic_start
-pl_f8:
+pl_f8:          ldaa    #'M'            ; M: the mothership on / off (a test,
+                ldab    #$40            ; ... to see its art)
+                jsr     press
+                bcc     pl_f9
+                com     sp_mshow
+                bne     pl_f9
+                jsr     ms_erase
 pl_f9:          if      DEBUG
                 ldaa    #$EE            ; (the game moved: the debug log
                 DBGA                    ; ... gives the scanline)
@@ -730,6 +737,10 @@ sr_b2:          stx     sp_op
                 clr     sp_mdirty
                 jsr     moon_draw
 sr_f9:          jsr     stars_draw      ; ... the stars,
+                tst     sp_mshow        ; ... (M: the mothership, a test)
+                beq     sr_g9
+                jsr     ms_draw
+sr_g9:
                 jsr     ship_draw       ; ... the ship (the rest show over
                 ldx     #sp_al          ; ... it), the aliens,
                 ldab    #NAL
@@ -2214,6 +2225,63 @@ ss_off:         clr     sp_son
                 clr     sp_spk
                 rts
 
+; ---------------------------------------------------------- the mothership
+; ms_draw: the mothership at MS_X, MS_Y from ms_data (run-length coded:
+; pairs N, BYTE a row, 16 bytes a row; sky bytes skipped)
+ms_draw:        ldx     #ms_data
+                stx     sp_msd
+                ldx     #SCREEN+MS_Y*32+MS_X
+                stx     sp_mss
+                ldaa    #MS_ROWS
+                staa    sp_msr
+md_row:         ldaa    #16
+                staa    sp_msn
+md_b1:          ldx     sp_msd          ; (a run)
+                ldab    0,x
+                ldaa    1,x
+                inx
+                inx
+                stx     sp_msd
+                pshb
+                ldx     sp_mss
+                cmpa    #$AA
+                beq     md_skip
+md_st:          staa    0,x
+                inx
+                decb
+                bne     md_st
+                bra     md_nx
+md_skip:        abx
+md_nx:          stx     sp_mss
+                pulb
+                ldaa    sp_msn
+                sba
+                staa    sp_msn
+                bne     md_b1
+                ldab    #32-16          ; (the row done)
+                abx
+                stx     sp_mss
+                dec     sp_msr
+                bne     md_row
+                rts
+; ms_erase: sky where the mothership is (the hook's last byte, there, is
+; sky, $AA, already: storing it changes nothing)
+ms_erase:       ldx     #SCREEN+MS_Y*32+MS_X
+                ldab    #MS_ROWS
+                ldaa    #$AA
+me_b1:          pshb
+                ldab    #16
+me_b2:          staa    0,x
+                inx
+                decb
+                bne     me_b2
+                ldab    #32-16
+                abx
+                pulb
+                decb
+                bne     me_b1
+                rts
+
 ; rnd: A = a pseudo-random byte (an 8-bit LFSR); B, X kept
 rnd:            ldaa    sp_rnd
                 bne     rn_f1
@@ -2528,6 +2596,11 @@ sp_hw           rmb     2               ; hook_wait: OCR
 sp_hx           rmb     2               ; draw_at: the address
 sp_off          rmb     1               ; project: nonzero, off the screen
 sp_mdirty       rmb     1               ; the moon wants redrawing
+sp_mshow        rmb     1               ; the mothership shown (M, a test)
+sp_msd          rmb     2               ; ms_draw: the data,
+sp_mss          rmb     2               ; ... the screen,
+sp_msr          rmb     1               ; ... rows,
+sp_msn          rmb     1               ; ... bytes left in the row
 sp_grace        rmb     1               ; frames before the aliens may fire
 sp_kind         rmb     1               ; the timer's next event: 0 display,
                                         ; ... 1 speaker
