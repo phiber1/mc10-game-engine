@@ -2719,7 +2719,7 @@ stars_draw:
                 rts
 MS_X            equ     8
 MS_Y            equ     8
-MS_ROWS         equ     32
+MS_ROWS         equ     35
 ms_data:
                 fcb     7,$AA,1,$A9,1,$6A,7,$AA
                 fcb     7,$AA,1,$A8,1,$2A,7,$AA
@@ -2740,39 +2740,42 @@ ms_data:
                 fcb     1,$AA,1,$8D,12,$55,1,$72,1,$AA
                 fcb     1,$A8,14,$55,1,$2A
                 fcb     1,$AA,1,$A0,12,$00,1,$0A,1,$AA
-                fcb     1,$AA,1,$A0,1,$15,1,$00,1,$01,1,$50,1,$00,1,$15,1,$54,1,$00,1,$05,1,$40,1,$00,1,$54,1,$0A,1,$AA
-                fcb     2,$AA,1,$15,1,$00,1,$01,1,$50,1,$00,1,$15,1,$54,1,$00,1,$05,1,$40,1,$00,1,$54,2,$AA
+                fcb     1,$AA,1,$A0,12,$00,1,$0A,1,$AA
+                fcb     2,$AA,12,$00,2,$AA
                 fcb     2,$AA,1,$80,10,$00,1,$02,2,$AA
                 fcb     2,$AA,1,$A8,10,$00,1,$2A,2,$AA
-                fcb     3,$AA,1,$80,8,$00,1,$02,3,$AA
-                fcb     3,$AA,1,$A8,8,$00,1,$2A,3,$AA
-                fcb     4,$AA,1,$80,1,$0F,4,$FF,1,$F0,1,$02,4,$AA
+                fcb     2,$AA,1,$BF,1,$80,8,$00,1,$02,1,$FE,2,$AA
+                fcb     2,$AA,1,$95,1,$A8,8,$00,1,$2A,1,$56,2,$AA
+                fcb     2,$AA,1,$B7,1,$AA,1,$80,1,$0F,4,$FF,1,$F0,1,$02,1,$AA,1,$DE,2,$AA
                 fcb     4,$AA,1,$AB,6,$FF,1,$EA,4,$AA
                 fcb     4,$AA,1,$AB,1,$F7,1,$D7,1,$DF,1,$F7,1,$D7,1,$DF,1,$EA,4,$AA
                 fcb     5,$AA,1,$3F,4,$FF,1,$FC,5,$AA
                 fcb     5,$AA,1,$8F,4,$FF,1,$F2,5,$AA
-                fcb     5,$AA,1,$A0,4,$00,1,$0A,5,$AA
-                fcb     6,$AA,1,$A0,1,$30,1,$0C,1,$0A,6,$AA
-; (392 bytes)
+                fcb     4,$AA,1,$AB,1,$F0,4,$00,1,$0F,1,$EA,4,$AA
+                fcb     4,$AA,1,$A9,1,$5A,1,$A0,1,$30,1,$0C,1,$0A,1,$A5,1,$6A,4,$AA
+                fcb     4,$AA,1,$AB,1,$7A,1,$AA,1,$BF,1,$FE,1,$AA,1,$AD,1,$EA,4,$AA
+                fcb     7,$AA,1,$95,1,$56,7,$AA
+                fcb     7,$AA,1,$B5,1,$5E,7,$AA
+; (412 bytes)
 BOSS_NZ         equ     16            ; the mothership's nearness
 BOSS_STOP       equ     30            ; a rising shot meets its underside
-BOSS_BH         equ     26            ; its bombs start: height (under it)
+BOSS_BH         equ     21            ; its bombs start: height (under it)
 MS_LEFT         equ     38
 MS_RIGHT        equ     90
 lights:
-                fdb     SCREEN+874
-                fcb     1,$15,$00,$15,$00,$3F,$00,$3F,$00,$00,$00,$00,$00,42,220
-                fdb     SCREEN+876
-                fcb     2,$01,$50,$01,$50,$03,$F0,$03,$F0,$00,$00,$00,$00,52,237
-                fdb     SCREEN+879
-                fcb     2,$15,$54,$15,$54,$3F,$FC,$3F,$FC,$00,$00,$00,$00,64,255
-                fdb     SCREEN+882
-                fcb     2,$05,$40,$05,$40,$0F,$C0,$0F,$C0,$00,$00,$00,$00,75,18
-                fdb     SCREEN+885
-                fcb     1,$54,$00,$54,$00,$FC,$00,$FC,$00,$00,$00,$00,$00,85,34
+                fdb     SCREEN+1034
+                fcb     1,$95,$00,$B7,$00,$BF,$00,$BF,$00,$80,$00,$B3,$00,42,220
+                fdb     SCREEN+1260
+                fcb     2,$A9,$5A,$AB,$7A,$AB,$FA,$AB,$FA,$A8,$0A,$AB,$3A,52,237
+                fdb     SCREEN+1327
+                fcb     2,$95,$56,$B5,$5E,$BF,$FE,$BF,$FE,$80,$02,$B0,$0E,64,255
+                fdb     SCREEN+1266
+                fcb     2,$A5,$6A,$AD,$EA,$AF,$EA,$AF,$EA,$A0,$2A,$AC,$EA,75,18
+                fdb     SCREEN+1045
+                fcb     1,$56,$00,$DE,$00,$FE,$00,$FE,$00,$02,$00,$CE,$00,85,34
 ms_under:
-                fcb     0,26,26,28,30,31,32,33,34,36,38,39,39,40,40,40
-                fcb     40,40,40,39,39,38,36,34,33,32,31,30,28,26,26,0
+                fcb     0,26,26,28,34,34,32,33,34,41,41,39,39,40,43,43
+                fcb     43,43,40,39,39,41,41,34,33,32,34,34,28,26,26,0
 LT_SZ           equ     17
 sin64:
                 fcb     0,2,3,5,6,8,9,11,12,14,16,17,19,20,22,23

@@ -145,19 +145,22 @@ MOTHER = [                          # the mothership, its left half
     ".....GRYYYYYYYYYYYYYYYYYYYYYYYYY",
     "...GYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
     "......GGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "......GGGYYYGGGGGGGYYYGGGGGGGYYY",
-    "........GYYYGGGGGGGYYYGGGGGGGYYY",
+    "......GGGGGGGGGGGGGGGGGGGGGGGGGG",
+    "........GGGGGGGGGGGGGGGGGGGGGGGG",
     ".........GGGGGGGGGGGGGGGGGGGGGGG",
     "...........GGGGGGGGGGGGGGGGGGGGG",
-    ".............GGGGGGGGGGGGGGGGGGG",
-    "...............GGGGGGGGGGGGGGGGG",
-    ".................GGGGGRRRRRRRRRR",
+    ".........RRR.GGGGGGGGGGGGGGGGGGG",
+    ".........YYY...GGGGGGGGGGGGGGGGG",
+    ".........RYR.....GGGGGRRRRRRRRRR",
     "...................RRRRRRRRRRRRR",
     "...................RRRYRRYYRRYRR",
     "....................GRRRRRRRRRRR",
     ".....................GRRRRRRRRRR",
-    "......................GGGGGGGGGG",
-    "..........................GGGRGG",
+    "...................RRRGGGGGGGGGG",
+    "...................YYY....GGGRGG",
+    "...................RYR.......RRR",
+    ".............................YYY",
+    ".............................RYY",
 ]
 MS_X, MS_Y = 8, 8                   # its place: byte across, scanline down
 SKY = 2
@@ -415,21 +418,15 @@ for y, row in enumerate(ms):
     nbytes += 2 * len(runs)
 print(f"; ({nbytes} bytes)")
 
-# its lights: the five yellow lights under its hull (rows 19-20), the
+# its lights: the five yellow weapon pods hanging under its hull, the
 # weak points.  For each: its first byte's address (row 19; row 20 is 32
 # on), how many bytes (1-2), and its bytes in each state, lit (yellow),
 # flashing (red), dead (the hull's green): row 19's two then row 20's two
 # (a lone byte: the second unused); then its middle across (pixels) and,
 # for its bombs, across in the world (2 pixels a unit at nearness 64).
-LROWS = (19, 20)
-cols = [x for x, c in enumerate(MOTHER[19] + MOTHER[19][::-1]) if c == 'Y']
-groups = []
-for x in cols:
-    if groups and x == groups[-1][-1] + 1:
-        groups[-1].append(x)
-    else:
-        groups.append([x])
-assert len(groups) == 5, groups
+# (each: its yellow rows, two, from the first; its columns across the
+# whole width): the weapon pods hanging under the hull
+PODS = [(24, 9, 11), (31, 19, 21), (33, 29, 34), (31, 42, 44), (24, 52, 54)]
 BOSS_NZ = 16
 dist = 4 - 3 * BOSS_NZ / 63
 rc = min(255, round(256 / dist))
@@ -440,7 +437,9 @@ print(f"BOSS_BH         equ     {round((56 - bottom) * 256 / (2 * rc))}         
 print(f"MS_LEFT         equ     {MS_X * 4 + 6}")
 print(f"MS_RIGHT        equ     {MS_X * 4 + 58}")
 print("lights:")
-for g in groups:
+for r0, c0, c1 in PODS:
+    g = list(range(c0, c1 + 1))
+    LROWS = (r0, r0 + 1)
     b0, b1 = (MS_X * 4 + g[0]) // 4, (MS_X * 4 + g[-1]) // 4
     n = b1 - b0 + 1
     out = []
@@ -448,7 +447,8 @@ for g in groups:
         for r in LROWS:
             row = [COL[c] for c in MOTHER[r] + MOTHER[r][::-1]]
             for x in g:
-                row[x] = COL[color]
+                if row[x] == COL['Y']:
+                    row[x] = COL[color]
             vals = []
             for b in range(b0, b0 + 2):
                 i = (b - MS_X) * 4
@@ -457,7 +457,7 @@ for g in groups:
             out += vals
     mid = MS_X * 4 + (g[0] + g[-1]) / 2
     wx = round((mid - 64) * 256 / (2 * rc))
-    print(f"                fdb     SCREEN+{LROWS[0] * 32 + MS_Y * 32 + b0}")
+    print(f"                fdb     SCREEN+{r0 * 32 + MS_Y * 32 + b0}")
     print(f"                fcb     {n}," + ",".join(f"${v:02X}" for v in out) + f",{round(mid)},{wx & 0xFF}")
 # its underside: for each 2-pixel column across its width, the scanline
 # just under its lowest pixel there (a climbing shot stops there; past its
