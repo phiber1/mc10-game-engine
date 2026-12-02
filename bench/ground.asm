@@ -30,7 +30,8 @@
 ; elsewhere it zips past and comes back.  A WAVE (the code's "level") is a
 ; quota of aliens, 6 (later 9), coming in threes; when all are shot down,
 ; your ship speeds up, pulls away shrinking, and swoops up off the top,
-; to the next WAVE.  Sound: the engine's noise (quicker as you speed
+; to the next WAVE.  Every fourth WAVE the mothership hovers over the sky
+; instead (see "the mothership's stage").  Sound: the engine's noise (quicker as you speed
 ; up); a zap as you fire, a burst as an alien goes, a bloop as a bomb
 ; drops, a crash; doot-doot dooooo (player one, ready) at each start; a
 ; chime as a WAVE's last alien goes, a whoosh as you blast off.  (tools/bigspr.py makes the sprites, compiled to straight-line
@@ -58,7 +59,6 @@
 ;   SPACE   fire
 ;   1-5     the top speed: 64, 80, 96, 112, 128 (for choosing one)
 ;   V       the level's end at once (a test)
-;   M       the mothership shown / not (a test, to see its art)
 ; (The picture is put in place once, at the start.)
 
 #include "layout.inc"
@@ -243,13 +243,7 @@ pl_loop:        jsr     wait_frame      ; (the beam: at the top)
                 jsr     playing
                 bne     pl_f8
                 jsr     vic_start
-pl_f8:          ldaa    #'M'            ; M: the mothership on / off (a test,
-                ldab    #$40            ; ... to see its art)
-                jsr     press
-                bcc     pl_f9
-                com     sp_mshow
-                bne     pl_f9
-                jsr     ms_erase
+pl_f8:
 pl_f9:          if      DEBUG
                 ldaa    #$EE            ; (the game moved: the debug log
                 DBGA                    ; ... gives the scanline)
@@ -690,6 +684,10 @@ S_DX            equ     4               ; ... a frame
 S_H             equ     5               ; height (signed)
 S_DH            equ     6               ; ... a frame
 S_TX            equ     7               ; (theirs) across: where you were
+S_RISE          equ     7               ; (yours) $FF: climbing (a mothership
+                                        ; ... stage: at full range it goes
+                                        ; ... straight up; S_X, S_H are then
+                                        ; ... its place on the screen)
 S_PL            equ     8               ; its place drawn (4 bytes)
 SH_SZ           equ     12
 
@@ -737,10 +735,7 @@ sr_b2:          stx     sp_op
                 clr     sp_mdirty
                 jsr     moon_draw
 sr_f9:          jsr     stars_draw      ; ... the stars,
-                tst     sp_mshow        ; ... (M: the mothership, a test)
-                beq     sr_g9
-                jsr     ms_draw
-sr_g9:
+
                 jsr     ship_draw       ; ... the ship (the rest show over
                 ldx     #sp_al          ; ... it), the aliens,
                 ldab    #NAL
@@ -779,7 +774,20 @@ sr_f3:          ldx     sp_op
 sr_b4:          stx     sp_op
                 tst     S_ON,x
                 beq     sr_f4
+                ldab    sp_cnt          ; (one of yours, climbing: where
+                cmpb    #NAS            ; ... it is on the screen, at its
+                bls     sr_n4           ; ... far size)
+                tst     S_RISE,x
+                beq     sr_n4
                 ldaa    S_X,x
+                staa    sp_ocx
+                ldaa    S_H,x
+                staa    sp_ocy
+                ldaa    pz_size+PS_BRANGE
+                staa    sp_ok
+                ldx     #ps_desc
+                bra     sr_f5
+sr_n4:          ldaa    S_X,x
                 staa    sp_px
                 ldaa    S_H,x
                 staa    sp_ph
@@ -1190,7 +1198,10 @@ mv_g5:          jsr     ps_move         ; your shots,
                 jsr     as_move         ; ... their shots
                 tst     sp_crash
                 bne     mv_r
-                tst     sp_wleft        ; the wave shot down? (and the
+                tst     sp_boss         ; (the mothership's stage: its own)
+                beq     mv_g9
+                jmp     boss_move
+mv_g9:          tst     sp_wleft        ; the wave shot down? (and the
                 bne     mv_r            ; ... explosions over)
                 ldx     #sp_al
                 ldab    #NAL
@@ -1255,7 +1266,12 @@ am_f2:          adda    A_CX,x          ; (where its loop is: it glides
 am_f3:          adda    A_CH,x
                 ldab    #AL_GLIDE
                 jsr     glide_h
-                staa    A_H,x
+                tst     sp_boss         ; (the escort: kept under the
+                beq     am_g3           ; ... mothership)
+                cmpa    #-4
+                ble     am_g3
+                ldaa    #-4
+am_g3:          staa    A_H,x
                 ldab    A_TZ,x          ; (its speed ahead: yours less 2 x
                 subb    A_NZ,x          ; ... how far it is from where it
                 clra                    ; ... makes for, but only AL_VMIN
@@ -1376,9 +1392,15 @@ al_kill:        clr     A_ON,x
                 clr     A_BK,x
                 ldab    #EX_FRAMES
                 stab    A_EX,x
-                clr     A_LV,x
+                tst     sp_boss         ; (the mothership's escort: not
+                beq     ak_f1           ; ... counted; back in 3 seconds)
+                ldab    #180
+                stab    A_BK,x
+                bra     ak_f2
+ak_f1:          clr     A_LV,x
                 dec     sp_wleft
                 dec     sp_lleft
+ak_f2:
                 ldd     sp_score
                 addd    #100
                 std     sp_score
@@ -1485,7 +1507,21 @@ af_f1:          stx     sp_sp
                 staa    sp_px
                 ldaa    A_H,x
                 staa    sp_ph
-                ldx     sp_sp
+                bra     af_f2
+; as_fire_at: a bomb from nearness sp_t (8.8), across sp_px, height sp_ph
+as_fire_at:     ldx     #sp_as
+                ldab    #NAS
+af_b2:          tst     S_ON,x
+                beq     af_f3
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     af_b2
+                rts
+af_f3:          stx     sp_sp
+af_f2:          ldx     sp_sp
                 ldaa    #$FF
                 staa    S_ON,x
                 ldd     sp_t
@@ -1614,6 +1650,7 @@ pf_f1:          ldaa    #$FF
                 staa    S_X,x
                 ldaa    #SHIP_HT
                 staa    S_H,x
+                clr     S_RISE,x
                 ldaa    #10
                 staa    sp_fcd
                 ldx     #fx_zap
@@ -1632,11 +1669,37 @@ ps_move:        ldx     #sp_ps
 pm_b1:          stx     sp_sp
                 tst     S_ON,x
                 beq     pm_j
-                ldd     S_NZ,x
+                tst     S_RISE,x
+                beq     pm_g0
+                jmp     ps_rise
+pm_g0:          ldd     S_NZ,x
                 subd    #3*256
-                cmpa    #PS_RANGE
+                psha                    ; (its range: in a mothership stage
+                ldaa    #PS_RANGE       ; ... nearer, PS_BRANGE, so it
+                tst     sp_boss         ; ... climbs from where your aim
+                beq     pm_g2           ; ... still spans the lights)
+                ldaa    #PS_BRANGE
+pm_g2:          staa    sp_c
+                pula
+                cmpa    sp_c
                 bcc     pm_f1
-                clr     S_ON,x          ; (out of range)
+                tst     sp_boss         ; (at full range: in a mothership
+                beq     pm_g1           ; ... stage it climbs from here)
+                ldaa    S_X,x
+                staa    sp_px
+                ldaa    S_H,x
+                staa    sp_ph
+                ldaa    S_NZ,x
+                jsr     project
+                ldx     sp_sp
+                ldaa    sp_ocx
+                staa    S_X,x
+                ldaa    sp_ocy
+                staa    S_H,x
+                ldaa    #$FF
+                staa    S_RISE,x
+                bra     pm_j
+pm_g1:          clr     S_ON,x          ; (out of range)
 pm_j:           jmp     pm_nx
 pm_f1:          std     S_NZ,x
                 ldaa    #12             ; (its aim: the height of the alien
@@ -1746,7 +1809,12 @@ new_game:       ldd     #0
                 clr     sp_over
                 ldaa    #-1
                 staa    sp_wave
-                ldx     #sp_al+A_PL     ; (no aliens yet: the last game's
+                tst     sp_boss         ; (no mothership)
+                beq     ng_f0
+                jsr     ms_erase
+                clr     sp_boss
+                clr     sp_bend
+ng_f0:          ldx     #sp_al+A_PL     ; (no aliens yet: the last game's
                 ldab    #NAL            ; ... erased, then cleared)
                 stab    sp_cnt
 ng_b0:          stx     sp_op
@@ -1819,7 +1887,11 @@ nl_f1:          staa    sp_lleft
                 staa    sp_gcol
                 jsr     gr_redo
                 ldx     #s_wave         ; ("WAVE n": the level, as the
-                jsr     message         ; ... player counts it)
+                ldaa    sp_level        ; ... player counts it; every
+                anda    #3              ; ... fourth, the mothership)
+                bne     nl_f3
+                ldx     #s_mship
+nl_f3:          jsr     message
                 ldx     #SCORE+5
                 clra
                 ldab    sp_level
@@ -1830,6 +1902,10 @@ nl_f1:          staa    sp_lleft
                 jsr     digit
 nl_f2:          ldd     #1
                 jsr     digit
+                ldaa    sp_level
+                anda    #3
+                bne     next_wave
+                jmp     boss_start
 ; next_wave: three more aliens (the level's quota comes in threes)
 next_wave:      ldaa    #GRACE
                 staa    sp_grace
@@ -1853,7 +1929,10 @@ nw_f1:          ldx     sp_op
                 rts
 ; new_round: the ship in the middle, rolling ahead; no shots; the wave's aliens
 ; still to be shot down far ahead
-new_round:      tst     sp_rdy          ; (ready: doot-doot dooooo and a
+new_round:      tst     sp_boss         ; (the mothership: no light flashing)
+                beq     nr_g0
+                jsr     boss_calm
+nr_g0:          tst     sp_rdy          ; (ready: doot-doot dooooo and a
                 bne     nr_f0           ; ... pause, unless the game's lead
                 ldx     #fx_ready       ; ... in has just had them)
                 ldaa    #4
@@ -1983,6 +2062,8 @@ s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
                 fcb     0
 s_wave:         fcc     "WAVE 1           GET READY      "
                 fcb     0
+s_mship:        fcc     "WAVE 4    MOTHERSHIP GET READY  "
+                fcb     0
 s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
 s_over:         fcc     "GAME OVER                       "
@@ -1994,7 +2075,12 @@ s_max:          fcc     "TOP SPEED 000                   "
 
 ; ---------------------------------------------------------- the level end
 ; vic_start: the level's end: no aliens or shots left on screen
-vic_start:      ldx     #fx_chime
+vic_start:      tst     sp_boss         ; (the mothership, if any, gone)
+                beq     vs_f0
+                jsr     ms_erase
+                clr     sp_boss
+                clr     sp_bend
+vs_f0:          ldx     #fx_chime
                 ldaa    #6
                 jsr     snd_play
                 ldaa    #1
@@ -2281,6 +2367,297 @@ me_b2:          staa    0,x
                 decb
                 bne     me_b1
                 rts
+
+; -------------------------------------------------- the mothership's stage
+; Every fourth WAVE the mothership hovers over the sky, with one escort.
+; Its five lights take turns: one picked at random flashes red for
+; FLASH_T frames, then drops a bomb at you; shot LT_HITS times a light
+; goes dark.  Your shots, at full range, climb straight up: one meeting
+; its underside under a lit light hits it.  All five dark, it bursts
+; apart and you blast off.  Nothing is drawn over it (bombs start under
+; it, climbing shots stop at it, the escort keeps below it), so it's
+; drawn once; only its lights change.
+LT_HITS         equ     3
+FLASH_T         equ     60
+RISE_SPD        equ     5               ; a climbing shot: scanlines a frame
+PS_BRANGE       equ     52              ; your shots' range in the stage: at
+                                        ; ... 52, the perspective draws a
+                                        ; ... shot in by 2/3 of your ship's
+                                        ; ... offset: its range spans all
+                                        ; ... five lights
+boss_start:     ldaa    #$FF
+                staa    sp_boss
+                ldaa    #5
+                staa    sp_lleft
+                ldx     #sp_lth
+                ldab    #5
+                ldaa    #LT_HITS
+bs_b1:          staa    0,x
+                inx
+                decb
+                bne     bs_b1
+                jsr     ms_draw
+                ldaa    #$FF
+                staa    sp_lact
+                clr     sp_lht
+                clr     sp_bend
+                ldaa    #120
+                staa    sp_ltm
+                ldx     #sp_al          ; (one escort)
+                ldaa    #$FF
+                staa    A_LV,x
+                clr     A_LV+AL_SZ,x
+                clr     A_LV+2*AL_SZ,x
+                tst     sp_lead
+                bne     bs_r
+                jsr     al_spawn
+bs_r:           rts
+
+; boss_calm: no light flashing (a new round)
+boss_calm:      tst     sp_lht
+                beq     bc_f1
+                clr     sp_lht
+                ldaa    sp_lhi
+                jsr     light_show
+bc_f1:          ldaa    sp_lact
+                bmi     bc_f2
+                jsr     light_show
+                ldaa    #$FF
+                staa    sp_lact
+bc_f2:          ldaa    #120
+                staa    sp_ltm
+                rts
+
+; boss_move: a frame of the stage
+boss_move:      tst     sp_bend         ; bursting apart?
+                beq     bm_live
+                dec     sp_bend
+                beq     bm_done
+                ldaa    sp_bend         ; (a burst every 8 frames, here
+                anda    #7              ; ... and there on it)
+                bne     bm_r
+                ldx     #sp_al+AL_SZ
+                ldaa    sp_bend
+                anda    #8
+                beq     bm_f0
+                ldx     #sp_al+2*AL_SZ
+bm_f0:          clr     A_ON,x
+                ldab    #EX_FRAMES
+                stab    A_EX,x
+                ldd     #BOSS_NZ*256
+                std     A_NZ,x
+                jsr     rnd
+                anda    #127
+                suba    #64
+                staa    A_X,x
+                jsr     rnd
+                anda    #31
+                adda    #BOSS_BH+8
+                staa    A_H,x
+                ldx     #fx_boom
+                ldaa    #3
+                jmp     snd_play
+bm_done:        jmp     vic_start
+bm_live:        tst     sp_lht          ; (a light just hit: red a moment)
+                beq     bm_f1
+                dec     sp_lht
+                bne     bm_f1
+                ldaa    sp_lhi
+                cmpa    sp_lact
+                beq     bm_f1
+                jsr     light_show
+bm_f1:          dec     sp_ltm          ; (the lights' turns)
+                beq     bm_turn
+                ldaa    sp_lact
+                bmi     bm_r
+                clrb                    ; (the one whose turn it is
+                ldaa    sp_ltm          ; ... flashes)
+                anda    #4
+                beq     bm_f2
+                incb
+bm_f2:          ldaa    sp_lact
+                jmp     light_set
+bm_r:           rts
+bm_turn:        ldaa    sp_lact
+                bmi     bm_pick
+                jsr     light_drop      ; (its bomb)
+                ldaa    sp_lact
+                jsr     light_show
+                ldaa    #$FF
+                staa    sp_lact
+                bra     set_interval
+bm_pick:        jsr     rnd             ; (the next: a lit one, from a
+                anda    #7              ; ... random start)
+                cmpa    #5
+                bcs     bm_f3
+                suba    #5
+bm_f3:          ldab    #5
+bm_b1:          ldx     #sp_lth
+                pshb
+                tab
+                abx
+                pulb
+                tst     0,x
+                bne     bm_got
+                inca
+                cmpa    #5
+                bne     bm_f4
+                clra
+bm_f4:          decb
+                bne     bm_b1
+                rts                     ; (none lit)
+bm_got:         staa    sp_lact
+                ldaa    #FLASH_T
+                staa    sp_ltm
+                rts
+; set_interval: the frames till the next light's turn: 60 + 24 a light
+; still lit, + up to 63 (sooner as they go dark)
+set_interval:   ldaa    sp_lleft
+                ldab    #24
+                mul
+                addb    #60
+                stab    sp_c
+                jsr     rnd
+                anda    #63
+                adda    sp_c
+                staa    sp_ltm
+                rts
+
+; light_at: X = light A's entry in the lights table
+light_at:       ldab    #LT_SZ
+                mul
+                addd    #lights
+                std     sp_lp
+                ldx     sp_lp
+                rts
+; light_drop: light A's bomb, aimed at you
+light_drop:     bsr     light_at
+                ldaa    16,x
+                staa    sp_px
+                ldaa    #BOSS_BH
+                staa    sp_ph
+                ldd     #BOSS_NZ*256
+                std     sp_t
+                jmp     as_fire_at
+; light_show: light A as it is (lit or dark)
+light_show:     ldx     #sp_lth
+                tab
+                abx
+                ldab    #2
+                tst     0,x
+                beq     light_set
+                clrb
+; light_set: light A in state B (0 lit, 1 red, 2 dark)
+light_set:      stab    sp_ls
+                bsr     light_at
+                ldd     0,x             ; (its first byte)
+                std     sp_la
+                ldaa    2,x
+                staa    sp_ln
+                ldab    sp_ls           ; (its bytes in that state)
+                aslb
+                aslb
+                addb    #3
+                abx
+                ldd     0,x
+                std     sp_lv
+                ldd     2,x
+                std     sp_lv2
+                ldx     sp_la
+                ldaa    sp_lv
+                staa    0,x
+                ldaa    sp_lv2
+                staa    32,x
+                ldab    sp_ln
+                cmpb    #2
+                bne     ls_r
+                ldaa    sp_lv+1
+                staa    1,x
+                ldaa    sp_lv2+1
+                staa    33,x
+ls_r:           rts
+
+; ps_rise: your shot (sp_sp) climbing: up RISE_SPD; at the mothership's
+; underside, within its width: a light's hit there, and the shot's spent
+ps_rise:        ldaa    S_H,x
+                suba    #RISE_SPD
+                bcs     pr_off
+                cmpa    #4
+                bcs     pr_off
+                staa    S_H,x
+                cmpa    #BOSS_STOP
+                bhi     pr_r
+                ldaa    S_X,x
+                cmpa    #MS_LEFT
+                bcs     pr_r
+                cmpa    #MS_RIGHT
+                bhi     pr_r
+                jsr     boss_hit
+                ldx     sp_sp
+pr_off:         clr     S_ON,x
+pr_r:           jmp     pm_nx
+
+; boss_hit: a shot meets the mothership's underside at across A (pixels)
+boss_hit:       staa    sp_c2
+                clr     sp_li
+bh_b1:          ldaa    sp_li
+                jsr     light_at
+                ldaa    15,x            ; (a light within 3 pixels?)
+                suba    sp_c2
+                bpl     bh_f1
+                nega
+bh_f1:          cmpa    #3
+                bhi     bh_n
+                ldx     #sp_lth         ; (still lit?)
+                ldab    sp_li
+                abx
+                tst     0,x
+                beq     bh_n
+                dec     0,x             ; (a hit)
+                ldd     sp_score
+                addd    #50
+                std     sp_score
+                pshx
+                ldx     #fx_boom
+                ldaa    #3
+                jsr     snd_play
+                pulx
+                tst     0,x
+                bne     bh_hurt
+                ldaa    sp_li           ; (dark now)
+                ldab    #2
+                jsr     light_set
+                dec     sp_lleft
+                ldd     sp_score
+                addd    #250
+                std     sp_score
+                ldaa    sp_li
+                cmpa    sp_lact
+                bne     bh_f2
+                ldaa    #$FF
+                staa    sp_lact
+                jsr     set_interval
+bh_f2:          tst     sp_lleft        ; (all dark: it bursts apart)
+                bne     bh_r
+                ldaa    #150
+                staa    sp_bend
+                ldx     #fx_crash
+                ldaa    #5
+                jmp     snd_play
+bh_hurt:        ldaa    sp_li           ; (hurt: red a moment)
+                ldab    #1
+                jsr     light_set
+                ldaa    sp_li
+                staa    sp_lhi
+                ldaa    #8
+                staa    sp_lht
+bh_r:           rts
+bh_n:           inc     sp_li
+                ldaa    sp_li
+                cmpa    #5
+                beq     bh_x
+                jmp     bh_b1
+bh_x:           rts
 
 ; rnd: A = a pseudo-random byte (an 8-bit LFSR); B, X kept
 rnd:            ldaa    sp_rnd
@@ -2596,7 +2973,21 @@ sp_hw           rmb     2               ; hook_wait: OCR
 sp_hx           rmb     2               ; draw_at: the address
 sp_off          rmb     1               ; project: nonzero, off the screen
 sp_mdirty       rmb     1               ; the moon wants redrawing
-sp_mshow        rmb     1               ; the mothership shown (M, a test)
+sp_boss         rmb     1               ; $FF: a mothership stage
+sp_bend         rmb     1               ; ... frames of its bursting apart
+sp_lth          rmb     5               ; ... its lights' hits left
+sp_lact         rmb     1               ; ... the light whose turn it is
+                                        ; ... ($FF: none)
+sp_ltm          rmb     1               ; ... frames till the next turn
+sp_lhi          rmb     1               ; ... a light just hit,
+sp_lht          rmb     1               ; ... frames it stays red
+sp_li           rmb     1               ; boss_hit: a light
+sp_ls           rmb     1               ; light_set: the state,
+sp_lp           rmb     2               ; ... the entry,
+sp_la           rmb     2               ; ... the first byte,
+sp_ln           rmb     1               ; ... bytes,
+sp_lv           rmb     2               ; ... values
+sp_lv2          rmb     2
 sp_msd          rmb     2               ; ms_draw: the data,
 sp_mss          rmb     2               ; ... the screen,
 sp_msr          rmb     1               ; ... rows,

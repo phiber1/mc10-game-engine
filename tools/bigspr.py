@@ -146,7 +146,7 @@ MOTHER = [                          # the mothership, its left half
     "...GYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
     "......GGGGGGGGGGGGGGGGGGGGGGGGGG",
     "......GGGYYYGGGGGGGYYYGGGGGGGYYY",
-    "........GGGGGGGGGGGGGGGGGGGGGGGG",
+    "........GYYYGGGGGGGYYYGGGGGGGYYY",
     ".........GGGGGGGGGGGGGGGGGGGGGGG",
     "...........GGGGGGGGGGGGGGGGGGGGG",
     ".............GGGGGGGGGGGGGGGGGGG",
@@ -331,7 +331,7 @@ def sized(name, img, sizes=SIZES, imgs2=None, tall=False, shifts=(0, 1, 2, 3)):
 sized("sh", full(SHIP), imgs2="same")         # the ship pulling away
                                 # ... (the level's end: whole bytes)
 
-sized("al", full(ALIEN))         # the aliens
+sized("al", full(ALIEN), shifts=(0, 2))   # the aliens (even pixels)
 sized("ps", full(PSHOT), [2, 2, 4, 6, 8], shifts=(0, 2))   # the shots
 sized("as", [[COL[c] for c in r] for r in BOMB], [2, 2, 3, 4, 6], tall=True, shifts=(0, 2))
 sized("x", [[COL[c] for c in r] for r in EX1],     # explosions (whole bytes)
@@ -366,7 +366,7 @@ for y in range(4, 30):
 for x, y in ((17, 10), (18, 10), (19, 20), (20, 20), (16, 24), (21, 13)):   # craters
     MOON[(x, y)] = 'R'
 MOON[(29, 16)] = 'G'                # (the hook's star)
-STARS = [(100, 8), (70, 30), (44, 46), (116, 52), (6, 40), (88, 70)]
+STARS = [(100, 8), (60, 64), (44, 46), (116, 52), (6, 40), (88, 70)]
 
 
 def fixed(name, pix):
@@ -414,6 +414,53 @@ for y, row in enumerate(ms):
     print("                fcb     " + ",".join(f"{n},${b:02X}" for n, b in runs))
     nbytes += 2 * len(runs)
 print(f"; ({nbytes} bytes)")
+
+# its lights: the five yellow lights under its hull (rows 19-20), the
+# weak points.  For each: its first byte's address (row 19; row 20 is 32
+# on), how many bytes (1-2), and its bytes in each state, lit (yellow),
+# flashing (red), dead (the hull's green): row 19's two then row 20's two
+# (a lone byte: the second unused); then its middle across (pixels) and,
+# for its bombs, across in the world (2 pixels a unit at nearness 64).
+LROWS = (19, 20)
+cols = [x for x, c in enumerate(MOTHER[19] + MOTHER[19][::-1]) if c == 'Y']
+groups = []
+for x in cols:
+    if groups and x == groups[-1][-1] + 1:
+        groups[-1].append(x)
+    else:
+        groups.append([x])
+assert len(groups) == 5, groups
+BOSS_NZ = 16
+dist = 4 - 3 * BOSS_NZ / 63
+rc = min(255, round(256 / dist))
+print(f"BOSS_NZ         equ     {BOSS_NZ}            ; the mothership's nearness")
+bottom = MS_Y + len(MOTHER)
+print(f"BOSS_STOP       equ     {MS_Y + 22}            ; a rising shot meets its underside")
+print(f"BOSS_BH         equ     {round((56 - bottom) * 256 / (2 * rc))}            ; its bombs start: height (under it)")
+print(f"MS_LEFT         equ     {MS_X * 4 + 6}")
+print(f"MS_RIGHT        equ     {MS_X * 4 + 58}")
+print("lights:")
+for g in groups:
+    b0, b1 = (MS_X * 4 + g[0]) // 4, (MS_X * 4 + g[-1]) // 4
+    n = b1 - b0 + 1
+    out = []
+    for color in ('Y', 'R', 'G'):
+        for r in LROWS:
+            row = [COL[c] for c in MOTHER[r] + MOTHER[r][::-1]]
+            for x in g:
+                row[x] = COL[color]
+            vals = []
+            for b in range(b0, b0 + 2):
+                i = (b - MS_X) * 4
+                vals.append((row[i] << 6) | (row[i + 1] << 4) | (row[i + 2] << 2) | row[i + 3]
+                            if b <= b1 else 0)
+            out += vals
+    mid = MS_X * 4 + (g[0] + g[-1]) / 2
+    wx = round((mid - 64) * 256 / (2 * rc))
+    print(f"                fdb     SCREEN+{LROWS[0] * 32 + MS_Y * 32 + b0}")
+    print(f"                fcb     {n}," + ",".join(f"${v:02X}" for v in out) + f",{round(mid)},{wx & 0xFF}")
+LT_SZ = 2 + 1 + 12 + 2
+print(f"LT_SZ           equ     {LT_SZ}")
 
 # sin64: 64 sin(2 pi i / 256), signed bytes (the aliens' loops)
 import math
