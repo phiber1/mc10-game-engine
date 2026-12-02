@@ -1131,8 +1131,10 @@ mv_o2:          tst     sp_orel
                 jmp     new_game
 mv_f0:          tst     sp_crash
                 beq     mv_nc
-                dec     sp_crash        ; crashing: the sky flashes
-                ldaa    sp_crash
+                dec     sp_crash        ; crashing: the sky flashes, then
+                ldaa    sp_crash        ; ... a moment's calm
+                cmpa    #CRASH_HOLD
+                bcs     mv_c1
                 anda    #4
                 beq     mv_c1
                 ldaa    #MODE_CG6|VDG_CSS
@@ -1795,13 +1797,15 @@ pm_nx:          ldx     sp_sp
                 jmp     pm_b1
 pm_r:           rts
 
-; crash: a ship lost; the sky flashes a second, then a new round (or the
-; game's over)
+; crash: a ship lost; the sky flashes a second, a second's calm, then a
+; new round (or the game's over)
+CRASH_T         equ     120             ; frames of a crash
+CRASH_HOLD      equ     60              ; ... the last of them calm
 crash:          dec     sp_ships
                 ldx     #fx_crash
                 ldaa    #5
                 jsr     snd_play
-                ldaa    #60
+                ldaa    #CRASH_T
                 staa    sp_crash
                 ldd     #0
                 std     sp_speed
