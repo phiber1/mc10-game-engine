@@ -2332,13 +2332,23 @@ ss_off:         clr     sp_son
 ; ---------------------------------------------------------- the mothership
 ; ms_draw: the mothership at MS_X, MS_Y from ms_data (run-length coded:
 ; pairs N, BYTE a row, 16 bytes a row; sky bytes skipped)
-ms_draw:        ldx     #ms_data
+MS_UPPER        equ     18              ; the hull's rows above its rim
+ms_draw:        clr     sp_msw          ; (every other appearance, from
+                ldaa    sp_level        ; ... the second, WAVE 8: its upper
+                anda    #4              ; ... hull's yellow and red
+                bne     md_f0           ; ... swapped)
+                com     sp_msw
+md_f0:          ldx     #ms_data
                 stx     sp_msd
                 ldx     #SCREEN+MS_Y*32+MS_X
                 stx     sp_mss
                 ldaa    #MS_ROWS
                 staa    sp_msr
-md_row:         ldaa    #16
+md_row:         ldaa    sp_msr          ; (below the upper hull: as it is)
+                cmpa    #MS_ROWS-MS_UPPER
+                bne     md_f1
+                clr     sp_msw
+md_f1:          ldaa    #16
                 staa    sp_msn
 md_b1:          ldx     sp_msd          ; (a run)
                 ldab    0,x
@@ -2350,6 +2360,12 @@ md_b1:          ldx     sp_msd          ; (a run)
                 ldx     sp_mss
                 cmpa    #$AA
                 beq     md_skip
+                tst     sp_msw          ; (swapped: a pixel's high bit
+                beq     md_st           ; ... flips where its low bit is
+                staa    sp_mt           ; ... set: yellow 01 <-> red 11)
+                anda    #$55
+                asla
+                eora    sp_mt
 md_st:          staa    0,x
                 inx
                 decb
@@ -3131,6 +3147,8 @@ sp_msd          rmb     2               ; ms_draw: the data,
 sp_mss          rmb     2               ; ... the screen,
 sp_msr          rmb     1               ; ... rows,
 sp_msn          rmb     1               ; ... bytes left in the row
+sp_msw          rmb     1               ; ... $FF: upper hull recolored
+sp_mt           rmb     1               ; ... a byte being recolored
 sp_grace        rmb     1               ; frames before the aliens may fire
 sp_kind         rmb     1               ; the timer's next event: 0 display,
                                         ; ... 1 speaker
