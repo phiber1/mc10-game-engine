@@ -1815,6 +1815,8 @@ crash:          dec     sp_ships
 ; new_game: three ships, level 1
 new_game:       ldd     #0
                 std     sp_score
+                ldd     #BONUS_EVERY
+                std     sp_nextb
                 ldaa    #3
                 staa    sp_ships
                 ldaa    #1
@@ -2009,7 +2011,8 @@ nr_r:           rts
 
 ; ------------------------------------------------------------- the status
 ; status: "SCORE 00000   SHIPS 3   LEFT 6", or a message for a while
-status:         tst     sp_over         ; (game over: its message stays)
+status:         bsr     bonus           ; (an extra ship?)
+                tst     sp_over         ; (game over: its message stays)
                 bne     st_r
                 tst     sp_msgt
                 beq     st_f1
@@ -2044,6 +2047,29 @@ st_f3:          ldaa    sp_lleft
                 adda    #'0'
                 jmp     chr
 st_r:           rts
+; bonus: an extra ship every BONUS_EVERY points (up to 9; while a
+; message shows, it waits)
+BONUS_EVERY     equ     10000
+bonus:          tst     sp_msgt
+                bne     bn_r
+                ldd     sp_score
+                subd    sp_nextb
+                bcs     bn_r
+                ldd     sp_nextb
+                addd    #BONUS_EVERY
+                bcc     bn_f1
+                ldd     #$FFFF          ; (past the score's top: no more)
+bn_f1:          std     sp_nextb
+                ldaa    sp_ships
+                cmpa    #9
+                bcc     bn_f2
+                inc     sp_ships
+bn_f2:          ldx     #fx_bonus
+                ldaa    #6
+                jsr     snd_play
+                ldx     #s_bonus
+                jmp     message
+bn_r:           rts
 ; message: the line at X shown for 2 seconds
 message:        stx     sp_t
                 ldd     sp_t
@@ -2085,6 +2111,8 @@ s_mdone:        fcc     "MOTHERSHIP DESTROYED!   +2000   "
 s_mship:        fcc     " WAVE 4   MOTHERSHIP GET READY! "
                 fcb     0
 s_player:       fcc     "     PLAYER 1   GET READY!      "
+                fcb     0
+s_bonus:        fcc     "          EXTRA SHIP!           "
                 fcb     0
 s_over:         fcc     "GAME OVER            SCORE 00000"
                 fcb     0
@@ -2252,6 +2280,12 @@ fx_chime:       SEG     5,1,C5,0        ; the wave shot down
                 SEG     5,1,E5,0
                 SEG     5,1,G5,0
                 SEG     18,1,C6,0
+                fcb     0
+fx_bonus:       SEG     4,1,G5,0        ; an extra ship: a fanfare
+                SEG     4,1,C6,0
+                SEG     4,1,G5,0
+                SEG     4,1,C6,0
+                SEG     16,1,G5,0
                 fcb     0
 fx_blast:       SEG     100,$80,1800,-12 ; blast off: a rising whoosh
                 fcb     0
@@ -3184,6 +3218,7 @@ sp_vk           rmb     1               ; ... the ship's size,
 sp_vx           rmb     1               ; ... middle across,
 sp_vy           rmb     1               ; ... and down
 sp_score        rmb     2
+sp_nextb        rmb     2               ; the score for the next extra ship
 sp_ships        rmb     1
 sp_level        rmb     1
 sp_wave         rmb     1               ; waves begun (from 0)
