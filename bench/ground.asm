@@ -1111,7 +1111,7 @@ move:           ldaa    sp_over         ; game over: it stays (2 seconds at
                 dec     sp_over
                 cmpa    #2
                 bne     mv_r0
-                ldx     #SCORE+15       ; (the 2 seconds up: how to go on)
+                ldx     #SCORE          ; (the 2 seconds up: how to go on)
                 ldd     #s_again
                 jmp     text
 mv_o1:          ldaa    joy
@@ -1139,8 +1139,11 @@ mv_c2:          staa    sp_modes
                 staa    sp_modes
                 tst     sp_ships
                 bne     mv_f1
-                ldx     #s_over         ; (no ships left)
+                ldx     #s_over         ; (no ships left: and the score)
                 jsr     message
+                ldd     sp_score
+                ldx     #SCORE+24
+                jsr     num5
                 ldaa    #OVER_MIN
                 staa    sp_over
                 clr     sp_orel
@@ -2068,7 +2071,7 @@ s_mship:        fcc     "WAVE 4    MOTHERSHIP GET READY  "
                 fcb     0
 s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
-s_over:         fcc     "GAME OVER                       "
+s_over:         fcc     "GAME OVER         SCORE 00000   "
                 fcb     0
 s_again:        fcc     "SPACE: PLAY AGAIN"
                 fcb     0
@@ -2379,7 +2382,8 @@ me_b2:          staa    0,x
 ; apart and you blast off.  Nothing is drawn over it (bombs start under
 ; it, climbing shots stop at it, the escort keeps below it), so it's
 ; drawn once; only its lights change.
-LT_HITS         equ     3
+LT_HITS         equ     5
+LT_RED          equ     2               ; hits left at which a pod shows red
 FLASH_T         equ     30
 RISE_SPD        equ     5               ; a climbing shot: scanlines a frame
 PS_BRANGE       equ     52              ; your shots' range in the stage: at
@@ -2630,7 +2634,7 @@ light_show:     ldx     #sp_lth
                 tst     0,x
                 beq     light_set
                 ldab    0,x
-                cmpb    #LT_HITS
+                cmpb    #LT_RED+1
                 ldab    #0
                 bcc     light_set
                 incb

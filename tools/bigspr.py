@@ -33,23 +33,23 @@ loops.
     python3 tools/bigspr.py > bench/ground_spr.inc
 """
 
-SHIP = [
+SHIP = [                            # gull wings, wingtip fins, a canopy
+    "...............R",             # ... and fin, twin engines glowing
     "...............Y",
-    "...............Y",
-    "..............YY",
-    ".............YGG",
-    "...........YYGGG",
-    ".........YYYYGGG",
-    ".......YYYYYYYYY",
-    "......YYYGGGGYYY",
-    ".....YYYGRRRRGYY",
-    "...YYYYYGRYYRGYY",
-    ".YYYYYYYGRYYRGYY",
-    "YYYYYYYYGRRRRGYY",
-    "YYYYYYYYYGGGGYYY",
-    ".......YYYYYYYYY",
-    ".........YYYYYYY",
-    "...........YYYYY",
+    "..............GY",
+    "R............GGY",
+    "RY..........GYGY",
+    "RYY.........GGGY",
+    "RYYY.......YYYYY",
+    ".RYYY....YYYYYYY",
+    "..RYYYYYYYYYYYYY",
+    "...RRYYYYYYGGGYY",
+    ".....RRYYYGRRRGY",
+    ".......RRYGRYRGY",
+    ".........YGRYRGY",
+    ".........YGRRRGY",
+    "..........YGGGYY",
+    "...........R.R..",
 ]
 ALIEN = [
     "...........GGGGG",
