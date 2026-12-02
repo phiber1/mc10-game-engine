@@ -2062,6 +2062,8 @@ s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
                 fcb     0
 s_wave:         fcc     "WAVE 1           GET READY      "
                 fcb     0
+s_mdone:        fcc     "MOTHERSHIP DESTROYED!   +2000   "
+                fcb     0
 s_mship:        fcc     "WAVE 4    MOTHERSHIP GET READY  "
                 fcb     0
 s_player:       fcc     "PLAYER 1         GET READY      "
@@ -2397,6 +2399,14 @@ bs_b1:          staa    0,x
                 decb
                 bne     bs_b1
                 jsr     ms_draw
+                ldx     #ms_under       ; (its underside, in RAM: it opens
+                stx     sp_src          ; ... up where a pod goes)
+                ldx     #sp_under
+                stx     sp_dst
+                ldd     #32
+                std     sp_n2
+                jsr     cpy
+                clr     sp_bpause
                 ldaa    #$FF
                 staa    sp_lact
                 clr     sp_lht
@@ -2429,8 +2439,16 @@ bc_f2:          ldaa    #120
                 rts
 
 ; boss_move: a frame of the stage
-boss_move:      tst     sp_bend         ; bursting apart?
-                beq     bm_live
+boss_move:      tst     sp_bpause       ; the moment after: then blast off
+                beq     bm_g8
+                dec     sp_bpause
+                bne     bm_r0
+                jmp     vic_start
+bm_r0:          rts
+bm_g8:          tst     sp_bend         ; bursting apart?
+                bne     bm_g7
+                jmp     bm_live
+bm_g7:
                 dec     sp_bend
                 beq     bm_done
                 ldaa    #MODE_CG6       ; (the sky flashes)
@@ -2447,7 +2465,9 @@ bm_g0:          staa    sp_modes
                 jsr     snd_play
 bm_g1:          ldaa    sp_bend         ; (a big burst every 4 frames,
                 anda    #3              ; ... here and there on it, in
-                bne     bm_r            ; ... each slot by turn)
+                beq     bm_g4           ; ... each slot by turn)
+                rts
+bm_g4:
                 ldaa    sp_bend
                 lsra
                 lsra
@@ -2475,9 +2495,17 @@ bm_g3:          ldab    #AL_SZ
                 adda    #9
                 staa    A_H,x
                 rts
-bm_done:        ldaa    #MODE_CG6       ; (the sky as it was)
-                staa    sp_modes
-                jmp     vic_start
+bm_done:        ldaa    #MODE_CG6       ; (the sky as it was, empty: its
+                staa    sp_modes        ; ... bonus, a moment, then off)
+                jsr     ms_erase
+                ldd     sp_score
+                addd    #2000
+                std     sp_score
+                ldx     #s_mdone
+                jsr     message
+                ldaa    #90
+                staa    sp_bpause
+                rts
 bm_live:        tst     sp_lht          ; (a light just hit: red a moment)
                 beq     bm_f1
                 dec     sp_lht
@@ -2543,6 +2571,41 @@ set_interval:   ldaa    sp_lleft
                 staa    sp_ltm
                 rts
 
+; pod_gone: pod sp_li gone: a burst where it hung (in an alien's slot,
+; 1 or 2), and the underside there the hull's (sp_under)
+pod_gone:       ldaa    sp_li
+                bsr     light_at
+                stx     sp_t
+                ldx     #sp_al+AL_SZ    ; (a free slot: 1, else 2)
+                tst     A_EX,x
+                beq     pg_f1
+                ldx     #sp_al+2*AL_SZ
+pg_f1:          clr     A_ON,x
+                clr     A_BK,x
+                ldab    #EX_FRAMES
+                stab    A_EX,x
+                ldd     #BOSS_NZ*256
+                std     A_NZ,x
+                pshx
+                ldx     sp_t
+                ldaa    22,x
+                ldab    23,x
+                pulx
+                staa    A_X,x
+                stab    A_H,x
+                ldx     sp_t            ; (the underside)
+                ldab    24,x
+                ldaa    25,x
+                staa    sp_c
+                ldaa    26,x
+                ldx     #sp_under
+                abx
+pg_b1:          staa    0,x
+                inx
+                dec     sp_c
+                bne     pg_b1
+                rts
+
 ; light_at: X = light A's entry in the lights table
 light_at:       ldab    #LT_SZ
                 mul
@@ -2552,42 +2615,50 @@ light_at:       ldab    #LT_SZ
                 rts
 ; light_drop: light A's bomb, aimed at you
 light_drop:     bsr     light_at
-                ldaa    16,x
+                ldaa    22,x
                 staa    sp_px
                 ldaa    #BOSS_BH
                 staa    sp_ph
                 ldd     #BOSS_NZ*256
                 std     sp_t
                 jmp     as_fire_at
-; light_show: light A as it is (lit or dark)
+; light_show: pod A as it is: untouched (yellow), damaged (red), gone
 light_show:     ldx     #sp_lth
                 tab
                 abx
                 ldab    #2
                 tst     0,x
                 beq     light_set
-                clrb
-; light_set: light A in state B (0 lit, 1 red, 2 dark)
+                ldab    0,x
+                cmpb    #LT_HITS
+                ldab    #0
+                bcc     light_set
+                incb
+; light_set: pod A in state B (0 yellow, 1 red, 2 gone)
 light_set:      stab    sp_ls
                 bsr     light_at
                 ldd     0,x             ; (its first byte)
                 std     sp_la
                 ldaa    2,x
                 staa    sp_ln
-                ldab    sp_ls           ; (its bytes in that state)
-                aslb
-                aslb
+                ldab    sp_ls           ; (its bytes in that state: three
+                ldaa    #6              ; ... rows of two)
+                mul
                 addb    #3
                 abx
                 ldd     0,x
                 std     sp_lv
                 ldd     2,x
                 std     sp_lv2
+                ldd     4,x
+                std     sp_lv3
                 ldx     sp_la
                 ldaa    sp_lv
                 staa    0,x
                 ldaa    sp_lv2
                 staa    32,x
+                ldaa    sp_lv3
+                staa    64,x
                 ldab    sp_ln
                 cmpb    #2
                 bne     ls_r
@@ -2595,6 +2666,8 @@ light_set:      stab    sp_ls
                 staa    1,x
                 ldaa    sp_lv2+1
                 staa    33,x
+                ldaa    sp_lv3+1
+                staa    65,x
 ls_r:           rts
 
 ; ps_rise: your shot (sp_sp) climbing: up RISE_SPD; reaching the
@@ -2607,12 +2680,12 @@ ps_rise:        ldaa    S_H,x
                 bcs     pr_off
                 staa    S_H,x
                 ldab    S_X,x           ; (under the mothership? its
-                subb    #MS_X*4         ; ... underside there: ms_under,
+                subb    #MS_X*4         ; ... underside there: sp_under,
                 bcs     pr_r            ; ... a 2-pixel column at a time)
                 cmpb    #64
                 bcc     pr_r
                 lsrb
-                ldx     #ms_under
+                ldx     #sp_under
                 abx
                 ldab    0,x
                 beq     pr_r1
@@ -2633,17 +2706,18 @@ boss_hit:       staa    sp_c2
                 clr     sp_li
 bh_b1:          ldaa    sp_li
                 jsr     light_at
-                ldaa    15,x            ; (a light within 3 pixels?)
+                ldaa    21,x            ; (a light within 3 pixels?)
                 suba    sp_c2
                 bpl     bh_f1
                 nega
 bh_f1:          cmpa    #3
-                bhi     bh_n
-                ldx     #sp_lth         ; (still lit?)
+                bls     bh_g1
+bh_j:           jmp     bh_n
+bh_g1:          ldx     #sp_lth         ; (still lit?)
                 ldab    sp_li
                 abx
                 tst     0,x
-                beq     bh_n
+                beq     bh_j
                 dec     0,x             ; (a hit)
                 ldd     sp_score
                 addd    #50
@@ -2655,9 +2729,10 @@ bh_f1:          cmpa    #3
                 pulx
                 tst     0,x
                 bne     bh_hurt
-                ldaa    sp_li           ; (dark now)
-                ldab    #2
-                jsr     light_set
+                ldaa    sp_li           ; (gone now: a burst where it hung,
+                ldab    #2              ; ... and shots climb past to the
+                jsr     light_set       ; ... hull)
+                jsr     pod_gone
                 dec     sp_lleft
                 ldd     sp_score
                 addd    #250
@@ -2668,18 +2743,27 @@ bh_f1:          cmpa    #3
                 ldaa    #$FF
                 staa    sp_lact
                 jsr     set_interval
-bh_f2:          tst     sp_lleft        ; (all dark: it bursts apart; the
-                bne     bh_r            ; ... escort's gone)
-                ldaa    #150
+bh_f2:          tst     sp_lleft        ; (all gone: it bursts apart, 4
+                bne     bh_r            ; ... seconds; the escort's gone)
+                ldaa    #240
                 staa    sp_bend
                 ldx     #sp_al
                 clr     A_ON,x
                 clr     A_BK,x
                 clr     A_LV,x
+                ldx     #sp_as          ; (and no bombs left falling: the
+                ldab    #NAS            ; ... moment is yours)
+bh_b2:          clr     S_ON,x
+                pshb
+                ldab    #SH_SZ
+                abx
+                pulb
+                decb
+                bne     bh_b2
                 ldx     #fx_crash
                 ldaa    #5
                 jmp     snd_play
-bh_hurt:        ldaa    sp_li           ; (hurt: red a moment)
+bh_hurt:        ldaa    sp_li           ; (hurt: red, flashing a moment)
                 ldab    #1
                 jsr     light_set
                 ldaa    sp_li
@@ -3023,6 +3107,9 @@ sp_la           rmb     2               ; ... the first byte,
 sp_ln           rmb     1               ; ... bytes,
 sp_lv           rmb     2               ; ... values
 sp_lv2          rmb     2
+sp_lv3          rmb     2
+sp_under        rmb     32              ; the mothership's underside (pods go)
+sp_bpause       rmb     1               ; frames of the moment after it
 sp_msd          rmb     2               ; ms_draw: the data,
 sp_mss          rmb     2               ; ... the screen,
 sp_msr          rmb     1               ; ... rows,

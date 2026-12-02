@@ -419,11 +419,13 @@ for y, row in enumerate(ms):
 print(f"; ({nbytes} bytes)")
 
 # its lights: the five yellow weapon pods hanging under its hull, the
-# weak points.  For each: its first byte's address (row 19; row 20 is 32
-# on), how many bytes (1-2), and its bytes in each state, lit (yellow),
-# flashing (red), dead (the hull's green): row 19's two then row 20's two
-# (a lone byte: the second unused); then its middle across (pixels) and,
-# for its bombs, across in the world (2 pixels a unit at nearness 64).
+# weak points.  For each: its first byte's address (its cap's row; its
+# two yellow rows follow, 32 on), how many bytes (1-2), and its bytes in
+# each state, lit (yellow), damaged or flashing (red), gone (sky): three
+# rows of two each (a lone byte: the second unused); then its middle
+# across (pixels), its place in the world (across, and a height just
+# under it: its bombs, its burst), and the underside where it hung once
+# it's gone (the 2-pixel columns: first, how many; the scanline).
 # (each: its yellow rows, two, from the first; its columns across the
 # whole width): the weapon pods hanging under the hull
 PODS = [(24, 9, 11), (31, 19, 21), (33, 29, 34), (31, 42, 44), (24, 52, 54)]
@@ -437,18 +439,21 @@ print(f"BOSS_BH         equ     {round((56 - bottom) * 256 / (2 * rc))}         
 print(f"MS_LEFT         equ     {MS_X * 4 + 6}")
 print(f"MS_RIGHT        equ     {MS_X * 4 + 58}")
 print("lights:")
+full_rows = [r + r[::-1] for r in MOTHER]
 for r0, c0, c1 in PODS:
     g = list(range(c0, c1 + 1))
-    LROWS = (r0, r0 + 1)
+    PROWS = (r0 - 1, r0, r0 + 1)            # its cap, its two yellow rows
     b0, b1 = (MS_X * 4 + g[0]) // 4, (MS_X * 4 + g[-1]) // 4
     n = b1 - b0 + 1
     out = []
-    for color in ('Y', 'R', 'G'):
-        for r in LROWS:
-            row = [COL[c] for c in MOTHER[r] + MOTHER[r][::-1]]
+    for state in ('lit', 'red', 'gone'):
+        for r in PROWS:
+            row = [COL[c] for c in full_rows[r]]
             for x in g:
-                if row[x] == COL['Y']:
-                    row[x] = COL[color]
+                if state == 'red' and row[x] == COL['Y']:
+                    row[x] = COL['R']
+                if state == 'gone':
+                    row[x] = SKY
             vals = []
             for b in range(b0, b0 + 2):
                 i = (b - MS_X) * 4
@@ -457,20 +462,28 @@ for r0, c0, c1 in PODS:
             out += vals
     mid = MS_X * 4 + (g[0] + g[-1]) / 2
     wx = round((mid - 64) * 256 / (2 * rc))
-    print(f"                fdb     SCREEN+{r0 * 32 + MS_Y * 32 + b0}")
-    print(f"                fcb     {n}," + ",".join(f"${v:02X}" for v in out) + f",{round(mid)},{wx & 0xFF}")
+    wh = round((56 - (MS_Y + r0 + 3)) * 256 / (2 * rc))     # (a burst just under it)
+    # the underside where it hung, once it's gone: the hull above (the
+    # deepest of its columns: a shot must never stop over the hull)
+    cs, ce = c0 // 2, c1 // 2
+    hull = 0
+    for c in range(cs * 2, ce * 2 + 2):
+        rows = [y for y, rr in enumerate(full_rows) if rr[c] != '.' and not (y >= r0 - 1 and c0 <= c <= c1)]
+        hull = max(hull, MS_Y + max(rows) + 1 if rows else 0)
+    print(f"                fdb     SCREEN+{(r0 - 1) * 32 + MS_Y * 32 + b0}")
+    print(f"                fcb     {n}," + ",".join(f"${v:02X}" for v in out)
+          + f",{round(mid)},{wx & 0xFF},{wh & 0xFF},{cs},{ce - cs + 1},{hull}")
 # its underside: for each 2-pixel column across its width, the scanline
 # just under its lowest pixel there (a climbing shot stops there; past its
-# edges, 0: no hull)
+# edges, 0: no hull).  The game keeps a copy that opens up as pods go.
 under = []
-full_rows = [r + r[::-1] for r in MOTHER]
 for c in range(0, 64, 2):
     rows = [y for y, r in enumerate(full_rows) if r[c] != '.' or r[c + 1] != '.']
     under.append(MS_Y + max(rows) + 1 if rows else 0)
 print("ms_under:")
 for i in range(0, 32, 16):
     print("                fcb     " + ",".join(str(v) for v in under[i:i + 16]))
-LT_SZ = 2 + 1 + 12 + 2
+LT_SZ = 2 + 1 + 18 + 2 + 1 + 3
 print(f"LT_SZ           equ     {LT_SZ}")
 
 # sin64: 64 sin(2 pi i / 256), signed bytes (the aliens' loops)

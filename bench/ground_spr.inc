@@ -2763,20 +2763,20 @@ BOSS_BH         equ     21            ; its bombs start: height (under it)
 MS_LEFT         equ     38
 MS_RIGHT        equ     90
 lights:
-                fdb     SCREEN+1034
-                fcb     1,$95,$00,$B7,$00,$BF,$00,$BF,$00,$80,$00,$B3,$00,42,220
-                fdb     SCREEN+1260
-                fcb     2,$A9,$5A,$AB,$7A,$AB,$FA,$AB,$FA,$A8,$0A,$AB,$3A,52,237
-                fdb     SCREEN+1327
-                fcb     2,$95,$56,$B5,$5E,$BF,$FE,$BF,$FE,$80,$02,$B0,$0E,64,255
-                fdb     SCREEN+1266
-                fcb     2,$A5,$6A,$AD,$EA,$AF,$EA,$AF,$EA,$A0,$2A,$AC,$EA,75,18
-                fdb     SCREEN+1045
-                fcb     1,$56,$00,$DE,$00,$FE,$00,$FE,$00,$02,$00,$CE,$00,85,34
+                fdb     SCREEN+1002
+                fcb     1,$BF,$00,$95,$00,$B7,$00,$BF,$00,$BF,$00,$BF,$00,$AA,$00,$AA,$00,$AA,$00,42,220,34,4,2,31
+                fdb     SCREEN+1228
+                fcb     2,$AB,$F0,$A9,$5A,$AB,$7A,$AB,$F0,$AB,$FA,$AB,$FA,$AA,$A0,$AA,$AA,$AA,$AA,52,237,23,9,2,38
+                fdb     SCREEN+1295
+                fcb     2,$BF,$FE,$95,$56,$B5,$5E,$BF,$FE,$BF,$FE,$BF,$FE,$AA,$AA,$AA,$AA,$AA,$AA,64,255,19,14,4,40
+                fdb     SCREEN+1234
+                fcb     2,$0F,$EA,$A5,$6A,$AD,$EA,$0F,$EA,$AF,$EA,$AF,$EA,$0A,$AA,$AA,$AA,$AA,$AA,75,18,23,21,2,38
+                fdb     SCREEN+1013
+                fcb     1,$FE,$00,$56,$00,$DE,$00,$FE,$00,$FE,$00,$FE,$00,$AA,$00,$AA,$00,$AA,$00,85,34,34,26,2,31
 ms_under:
                 fcb     0,26,26,28,34,34,32,33,34,41,41,39,39,40,43,43
                 fcb     43,43,40,39,39,41,41,34,33,32,34,34,28,26,26,0
-LT_SZ           equ     17
+LT_SZ           equ     27
 sin64:
                 fcb     0,2,3,5,6,8,9,11,12,14,16,17,19,20,22,23
                 fcb     24,26,27,29,30,32,33,34,36,37,38,39,41,42,43,44
