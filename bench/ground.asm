@@ -845,7 +845,17 @@ sr_f6:          ldaa    sp_sx
                 ldab    sp_sx
                 andb    #3
                 aslb
+                stab    sp_c            ; (the shift's index, kept)
                 ldx     #ship_tab
+                abx
+                ldx     0,x
+                stx     sp_jmp+1
+                ldx     sp_t
+                jsr     sp_jmp
+                ldd     sp_speed        ; (the engines flare only going
+                bgt     sr_r            ; ... ahead: else unlit)
+                ldab    sp_c
+                ldx     #ship_utab
                 abx
                 ldx     0,x
                 stx     sp_jmp+1
@@ -1109,11 +1119,7 @@ move:           ldaa    sp_over         ; game over: it stays (2 seconds at
                 cmpa    #1              ; ... fresh press of SPACE (held
                 beq     mv_o1           ; ... from firing, it doesn't count)
                 dec     sp_over
-                cmpa    #2
-                bne     mv_r0
-                ldx     #SCORE          ; (the 2 seconds up: how to go on)
-                ldd     #s_again
-                jmp     text
+                rts
 mv_o1:          ldaa    joy
                 bita    #J_FIRE
                 bne     mv_o2
@@ -1142,7 +1148,7 @@ mv_c2:          staa    sp_modes
                 ldx     #s_over         ; (no ships left: and the score)
                 jsr     message
                 ldd     sp_score
-                ldx     #SCORE+24
+                ldx     #SCORE+27
                 jsr     num5
                 ldaa    #OVER_MIN
                 staa    sp_over
@@ -2071,9 +2077,7 @@ s_mship:        fcc     "WAVE 4    MOTHERSHIP GET READY  "
                 fcb     0
 s_player:       fcc     "PLAYER 1         GET READY      "
                 fcb     0
-s_over:         fcc     "GAME OVER         SCORE 00000   "
-                fcb     0
-s_again:        fcc     "SPACE: PLAY AGAIN"
+s_over:         fcc     "GAME OVER            SCORE 00000"
                 fcb     0
 s_max:          fcc     "TOP SPEED 000                   "
                 fcb     0

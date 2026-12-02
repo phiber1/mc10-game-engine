@@ -12,7 +12,7 @@ ship_s0:
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AAAA
+                ldd     #$AAEA
                 std     32,x
                 ldd     #$AAAA
                 std     34,x
@@ -20,11 +20,11 @@ ship_s0:
                 std     36,x
                 ldd     #$AAAA
                 std     38,x
-                ldd     #$AAAA
+                ldd     #$ABAA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AAAA
+                ldd     #$AAEA
                 std     64,x
                 ldd     #$AAAA
                 std     66,x
@@ -32,7 +32,7 @@ ship_s0:
                 std     68,x
                 ldd     #$AAAA
                 std     70,x
-                ldd     #$AAAA
+                ldd     #$ABAA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
@@ -86,7 +86,7 @@ ship_s0:
                 staa    202,x
                 ldab    #224
                 abx
-                ldd     #$AAB5
+                ldd     #$AAF5
                 std     0,x
                 ldd     #$6A95
                 std     2,x
@@ -94,11 +94,11 @@ ship_s0:
                 std     4,x
                 ldd     #$56A9
                 std     6,x
-                ldd     #$5EAA
+                ldd     #$5FAA
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AAAD
+                ldd     #$AAED
                 std     32,x
                 ldd     #$5555
                 std     34,x
@@ -106,11 +106,11 @@ ship_s0:
                 std     36,x
                 ldd     #$5555
                 std     38,x
-                ldd     #$7AAA
+                ldd     #$7BAA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AAAB
+                ldd     #$AAEB
                 std     64,x
                 ldd     #$D554
                 std     66,x
@@ -118,11 +118,11 @@ ship_s0:
                 std     68,x
                 ldd     #$1557
                 std     70,x
-                ldd     #$EAAA
+                ldd     #$EBAA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
-                ldd     #$AAAA
+                ldd     #$AAEA
                 std     96,x
                 ldd     #$BD53
                 std     98,x
@@ -130,7 +130,7 @@ ship_s0:
                 std     100,x
                 ldd     #$C57E
                 std     102,x
-                ldd     #$AAAA
+                ldd     #$ABAA
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
@@ -188,7 +188,7 @@ ship_s0:
                 std     32,x
                 ldd     #$AAAB
                 std     34,x
-                ldd     #$BAAE
+                ldd     #$7AAD
                 std     36,x
                 ldd     #$EAAA
                 std     38,x
@@ -210,7 +210,7 @@ ship_s2:
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AAAA
+                ldd     #$AAAE
                 std     32,x
                 ldd     #$AAAA
                 std     34,x
@@ -218,11 +218,11 @@ ship_s2:
                 std     36,x
                 ldd     #$AAAA
                 std     38,x
-                ldd     #$AAAA
+                ldd     #$AABA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AAAA
+                ldd     #$AAAE
                 std     64,x
                 ldd     #$AAAA
                 std     66,x
@@ -230,7 +230,7 @@ ship_s2:
                 std     68,x
                 ldd     #$AAAA
                 std     70,x
-                ldd     #$AAAA
+                ldd     #$AABA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
@@ -284,7 +284,7 @@ ship_s2:
                 staa    202,x
                 ldab    #224
                 abx
-                ldd     #$AAAB
+                ldd     #$AAAF
                 std     0,x
                 ldd     #$56A9
                 std     2,x
@@ -292,11 +292,11 @@ ship_s2:
                 std     4,x
                 ldd     #$556A
                 std     6,x
-                ldd     #$95EA
+                ldd     #$95FA
                 std     8,x
                 ldaa    #$AA
                 staa    10,x
-                ldd     #$AAAA
+                ldd     #$AAAE
                 std     32,x
                 ldd     #$D555
                 std     34,x
@@ -304,11 +304,11 @@ ship_s2:
                 std     36,x
                 ldd     #$5555
                 std     38,x
-                ldd     #$57AA
+                ldd     #$57BA
                 std     40,x
                 ldaa    #$AA
                 staa    42,x
-                ldd     #$AAAA
+                ldd     #$AAAE
                 std     64,x
                 ldd     #$BD55
                 std     66,x
@@ -316,11 +316,11 @@ ship_s2:
                 std     68,x
                 ldd     #$0155
                 std     70,x
-                ldd     #$7EAA
+                ldd     #$7EBA
                 std     72,x
                 ldaa    #$AA
                 staa    74,x
-                ldd     #$AAAA
+                ldd     #$AAAE
                 std     96,x
                 ldd     #$ABD5
                 std     98,x
@@ -328,7 +328,7 @@ ship_s2:
                 std     100,x
                 ldd     #$FC57
                 std     102,x
-                ldd     #$EAAA
+                ldd     #$EABA
                 std     104,x
                 ldaa    #$AA
                 staa    106,x
@@ -386,9 +386,9 @@ ship_s2:
                 std     32,x
                 ldd     #$AAAA
                 std     34,x
-                ldd     #$BBAA
+                ldd     #$B7AA
                 std     36,x
-                ldd     #$EEAA
+                ldd     #$DEAA
                 std     38,x
                 ldd     #$AAAA
                 std     40,x
@@ -396,6 +396,39 @@ ship_s2:
                 staa    42,x
                 rts
 ship_tab:       fdb     ship_s0,ship_s0,ship_s2,ship_s2
+ship_u0:
+                ldab    #224
+                abx
+                ldd     #$F14F
+                std     132,x
+                ldd     #$F14F
+                std     164,x
+                ldab    #224
+                abx
+                ldd     #$AAAA
+                std     35,x
+                ldd     #$AAAA
+                std     37,x
+                rts
+ship_u2:
+                ldab    #224
+                abx
+                ldaa    #$3F
+                staa    132,x
+                ldaa    #$FC
+                staa    134,x
+                ldaa    #$3F
+                staa    164,x
+                ldaa    #$FC
+                staa    166,x
+                ldab    #224
+                abx
+                ldaa    #$AA
+                staa    36,x
+                ldaa    #$AA
+                staa    38,x
+                rts
+ship_utab:      fdb     ship_u0,ship_u0,ship_u2,ship_u2
 SHIP_W          equ     40            ; pixels, with its sky columns
 SHIP_H          equ     16
 sh0a:
@@ -422,9 +455,9 @@ sh1a:
                 std     64,x
                 ldaa    #$A9
                 staa    66,x
-                ldd     #$B555
+                ldd     #$F555
                 std     96,x
-                ldaa    #$56
+                ldaa    #$57
                 staa    98,x
                 ldd     #$A9F7
                 std     128,x
@@ -449,8 +482,10 @@ sh1e:
 sh2a:
                 ldd     #$ABEA
                 std     1,x
-                ldd     #$A86A
-                std     33,x
+                ldd     #$EAA8
+                std     32,x
+                ldd     #$6AAB
+                std     34,x
                 ldd     #$EAA0
                 std     64,x
                 ldd     #$4AA9
@@ -459,9 +494,9 @@ sh2a:
                 std     96,x
                 ldd     #$56A7
                 std     98,x
-                ldd     #$B555
+                ldd     #$F555
                 std     128,x
-                ldd     #$555E
+                ldd     #$555F
                 std     130,x
                 ldd     #$AB4C
                 std     160,x
@@ -478,7 +513,8 @@ sh2b      equ     sh2a
 sh2e:
                 ldd     #$AAAA
                 std     1,x
-                std     33,x
+                std     32,x
+                std     34,x
                 std     64,x
                 std     66,x
                 std     96,x
@@ -496,12 +532,18 @@ sh2e:
 sh3a:
                 ldd     #$ABEA
                 std     2,x
+                ldaa    #$EA
+                staa    32,x
                 ldd     #$A96A
                 std     34,x
+                ldaa    #$AB
+                staa    37,x
                 ldaa    #$EA
                 staa    64,x
                 ldd     #$A04A
                 std     66,x
+                ldaa    #$AB
+                staa    69,x
                 ldaa    #$DA
                 staa    96,x
                 ldd     #$8446
@@ -520,24 +562,26 @@ sh3a:
                 std     162,x
                 ldd     #$6A97
                 std     164,x
-                ldd     #$AD55
+                ldd     #$ED55
                 std     192,x
                 ldd     #$5555
                 std     194,x
-                ldd     #$555E
+                ldd     #$555F
                 std     196,x
                 ldab    #224
                 abx
-                ldd     #$AF55
+                ldd     #$EF55
                 std     0,x
                 ldd     #$4150
                 std     2,x
-                ldd     #$557A
+                ldd     #$557B
                 std     4,x
-                ldd     #$F53C
-                std     33,x
-                ldd     #$4F17
-                std     35,x
+                ldd     #$EAF5
+                std     32,x
+                ldd     #$3C4F
+                std     34,x
+                ldaa    #$17
+                staa    36,x
                 ldd     #$A91C
                 std     65,x
                 ldd     #$4F1A
@@ -555,9 +599,12 @@ sh3b      equ     sh3a
 sh3e:
                 ldd     #$AAAA
                 std     2,x
+                staa    32,x
                 std     34,x
+                staa    37,x
                 staa    64,x
                 std     66,x
+                staa    69,x
                 staa    96,x
                 std     98,x
                 staa    101,x
@@ -576,8 +623,9 @@ sh3e:
                 std     0,x
                 std     2,x
                 std     4,x
-                std     33,x
-                std     35,x
+                std     32,x
+                std     34,x
+                staa    36,x
                 std     65,x
                 std     67,x
                 std     97,x
@@ -588,10 +636,18 @@ sh3e:
 sh4a:
                 ldd     #$ABEA
                 std     3,x
+                ldaa    #$EA
+                staa    32,x
                 ldd     #$A96A
                 std     35,x
+                ldaa    #$AB
+                staa    39,x
+                ldaa    #$EA
+                staa    64,x
                 ldd     #$A14A
                 std     67,x
+                ldaa    #$AB
+                staa    71,x
                 ldaa    #$EA
                 staa    96,x
                 ldd     #$8142
@@ -620,36 +676,38 @@ sh4a:
                 staa    199,x
                 ldab    #224
                 abx
-                ldd     #$B56A
+                ldd     #$F56A
                 std     0,x
                 ldd     #$9555
                 std     2,x
                 ldd     #$5556
                 std     4,x
-                ldd     #$A95E
+                ldd     #$A95F
                 std     6,x
-                ldd     #$AD55
+                ldd     #$ED55
                 std     32,x
                 ldd     #$5555
                 std     34,x
                 ldd     #$5555
                 std     36,x
-                ldd     #$557A
+                ldd     #$557B
                 std     38,x
-                ldd     #$ABD5
+                ldd     #$EBD5
                 std     64,x
                 ldd     #$5405
                 std     66,x
                 ldd     #$5015
                 std     68,x
-                ldd     #$57EA
+                ldd     #$57EB
                 std     70,x
-                ldd     #$BD53
-                std     97,x
-                ldd     #$F14F
-                std     99,x
-                ldd     #$C57E
-                std     101,x
+                ldd     #$EABD
+                std     96,x
+                ldd     #$53F1
+                std     98,x
+                ldd     #$4FC5
+                std     100,x
+                ldd     #$7EAB
+                std     102,x
                 ldd     #$ABD3
                 std     129,x
                 ldd     #$714D
@@ -670,17 +728,21 @@ sh4a:
                 std     2,x
                 ldd     #$501A
                 std     4,x
-                ldd     #$ABBA
+                ldd     #$AB7A
                 std     34,x
-                ldd     #$AEEA
+                ldd     #$ADEA
                 std     36,x
                 rts
 sh4b      equ     sh4a
 sh4e:
                 ldd     #$AAAA
                 std     3,x
+                staa    32,x
                 std     35,x
+                staa    39,x
+                staa    64,x
                 std     67,x
+                staa    71,x
                 staa    96,x
                 std     99,x
                 staa    103,x
@@ -709,9 +771,10 @@ sh4e:
                 std     66,x
                 std     68,x
                 std     70,x
-                std     97,x
-                std     99,x
-                std     101,x
+                std     96,x
+                std     98,x
+                std     100,x
+                std     102,x
                 std     129,x
                 std     131,x
                 std     133,x

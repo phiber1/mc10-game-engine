@@ -33,24 +33,28 @@ loops.
     python3 tools/bigspr.py > bench/ground_spr.inc
 """
 
-SHIP = [                            # gull wings, wingtip fins, a canopy
-    "...............R",             # ... and fin, twin engines glowing
-    "...............Y",
-    "..............GY",
+SHIP = [                            # gull wings through wingtip fins, a
+    "...............R",             # ... canopy and fin, twin engines
+    "R..............Y",             # ... flaring (SHIP_OFF: unlit)
+    "R.............GY",
     "R............GGY",
     "RY..........GYGY",
     "RYY.........GGGY",
     "RYYY.......YYYYY",
-    ".RYYY....YYYYYYY",
-    "..RYYYYYYYYYYYYY",
-    "...RRYYYYYYGGGYY",
-    ".....RRYYYGRRRGY",
+    "RRYYY....YYYYYYY",
+    "R.RYYYYYYYYYYYYY",
+    "R..RRYYYYYYGGGYY",
+    "R....RRYYYGRRRGY",
     ".......RRYGRYRGY",
     ".........YGRYRGY",
     ".........YGRRRGY",
     "..........YGGGYY",
-    "...........R.R..",
+    "...........RYR..",
 ]
+SHIP_OFF = [r for r in SHIP]        # the engines unlit: red cores, no flame
+for _y in (11, 12):
+    SHIP_OFF[_y] = SHIP_OFF[_y][:12] + "R" + SHIP_OFF[_y][13:]
+SHIP_OFF[15] = "." * 16
 ALIEN = [
     "...........GGGGG",
     ".........GGGGGGG",
@@ -235,6 +239,31 @@ def compile_erase(name, rows):
     print("                rts")
 
 
+def compile_patch(name, rows, mask):
+    """name: stores only rows' bytes where mask is set (X as compile_)"""
+    print(f"{name}:")
+    base = 0
+    for y, r in enumerate(rows):
+        if y and y % 7 == 0:
+            print("                ldab    #224")
+            print("                abx")
+            base += 224
+        off = y * 32 - base
+        i = 0
+        while i < len(r):
+            if not mask[y][i]:
+                i += 1
+            elif i + 1 < len(r) and mask[y][i + 1]:
+                print(f"                ldd     #${r[i]:02X}{r[i + 1]:02X}")
+                print(f"                std     {off + i},x")
+                i += 2
+            else:
+                print(f"                ldaa    #${r[i]:02X}")
+                print(f"                staa    {off + i},x")
+                i += 1
+    print("                rts")
+
+
 def compile_(name, rows, skip_sky):
     sky = SKY * 0x55
     print(f"{name}:")
@@ -267,7 +296,14 @@ ship = [[SKY] * 4 + r + [SKY] * 4 for r in ship]     # a column of sky each side
 SHIP_WB = 11
 for s in (0, 2):                    # (the ship moves 2 pixels at a time
     compile_(f"ship_s{s}", shifted(ship, s, SHIP_WB), False)   # ... from an
-print("ship_tab:       fdb     ship_s0,ship_s0,ship_s2,ship_s2")  # even x: shifts
+print("ship_tab:       fdb     ship_s0,ship_s0,ship_s2,ship_s2")
+ship_off = full(SHIP_OFF)
+ship_off = [[SKY] * 4 + r + [SKY] * 4 for r in ship_off]
+for s in (0, 2):                    # the engines going unlit: only the
+    on = shifted(ship, s, SHIP_WB)  # ... bytes that differ, over the ship
+    off = shifted(ship_off, s, SHIP_WB)
+    compile_patch(f"ship_u{s}", off, [[a != b for a, b in zip(x, y)] for x, y in zip(on, off)])
+print("ship_utab:      fdb     ship_u0,ship_u0,ship_u2,ship_u2")  # even x: shifts
                                     # ... 1 and 3 never come up; mapped to
                                     # ... their neighbors, for safety)
 print(f"SHIP_W          equ     {len(ship[0])}            ; pixels, with its sky columns")
