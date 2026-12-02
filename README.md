@@ -15,6 +15,11 @@ paths, a star field, text, and the MCX32-SD BIOS interface for loading
 overlays and files.  **[docs/ENGINE.md](docs/ENGINE.md) is the reference
 for writing programs with it.**
 
+**PLANET ZORP!**, a "stuff coming at you" shooter for an unmodified MC-10
+with Tandy's 16K pack, grew out of the split-screen demo
+(`bench/split.asm`): the VDG's mode changed by the timer, mid-picture.
+It lives in [proj-zorp](https://github.com/phiber1/proj-zorp).
+
 ## Building
 
 Needs [ASL](http://john.ccac.rwth-aachen.de:8000/as/) (`asl`), a C

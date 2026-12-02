@@ -13,8 +13,6 @@
 #   make run-cg6demo     CG6 (real colors, NTSC and PAL) on a blue background
 #   make run-split20k    split screens on an unmodified MC-10 + Tandy 16K pack
 #                        (cassette; keys 1-4: layouts; see bench/split.asm)
-#   make run-ground20k   a playfield: CG6 over a streaming SG4/SG6 ground
-#                        over a text score line (see bench/ground.asm)
 #   make run-split4k     a CG6 band over a CG3 one on a stock 4K MC-10 (no 8K
 #                        mod): the VDG's mode changed mid-picture by the timer
 #                        (A/S, W/Z move the split; see bench/split.asm)
@@ -88,7 +86,7 @@ build/%.bin: build/%.p build/p2decb
 
 # Programs for an unmodified MC-10 with Tandy's 16K pack (20K), from
 # cassette: CLOADM, then EXEC (MEM_20K: code at $5000): build/NAME20k.c10
-# from bench/NAME.asm (split, ground)
+# from bench/NAME.asm (split)
 build/%20k.s: bench/%.asm $(ENGINE) $(BENCHINC) | build
 	$(CC) -E -P -w -x assembler-with-cpp -Iengine -Ibuild -DDEBUG=$(DEBUG) -DMEM_20K=1 \
 	    $(CPPDEFS) $< -o $@
