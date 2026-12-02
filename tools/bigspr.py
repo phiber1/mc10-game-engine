@@ -33,12 +33,13 @@ loops.
     python3 tools/bigspr.py > bench/ground_spr.inc
 """
 
-SHIP = [                            # gull wings through wingtip fins, a
-    "...............R",             # ... canopy and fin, twin engines
-    "R..............Y",             # ... flaring (SHIP_OFF: unlit)
-    "R.............GY",
-    "R............GGY",
-    "RY..........GYGY",
+SHIP = [                            # gull wings through wingtip fins (a
+                                    # ... taller pair standing inside), a
+    "..R............R",             # ... canopy and fin, twin engines
+    "..R............Y",             # ... flaring (SHIP_OFF: unlit)
+    "R.R...........GY",
+    "R.R..........GGY",
+    "RYR.........GYGY",
     "RYY.........GGGY",
     "RYYY.......YYYYY",
     "RRYYY....YYYYYYY",

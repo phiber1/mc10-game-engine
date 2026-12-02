@@ -1883,7 +1883,7 @@ new_level:      ldaa    #6
                 ldaa    #9
 nl_f1:          staa    sp_lleft
                 clr     sp_vic
-                bsr     new_round
+                jsr     new_round
                 ldab    sp_level        ; (the ground in the WAVE's color)
                 decb
                 andb    #3
@@ -1901,7 +1901,12 @@ nl_f1:          staa    sp_lleft
                 bne     nl_f3
                 ldx     #s_mship
 nl_f3:          jsr     message
-                ldx     #SCORE+5
+                ldx     #SCORE+11       ; (the number: where the line has
+                ldaa    sp_level        ; ... it, room for two digits)
+                anda    #3
+                bne     nl_f4
+                ldx     #SCORE+6
+nl_f4:
                 clra
                 ldab    sp_level
                 std     sp_v
@@ -2069,13 +2074,13 @@ dg_b1:          inc     sp_c
                 jmp     chr
 s_stat:         fcc     "SCORE 00000   SHIPS 3   LEFT 6  "
                 fcb     0
-s_wave:         fcc     "WAVE 1           GET READY      "
+s_wave:         fcc     "      WAVE 1    GET READY!      "
                 fcb     0
 s_mdone:        fcc     "MOTHERSHIP DESTROYED!   +2000   "
                 fcb     0
-s_mship:        fcc     "WAVE 4    MOTHERSHIP GET READY  "
+s_mship:        fcc     " WAVE 4   MOTHERSHIP GET READY! "
                 fcb     0
-s_player:       fcc     "PLAYER 1         GET READY      "
+s_player:       fcc     "     PLAYER 1   GET READY!      "
                 fcb     0
 s_over:         fcc     "GAME OVER            SCORE 00000"
                 fcb     0
