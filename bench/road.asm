@@ -60,12 +60,13 @@ BUF_SLOT        equ     7+CF_CN         ; a car's buffer at a shift: the
                                         ; ... road under it (6: the key),
                                         ; ... the crash test, the rows
 NOBJ            equ     5               ; the cars: the player's, 4 more
-OB_SIZE         equ     40              ; an object's bytes (see the cars)
+OB_SIZE         equ     41              ; an object's bytes (see the cars)
 BIG_RM          equ     9               ; the jump's sizes' art rows (the
 BIG_RL          equ     12              ; ... tool's R_MED, R_LARGE)
 YOFF            equ     16              ; cars' y: their top line + YOFF
 LINES           equ     192
 MAXSPD          equ     6
+ROAD_SPD        equ     4               ; the road's speed (lines an update)
 DASH_LEN        equ     16              ; the dashes' length (a power of 2)
 B               equ     $AA             ; four pixels of each: blue,
 G               equ     $00             ; ... green,
@@ -155,6 +156,22 @@ db_v            rmb     1
 db_top          rmb     1
 db_ak           rmb     2               ; ... its art row, dash
 db_dk           rmb     1
+gm_score        rmb     3               ; the score (BCD), the high score,
+gm_high         rmb     3               ; ... the next extra car's score
+gm_next         rmb     3
+gm_res          rmb     1               ; ... cars in reserve
+gm_season       rmb     1               ; ... the season (from 0)
+gm_died         rmb     1               ; ... a crash this season
+gm_dirty        rmb     1               ; ... the score to redraw, the
+gm_rdirty       rmb     1               ; ... reserve
+as_h            rmb     1
+b2_p            rmb     2
+b2_x            rmb     2
+b2_n            rmb     1
+sq_st           rmb     1               ; the season's end (SQ_*), its
+sq_t            rmb     1               ; ... time, cars left to count
+sq_k            rmb     1
+pump_row        rmb     2               ; the pump's first row (0: none)
 en_kills        rmb     1               ; enemies destroyed this season
 pl_jt           rmb     1               ; the jump: updates left (0: down)
 pl_sz           rmb     1               ; ... the car's size (0-2)
@@ -236,6 +253,11 @@ objs_end
 start:
                 sei
                 lds     #STACK_TOP
+                clr     gm_high         ; (the high score: once)
+                clr     gm_high+1
+                clr     gm_high+2
+restart:        sei                     ; a new game: from the road's start
+                lds     #STACK_TOP
                 jsr     gfx_init        ; CG6, all blue
                 jsr     status_init
                 ldd     #0
@@ -256,12 +278,12 @@ bq_b0:          std     0,x
                 inx
                 cpx     #bq+BQ_LEN*2
                 bne     bq_b0
-                ldaa    #4
+                ldaa    #ROAD_SPD
                 jsr     set_spd
                 jsr     gen_ahead       ; the first screenful of road
                 jsr     draw_all
                 jsr     obj_init
-                clr     en_kills
+                jsr     gm_new
                 jsr     frame_init
                 ldaa    frame_count     ; (the first update: now)
                 staa    rd_next
@@ -294,6 +316,8 @@ lp_f1a:         jsr     snd_frame       ; (the sound: stepped each update)
                 jsr     collide         ; ... water and the banks
                 jsr     paint_all
                 jsr     crashes
+                jsr     sequence        ; (the season's end, the game's)
+                jsr     gm_frame        ; (the status column)
                 if      DEBUG
                 ldd     FRC             ; (its cost, to the debug log)
                 subd    rd_t0
@@ -436,6 +460,7 @@ O_OH            equ     35
 O_DSP           equ     36              ; ... its rows at its shift (2),
 O_DST           equ     38              ; ... bytes a row, where its
 O_DCO           equ     39              ; ... pixels start in a row
+O_PT            equ     40              ; enemy: updates its crash is the player's
 T_PLAYER        equ     0
 T_LIGHT         equ     1
 T_HEAVY         equ     2
@@ -559,7 +584,11 @@ r2_f1:          std     ai_seed
 
 ; ---- moving
 ; pl_move: the player by the stick, and his bounce (O_VX, O_VY: fading)
-pl_move:        ldx     #objs
+pl_move:        ldaa    sq_st           ; (the game over: no car)
+                cmpa    #SQ_OVER
+                bne     pm_g0
+                jmp     kbd_read
+pm_g0:          ldx     #objs
                 ldaa    O_ST,x
                 cmpa    #ST_LIVE
                 beq     pm_f0
@@ -577,7 +606,10 @@ pm_f0:          jsr     kbd_read
                 beq     pm_f0a
                 dec     pl_bt
                 clrb
-pm_f0a:         pshb
+pm_f0a:         tst     sq_st           ; (at the pump: driven, not steered)
+                beq     pm_f0c
+                clrb
+pm_f0c:         pshb
                 jsr     jump
                 pulb
                 ldx     #objs
@@ -618,9 +650,39 @@ pm_f6:          std     O_Y,x
                 jsr     fade4
                 std     O_VY,x
                 tst     O_SAFE,x
-                beq     pm_r
+                beq     pm_f7
                 dec     O_SAFE,x
+pm_f7:          tst     sq_st           ; (at the pump: driven there)
+                beq     pm_r
+                ldaa    O_X,x
+                ldab    #PUMP_X
+                jsr     approach
+                clrb
+                std     O_X,x
+                ldaa    O_Y,x
+                ldab    #STOP_LINE+YOFF
+                jsr     approach
+                clrb
+                std     O_Y,x
+                ldd     #0
+                std     O_VX,x
+                std     O_VY,x
 pm_r:           rts
+; approach: A toward B by up to 2
+approach:       stab    cg_w
+                cmpa    cg_w
+                beq     ap_r
+                bcs     ap_up
+                deca
+                cmpa    cg_w
+                beq     ap_r
+                deca
+ap_r:           rts
+ap_up:          inca
+                cmpa    cg_w
+                beq     ap_r
+                inca
+                rts
 
 ; jump: B = the stick: SPACE (pressed anew) on the ground jumps; in the
 ; air, the car's size by the time left, the steps' sounds going up and
@@ -693,7 +755,7 @@ la_f1:          cmpa    cx_o
                 nega
 la_f2:          cmpa    #CAR_H
                 bcc     la_nx
-                inc     en_kills
+                jsr     credit
                 ldaa    #ST_GONE        ; (smashed)
                 staa    O_ST,x
                 clr     O_VIS,x
@@ -704,6 +766,10 @@ la_nx:          ldab    #OB_SIZE
                 cpx     #objs_end
                 bne     la_b1
                 rts
+BEEP            macro   frames,half
+                fcb     frames,SND_TONE
+                fdb     half,0
+                endm
 ; the steps: up, then down
 snd_up:
 STEP            macro   half
@@ -855,7 +921,10 @@ station:        fcb     -12,-2, 14,-6, 12,-40, -14,-46
 
 ; en_drive: X = a live enemy: steer for its place by the player (or at
 ; him, lunging), kept on the green; move; its speed fades
-en_drive:       ldab    O_Y,x           ; by the road at its middle: the
+en_drive:       tst     O_PT,x          ; (his touch wearing off)
+                beq     ed_m00
+                dec     O_PT,x
+ed_m00:         ldab    O_Y,x           ; by the road at its middle: the
                 subb    #YOFF-CAR_H/2   ; ... wide road, as below; narrow
                 bcc     ed_m0           ; ... paths, straight ahead (to keep
                 clrb                    ; ... on its path); the season's
@@ -1380,6 +1449,8 @@ kick_y:         stab    kk_o
                 pulx
                 bne     kk_r
                 staa    bo_w
+                ldaa    #TOUCH_T        ; (its crash, a while: his doing)
+                staa    O_PT,x
                 ldab    O_TYPE,x
                 aslb
                 pshx
@@ -1402,7 +1473,13 @@ kick_t:         fdb     0, $0380, $0140         ; (player, light, heavy)
 BOUNCE          equ     $0280           ; (pixels an update, 8.8)
 BOUNCE_T        equ     6               ; (updates)
 bounce:         std     fm_p
-                ldaa    #BOUNCE_T
+                tst     pl_bt           ; (a new bump: 10)
+                bne     bn_f1
+                pshx
+                ldd     #$0010
+                jsr     add_score
+                pulx
+bn_f1:          ldaa    #BOUNCE_T
                 staa    pl_bt
                 ldd     #BOUNCE
                 std     bo_m
@@ -1495,12 +1572,11 @@ crashes:        ldx     #objs
                 bne     cr_f1
                 dec     O_T,x
                 bne     cr_en
-                jsr     pl_new
-                ldx     #TXT_AT(40,PF_BYTES+1)
-                ldd     #s_clear
-                jsr     txt_str
+                jsr     player_lost
                 bra     cr_en
 cr_f1:          tst     O_SAFE,x
+                bne     cr_en
+                tst     sq_st           ; (at the pump: none)
                 bne     cr_en
                 tst     pl_jt           ; (in the air: none)
                 bne     cr_en
@@ -1513,7 +1589,10 @@ cr_f1:          tst     O_SAFE,x
                 staa    O_T,x
                 ldaa    #COLOR_BYTE(CG_RED)
                 staa    txt_col
-                ldx     #TXT_AT(40,PF_BYTES+1)
+                jsr     msg_clear
+                ldaa    #COLOR_BYTE(CG_RED)
+                staa    txt_col
+                ldx     #TXT_AT(130,PF_BYTES+1)
                 ldd     #s_crash
                 jsr     txt_str
 cr_en:          ldx     #objs+OB_SIZE
@@ -1522,8 +1601,10 @@ cr_b1:          ldaa    O_ST,x
                 bne     cr_n1
                 tst     O_HIT,x
                 beq     cr_n1
-                inc     en_kills
-                ldaa    #ST_GONE        ; (gone: another in a while)
+                tst     O_PT,x          ; (the player's doing: his)
+                beq     cr_f2
+                jsr     credit
+cr_f2:          ldaa    #ST_GONE        ; (gone: another in a while)
                 staa    O_ST,x
                 clr     O_VIS,x
                 ldaa    #EN_WAIT*2
@@ -3052,6 +3133,512 @@ i               set     i-1
                 endm
 cgs_end:        rts
 
+; ---------------------------------------------------------------- the game
+; The score (6 BCD digits, wrapping at a million) and the high score, the
+; player's cars in reserve (three cars: one driving, two in reserve; one
+; more every 5,000 points), the seasons, each ending at a gas pump: the
+; road slows to a stop with the pump beside the car, the car drives over,
+; the tank fills, and the bonus is counted (100 a car destroyed in the
+; first pair of seasons, 200 in the second pair ...; and, unannounced,
+; 5,000 for a season with no car destroyed and no crash).
+; Points: 10 a bump (a new one), 100 an enemy destroyed (into the bank or
+; the water after the player hit it, or landed on).
+EXTRA_EVERY     equ     $5000           ; (BCD, 4 digits)
+SECRET_BONUS    equ     $5000
+TOUCH_T         equ     60              ; updates a bumped enemy's crash is
+                                        ; ... the player's
+STOP_LINE       equ     150             ; the car's top line at the pump
+PUMP_X          equ     12              ; ... its x (just off the bank)
+SQ_PLAY         equ     0               ; the sequence: playing,
+SQ_STOP         equ     1               ; ... stopping at the pump,
+SQ_FILL         equ     2               ; ... filling,
+SQ_BONUS        equ     3               ; ... the bonus counted,
+SQ_DONE         equ     4               ; ... a moment, then on
+SQ_OVER         equ     5               ; ... game over
+
+; gm_new: a new game
+gm_new:         ldd     #0
+                std     gm_score
+                staa    gm_score+2
+                std     gm_next
+                ldd     #EXTRA_EVERY
+                staa    gm_next+1
+                stab    gm_next+2
+                ldaa    #2
+                staa    gm_res
+                clr     gm_season
+                clr     gm_died
+                clr     en_kills
+                clr     sq_st
+                ldd     #0
+                std     pump_row
+                jsr     gm_status
+                jsr     msg_clear
+                ldaa    #ROAD_SPD
+                jmp     set_spd
+
+; add_score: D = points (4 BCD digits) added; the high score, an extra
+; car each 5,000 (uses A, B)
+add_score:      staa    as_h
+                tba
+                adda    gm_score+2
+                daa
+                staa    gm_score+2
+                ldaa    as_h
+                adca    gm_score+1
+                daa
+                staa    gm_score+1
+                ldaa    gm_score
+                adca    #0
+                daa
+                staa    gm_score
+                ldaa    #1
+                staa    gm_dirty
+                ldaa    gm_score+2      ; (a new high score?)
+                suba    gm_high+2
+                ldaa    gm_score+1
+                sbca    gm_high+1
+                ldaa    gm_score
+                sbca    gm_high
+                bcs     as_f1
+                ldd     gm_score
+                std     gm_high
+                ldaa    gm_score+2
+                staa    gm_high+2
+as_f1:          ldaa    gm_score+2      ; (5,000 more: a car)
+                suba    gm_next+2
+                ldaa    gm_score+1
+                sbca    gm_next+1
+                ldaa    gm_score
+                sbca    gm_next
+                bcs     as_r
+                inc     gm_res
+                inc     gm_rdirty
+                ldaa    gm_next+2
+                adda    #EXTRA_EVERY&$FF
+                daa
+                staa    gm_next+2
+                ldaa    gm_next+1
+                adca    #EXTRA_EVERY>>8
+                daa
+                staa    gm_next+1
+                ldaa    gm_next
+                adca    #0
+                daa
+                staa    gm_next
+                bcc     as_f2
+                ldaa    #$FF            ; (past a million: no more)
+                staa    gm_next
+as_f2:          ldx     #snd_extra
+                ldaa    #3
+                jmp     snd_play
+as_r:           rts
+
+; gm_frame: the status column kept up (the score, the reserve)
+gm_frame:       tst     gm_dirty
+                beq     gf_f1
+                clr     gm_dirty
+                ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldx     #TXT_AT(12,PF_BYTES+1)
+                ldd     #gm_score
+                jsr     bcd2
+                ldx     #TXT_AT(36,PF_BYTES+1)
+                ldd     #gm_high
+                jsr     bcd2
+gf_f1:          tst     gm_rdirty
+                beq     gf_r
+                clr     gm_rdirty
+                jmp     res_draw
+gf_r:           rts
+
+; bcd2: X = screen, D = 3 BCD bytes: 6 digits, double height
+bcd2:           std     b2_p
+                ldaa    #3
+                staa    b2_n
+b2_b1:          stx     b2_x
+                ldx     b2_p
+                ldaa    0,x
+                inx
+                stx     b2_p
+                psha
+                lsra
+                lsra
+                lsra
+                lsra
+                adda    #'0'
+                ldx     b2_x
+                jsr     txt_char2
+                pula
+                anda    #15
+                adda    #'0'
+                jsr     txt_char2
+                dec     b2_n
+                bne     b2_b1
+                rts
+
+; res_draw: the cars in reserve: up to 3, little cars in the column
+res_draw:       clr     b2_n
+rd_b1:          ldab    b2_n            ; (each place: a car, or none)
+                aslb
+                addb    #PF_BYTES+1
+                ldx     #TXT_AT(56,0)
+                abx
+                stx     b2_x
+                ldx     #shp_player
+                stx     b2_p
+                ldaa    #CAR_H
+                staa    as_h
+rd_b2:          ldx     b2_p
+                ldaa    #$AA            ; (blue, AND its mask OR it)
+                anda    0,x
+                oraa    3,x
+                ldab    #$AA
+                andb    1,x
+                orab    4,x
+                psha
+                ldaa    b2_n
+                cmpa    gm_res
+                pula
+                bcs     rd_f1
+                ldd     #$AAAA          ; (none there)
+rd_f1:          ldx     b2_x
+                std     0,x
+                ldab    #ROW_BYTES
+                abx
+                stx     b2_x
+                ldaa    as_h
+                lsra
+                bcs     rd_f2           ; (its art row every second line)
+                ldd     b2_p
+                addd    #9
+                std     b2_p
+rd_f2:          dec     as_h
+                bne     rd_b2
+                inc     b2_n
+                ldaa    b2_n
+                cmpa    #3
+                bcs     rd_b1
+                rts
+
+; gm_status: the column's labels and numbers
+gm_status:      ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldx     #TXT_AT(4,PF_BYTES+2)
+                ldd     #s_score
+                jsr     txt_str
+                ldx     #TXT_AT(28,PF_BYTES+2)
+                ldd     #s_high
+                jsr     txt_str
+                ldx     #TXT_AT(78,PF_BYTES+1)
+                ldd     #s_season
+                jsr     txt_str
+                jsr     season_draw
+                ldaa    #1
+                staa    gm_dirty
+                staa    gm_rdirty
+                rts
+; season_draw: the season's number (two digits)
+season_draw:    ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldab    gm_season
+                incb
+                clra
+sd_b1:          cmpb    #10             ; (to BCD)
+                bcs     sd_f1
+                subb    #10
+                adda    #$10
+                bra     sd_b1
+sd_f1:          aba
+                staa    b2_n
+                lsra
+                lsra
+                lsra
+                lsra
+                adda    #'0'
+                ldx     #TXT_AT(86,PF_BYTES+3)
+                jsr     txt_char
+                ldaa    b2_n
+                anda    #15
+                adda    #'0'
+                jmp     txt_char
+s_score:        fcc     "SCORE"
+                fcb     0
+s_high:         fcc     "HIGH"
+                fcb     0
+s_season:       fcc     "SEASON"
+                fcb     0
+
+; msg_clear: the column's message place (lines 128-191) blank
+msg_clear:      ldx     #TXT_AT(128,PF_BYTES+1)
+                ldab    #64
+mc_b1:          ldaa    #$AA
+                staa    0,x
+                staa    1,x
+                staa    2,x
+                staa    3,x
+                staa    4,x
+                staa    5,x
+                staa    6,x
+                pshb
+                ldab    #ROW_BYTES
+                abx
+                pulb
+                decb
+                bne     mc_b1
+                rts
+
+; credit: X = an enemy destroyed by the player: 100, counted
+credit:         inc     en_kills
+                pshx
+                ldd     #$0100
+                jsr     add_score
+                pulx
+                rts
+
+; player_lost: the player's car crashed: a season's perfect bonus lost;
+; a car from reserve (pl_new), or the game's over
+player_lost:    ldaa    #1
+                staa    gm_died
+                tst     gm_res
+                beq     pll_over
+                dec     gm_res
+                inc     gm_rdirty
+                jsr     msg_clear
+                ldx     #objs
+                jmp     pl_new
+pll_over:       ldaa    #SQ_OVER
+                staa    sq_st
+                jsr     msg_clear
+                ldaa    #COLOR_BYTE(CG_RED)
+                staa    txt_col
+                ldx     #TXT_AT(140,PF_BYTES+2)
+                ldd     #s_game
+                jsr     txt_str2
+                ldx     #TXT_AT(154,PF_BYTES+2)
+                ldd     #s_over
+                jmp     txt_str2
+s_game:         fcc     "GAME"
+                fcb     0
+s_over:         fcc     "OVER"
+                fcb     0
+
+; sequence: the season's end at the pump (and the game over's wait)
+sequence:       ldab    sq_st           ; (by the state)
+                aslb
+                ldx     #sq_tab
+                abx
+                ldx     0,x
+                jmp     0,x
+sq_tab:         fdb     sq_play, sq_stop, sq_fill, sq_bonus, sq_done, sq_over
+sq_play:        ldd     pump_row        ; playing: the pump near? (its
+                beq     sq_r            ; ... stop: base pump_row - 22,
+                subd    #22+16          ; ... slowing from 16 rows before)
+                subd    rd_base
+                bgt     sq_r
+                ldaa    #SQ_STOP
+                staa    sq_st
+sq_r:           rts
+sq_stop:        ldd     pump_row        ; stopping: rows left to the stop
+                subd    #22
+                subd    rd_base
+                ble     sq_stopped
+                cmpb    #16             ; (slowing: a quarter of them, at
+                bcc     sq_f0           ; ... least 1, at most the road's)
+                lsrb
+                lsrb
+                bne     sq_f0a
+                incb
+                bra     sq_f0a
+sq_f0:          ldab    #ROAD_SPD
+sq_f0a:         tba
+                cmpa    rd_spd
+                beq     sq_r
+                jmp     set_spd
+sq_stopped:     tst     rd_spd
+                beq     sq_f0b
+                clra
+                jsr     set_spd
+sq_f0b:         ldx     #objs           ; (and the car there?)
+                ldaa    O_X,x
+                cmpa    #PUMP_X
+                bne     sq_r
+                ldaa    O_Y,x
+                cmpa    #STOP_LINE+YOFF
+                bne     sq_r
+                tst     pl_jt
+                bne     sq_r
+                ldaa    #SQ_FILL        ; (there: filling)
+                staa    sq_st
+                clr     sq_t
+                jsr     msg_clear
+                ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldx     #TXT_AT(130,PF_BYTES+2)
+                ldd     #s_fuel
+                jsr     txt_str
+                ldx     #snd_fill
+                ldaa    #2
+                jmp     snd_play
+sq_fill:        inc     sq_t            ; filling: the gauge, a byte every
+                ldab    sq_t            ; ... 8 updates (6 bytes)
+                andb    #7
+                bne     sq_r
+                ldab    sq_t
+                lsrb
+                lsrb
+                lsrb
+                decb
+                cmpb    #6
+                bcc     sq_f1a
+                addb    #PF_BYTES+1
+                ldx     #TXT_AT(138,0)
+                abx
+                ldaa    #COLOR_BYTE(CG_RED)
+                ldab    #5
+sq_b1:          staa    0,x
+                pshb
+                ldab    #ROW_BYTES
+                abx
+                pulb
+                decb
+                bne     sq_b1
+                rts
+sq_f1a:         ldaa    #SQ_BONUS       ; (full: the bonus)
+                staa    sq_st
+                ldaa    en_kills
+                staa    sq_k
+                clr     sq_t
+                ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldx     #TXT_AT(152,PF_BYTES+2)
+                ldd     #s_bonus
+                jsr     txt_str
+                jmp     sq_cars
+sq_bonus:       inc     sq_t            ; counting: a car every 6 updates
+                ldaa    sq_t
+                cmpa    #6
+                bcs     sq_r2
+                clr     sq_t
+                tst     sq_k
+                beq     sq_f2a
+                dec     sq_k
+                ldab    gm_season       ; (100 a car the first pair of
+                lsrb                    ; ... seasons, 200 the second ...)
+                incb
+                clra
+sq_b2:          cmpb    #10
+                bcs     sq_f2b
+                subb    #10
+                adda    #$10
+                bra     sq_b2
+sq_f2b:         aba
+                clrb
+                jsr     add_score
+                ldx     #snd_tick
+                ldaa    #2
+                jsr     snd_play
+sq_cars:        ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldx     #TXT_AT(162,PF_BYTES+1)
+                ldd     #s_cars
+                jsr     txt_str
+                ldaa    sq_k            ; (the cars left to count)
+                clrb
+sq_b3:          cmpa    #10
+                bcs     sq_f2c
+                suba    #10
+                addb    #$10
+                bra     sq_b3
+sq_f2c:         aba
+                tab
+                lsra
+                lsra
+                lsra
+                lsra
+                adda    #'0'
+                pshb
+                jsr     txt_char
+                pulb
+                andb    #15
+                tba
+                adda    #'0'
+                jmp     txt_char
+sq_r2:          rts
+sq_f2a:         ldaa    #SQ_DONE        ; (counted: and the secret?)
+                staa    sq_st
+                ldaa    #60
+                staa    sq_t
+                tst     en_kills
+                bne     sq_r2
+                tst     gm_died
+                bne     sq_r2
+                ldd     #SECRET_BONUS
+                jsr     add_score
+                ldaa    #COLOR_BYTE(CG_RED)
+                staa    txt_col
+                ldx     #TXT_AT(174,PF_BYTES+1)
+                ldd     #s_secret
+                jsr     txt_str
+                ldx     #TXT_AT(182,PF_BYTES+2)
+                ldd     #s_5000
+                jsr     txt_str
+                ldaa    #90
+                staa    sq_t
+                ldx     #snd_extra
+                ldaa    #3
+                jmp     snd_play
+sq_done:        dec     sq_t            ; a moment, then the next season
+                bne     sq_r2
+                clr     sq_st
+                inc     gm_season
+                clr     en_kills
+                clr     gm_died
+                ldd     #0
+                std     pump_row
+                jsr     msg_clear
+                jsr     season_draw
+                ldaa    #ROAD_SPD
+                jmp     set_spd
+sq_over:        ldab    joy             ; game over: SPACE (pressed anew)
+                                        ; ... (read by pl_move)
+                bitb    #J_FIRE         ; ... a new game
+                bne     sq_f4a
+                clr     pl_fk
+                rts
+sq_f4a:         tst     pl_fk
+                bne     sq_r2
+                ldaa    #$FF            ; (that SPACE: not a jump too)
+                staa    pl_fk
+                jmp     restart
+s_fuel:         fcc     "FUEL"
+                fcb     0
+s_bonus:        fcc     "BONUS"
+                fcb     0
+s_cars:         fcc     "CARS "
+                fcb     0
+s_secret:       fcc     "SECRET"
+                fcb     0
+s_5000:         fcc     "5000"
+                fcb     0
+
+; the sounds: the tank filling, a car counted, an extra car
+snd_fill:       BEEP    6,1500
+                BEEP    6,1340
+                BEEP    6,1190
+                BEEP    6,1000
+                BEEP    12,890
+                fcb     0
+snd_tick:       BEEP    1,700
+                fcb     0
+snd_extra:      BEEP    3,1000
+                BEEP    3,890
+                BEEP    3,750
+                BEEP    3,1000
+                BEEP    3,890
+                BEEP    6,750
+                fcb     0
+
 ; set_spd: the speed A (lines a move): the scan's reach patched, the speed
 ; shown
 set_spd:
@@ -3060,7 +3647,7 @@ set_spd:
                 staa    txt_col
                 ldaa    rd_spd
                 adda    #'0'
-                ldx     #TXT_AT(16,PF_BYTES+3)
+                ldx     #TXT_AT(108,PF_BYTES+3)
                 jmp     txt_char
 
 ; ring_at: X = row D's byte in the ring
@@ -3130,16 +3717,32 @@ gr_r:           rts
 ;          out; every fourth a chasm across them all (12 rows)
 ;   then   the wide road to the season's end, 320 rows
 NARROW          equ     16              ; the narrow paths' stretches
+NP_END          equ     2*NARROW+1      ; the end's phases: the wide road,
+                                        ; ... the pump's 7 sections, the
+                                        ; ... wide road again
 next_section:
                 ldaa    rd_phase
-                cmpa    #2*NARROW+1
+                cmpa    #NP_END+8
                 bls     ns_f0
                 clr     rd_phase        ; (the next season)
                 clra
 ns_f0:          inc     rd_phase
-                cmpa    #2*NARROW+1
+                cmpa    #NP_END
                 beq     ns_end
-                tsta
+                bcs     ns_f1
+                cmpa    #NP_END+8
+                beq     ns_end2
+                suba    #NP_END+1       ; (the pump: its sections, the
+                bne     ns_f2           ; ... first one's row kept)
+                ldx     rd_gen
+                stx     pump_row
+ns_f2:          tab
+                ldx     #pump_rows
+                abx
+                ldab    0,x
+                adda    #P_PUMP
+                bra     ns_set
+ns_f1:          tsta
                 bne     ns_narrow
                 jsr     rnd             ; the open road: 14 x 256 + 0-1023
                 anda    #3
@@ -3167,9 +3770,14 @@ ns_paths:       jsr     rnd             ; (96-223 rows)
                 addb    #96
                 ldaa    #P_PATHS
                 bra     ns_set
-ns_end:         ldaa    #P_END          ; (320 rows: 1 x 256 + 64)
+ns_end:         ldaa    #P_END          ; (the end's wide road: 240 rows)
                 staa    rd_sec
-                ldd     #320
+                ldd     #240
+                std     rd_left
+                rts
+ns_end2:        ldaa    #P_END          ; (past the pump: 400)
+                staa    rd_sec
+                ldd     #400
                 std     rd_left
                 rts
 ns_set:         staa    rd_sec          ; (A: the pattern, B: the length)
@@ -3442,7 +4050,7 @@ si_b1:          ldaa    #$6A            ; (yellow, blue, blue, blue)
                 bne     si_b1
                 ldaa    #COLOR_BYTE(CG_YELLOW)
                 staa    txt_col
-                ldx     #TXT_AT(8,PF_BYTES+2)
+                ldx     #TXT_AT(100,PF_BYTES+2)
                 ldd     #s_spd
                 jmp     txt_str
 
@@ -3455,6 +4063,7 @@ P_WIDE          equ     0               ; the wide road between the banks
 P_CHASM         equ     1               ; water all across
 P_PATHS         equ     2               ; three narrow paths over the water
 P_BROKEN        equ     3               ; the paths, some out: 3-6
+P_PUMP          equ     8               ; the pump on the left bank: 8-14
 P_END           equ     7               ; the wide road to the season's end
                                         ; ... (as P_WIDE; no enemies)
 pat_all:
@@ -3466,6 +4075,13 @@ pat_all:
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B
+                fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; pump: pad
+                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... base
+                fcb     $0F,$FF,$F4,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... nozzle
+                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... body
+                fcb     $0D,$55,$70,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... display
+                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... top
+                fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... pad
 pat_dash:
                 fcb     11,11                   ; the wide road: one dashed
                 fcb     $FF,$FF                 ; ... line down its middle
@@ -3477,6 +4093,9 @@ pat_dash:
                 fcb     $FF,$FF
                 fcb     $FF,$FF
                 fcb     11,11                   ; (the end's road: P_WIDE's)
+                fcb     11,11,11,11,11,11,11,11,11,11,11,11,11,11 ; (the pump's)
+pump_rows:      fcb     4,4,2,6,4,2,4           ; the pump's sections' rows
+                                                ; ... (bottom up)
 
 #include "gfx.asm"
 #include "frame.asm"
