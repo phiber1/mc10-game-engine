@@ -224,6 +224,8 @@ fm_f            rmb     1
 pl_jx           rmb     2               ; the player's own move (8.8)
 pl_jy           rmb     2
 bo_w            rmb     1
+bo_m            rmb     2
+kk_o            rmb     1
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
@@ -1174,10 +1176,11 @@ bp_r:           rts
 ; the weights' shares: for i of type a meeting j of type b, the share of
 ; the closing speed i takes back (/64) and j takes (/64): (1 + e) of
 ; the other's weight over both (e, the bounce: a half); weights: player
-; 4, light 5, heavy 16
-share:          fcb     48,48, 53,43, 77,19     ; player vs player/light/heavy
-                fcb     43,53, 48,48, 73,23     ; light
-                fcb     19,77, 23,73, 48,48     ; heavy
+; 4, light 2, heavy 12.  An enemy the player hits is also thrown at least
+; its kick (kick_t): the light car further than he bounces back
+share:          fcb     48,48, 32,64, 72,24     ; player vs player/light/heavy
+                fcb     64,32, 48,48, 82,14     ; light
+                fcb     24,72, 14,82, 48,48     ; heavy
 
 ; bump_x: across: apart by the overlap (each half), speeds traded
 bump_x:         ldaa    cx_o            ; apart: i away from j, j from i
@@ -1246,7 +1249,9 @@ bx_f6a:
                 jsr     neg_d
 bx_f7:          addd    O_VX,x
                 std     O_VX,x
-                rts
+                ldaa    cx_s            ; (hit by the player: its kick)
+                coma
+                jmp     kick
 
 ; bump_y: up and down, the same
 bump_y:         ldaa    cy_o
@@ -1311,30 +1316,67 @@ by_f6a:
                 jsr     neg_d
 by_f7:          addd    O_VY,x
                 std     O_VY,x
-                rts
+                ldaa    r_g
+                coma
+                ldab    #O_VY
+                jmp     kick_y
+; kick: X = car j, just pushed across (kick_y: B = O_VY: up and down)
+; the way A ($00 minus, $FF plus): if the player (i) hit it, its speed
+; that way at least its type's kick
+kick:           ldab    #O_VX
+kick_y:         stab    kk_o
+                tst     O_IX,x          ; (not hit by the player: as is)
+                beq     kk_r
+                pshx
+                ldx     ob_p
+                tst     O_IX,x
+                pulx
+                bne     kk_r
+                staa    bo_w
+                ldab    O_TYPE,x
+                aslb
+                pshx
+                ldx     #kick_t
+                abx
+                ldd     0,x
+                std     bo_m
+                pulx
+                ldab    kk_o
+                abx
+                ldd     0,x
+                jsr     at_least_dir
+                std     0,x
+kk_r:           rts
+kick_t:         fdb     0, $0380, $0140         ; (player, light, heavy)
+
 ; bounce: D = the player's speed, bo_w = $00 if he's pushed the minus
 ; way (left, up), $FF the plus: D at least BOUNCE that way; his stick
 ; off a moment
 BOUNCE          equ     $0280           ; (pixels an update, 8.8)
 BOUNCE_T        equ     6               ; (updates)
-bounce:         pshb
-                ldab    #BOUNCE_T
-                stab    pl_bt
-                pulb
-                tst     bo_w
-                bne     bo_p
-                addd    #BOUNCE         ; (minus: D <= -BOUNCE?)
-                bmi     bo_f1
-                beq     bo_f1
-                ldd     #-BOUNCE
-                rts
-bo_f1:          subd    #BOUNCE
-                rts
-bo_p:           subd    #BOUNCE         ; (plus: D >= BOUNCE?)
-                bpl     bo_f2
+bounce:         std     fm_p
+                ldaa    #BOUNCE_T
+                staa    pl_bt
                 ldd     #BOUNCE
+                std     bo_m
+                ldd     fm_p
+; at_least_dir: D = a speed (signed 8.8): at least bo_m the way bo_w
+; ($00 minus, $FF plus)
+at_least_dir:   tst     bo_w
+                bne     ad_p
+                addd    bo_m            ; (minus: D <= -bo_m?)
+                bmi     ad_f1
+                beq     ad_f1
+                ldd     #0
+                subd    bo_m
                 rts
-bo_f2:          addd    #BOUNCE
+ad_f1:          subd    bo_m
+                rts
+ad_p:           subd    bo_m            ; (plus: D >= bo_m?)
+                bpl     ad_f2
+                ldd     bo_m
+                rts
+ad_f2:          addd    bo_m
                 rts
 
 ; clamp_y: D = y (8.8) between YOFF and Y_MAX (a car coming in: its own)
