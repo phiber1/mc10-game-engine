@@ -53,8 +53,8 @@
 #include "layout.inc"
 
 PF_BYTES        equ     24              ; the playfield: 96 pixels across
-CF_CN           equ     36              ; car_fast's art rows (6 x CAR_ROWS)
-CF_LINES        equ     12              ; ... and lines (CAR_H) (checked at
+CF_CN           equ     42              ; car_fast's art rows (6 x CAR_ROWS)
+CF_LINES        equ     14              ; ... and lines (CAR_H) (checked at
                                         ; ... the end)
 LINES           equ     192
 MAXSPD          equ     6

@@ -24,8 +24,9 @@ shift are all mask: untouched).
     python3 tools/carspr.py > bench/road_car.inc
 """
 
-CAR = [                         # from above, nose up: 6 x 6: a red
-    ".RRRR.",                   # ... body, yellow windows, blue wheels:
+CAR = [                         # from above, nose up: 6 x 7: a red
+    "..RR..",                   # ... body, yellow windows, blue wheels:
+    ".RRRR.",
     "BRYYRB",                   # ... a narrow, boxy roadster
     ".RRRR.",
     ".RRRR.",
