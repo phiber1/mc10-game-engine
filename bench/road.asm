@@ -932,10 +932,10 @@ bp_f1:          cmpa    cx_o
                 nega
                 adda    cx_o
                 staa    cx_o            ; (the overlap across, pixels)
-                ldaa    O_Y,x           ; up and down
-                ldx     ob_p
+                clr     r_g             ; (r_g: j below i: 0, above: $FF;
+                ldaa    O_Y,x           ; ... cleared first: CLR clears
+                ldx     ob_p            ; ... the carry)
                 suba    O_Y,x
-                clr     r_g             ; (r_g: j below i: 0, above: $FF)
                 bcc     bp_f2
                 nega
                 com     r_g
