@@ -22,6 +22,11 @@
 ; 18,600.  The most: the narrow paths, several boundaries on the screen.
 ; In the game the road goes by at one constant speed (3 or 4).
 ;
+; The car (see "the car"): drawn over the road keeping what it covers,
+; taken off before the road scrolls, so the scroll always finds the road
+; whole; it crashes over blue (the banks, the water).  With it, speed 4:
+; ~8,800 cycles an update, 13,300 at most.
+;
 ; The world: a ring of 256 rows, made ahead of the view as it climbs, one
 ; byte each: the row's pattern (row n at ring + 255 - n mod 256: the row
 ; above is the byte before, and the row a line showed before the view
@@ -37,7 +42,7 @@
 ; to 6).  A test build logs each update's cost to the debug port: $FE,
 ; then the cycles (high byte, low byte).
 ;
-;   make run-road
+;   make run-road     (W A S Z: the car; 1-6: the road's speed)
 
 #define GFX_MODE GFX_CG6
 #define GFX_BG CG_BLUE
@@ -84,6 +89,17 @@ rd_sp           rmb     2               ; draw_line: the stack, kept
 rd_t0           rmb     2               ; the update's start (FRC)
                 DP_CHECK
 
+                org     BSS
+cr_x            rmb     1               ; the car: x (pixels), y (its top
+cr_y            rmb     1               ; ... scanline)
+cr_on           rmb     1               ; ... drawn ($FF), where:
+cr_s            rmb     2               ; ... its top-left byte,
+cr_sh           rmb     1               ; ... its shift
+cr_crash        rmb     1               ; updates of a crash left
+cr_safe         rmb     1               ; updates it can't crash (new car)
+bss_car         equ     *               ; (car_save, at the end: its size
+                                        ; ... comes from road_car.inc)
+
                 org     CODE
 start:
                 sei
@@ -112,6 +128,7 @@ bq_b0:          std     0,x
                 jsr     set_spd
                 jsr     gen_ahead       ; the first screenful of road
                 jsr     draw_all
+                jsr     car_new
                 jsr     frame_init
 loop:
                 jsr     frame_wait      ; (30 frames a second)
@@ -120,6 +137,7 @@ loop:
                 ldd     FRC
                 std     rd_t0
                 endif
+                jsr     car_erase       ; (the car off: the road whole)
                 ldd     rd_base         ; the view climbs
                 addb    rd_spd
                 adca    #0
@@ -128,7 +146,9 @@ loop:
                 tst     rd_spd
                 beq     lp_f1
                 jsr     scroll
-lp_f1:
+lp_f1:          jsr     car_move        ; the car moves, is drawn, and
+                jsr     car_draw        ; ... crashes on the water
+                jsr     car_crash
                 if      DEBUG
                 ldd     FRC             ; (its cost, to the debug log)
                 subd    rd_t0
@@ -143,29 +163,188 @@ lp_f1:
                 jsr     keys
                 bra     loop
 
-; keys: W faster, Z slower (on the press)
+; keys: 1 to 6 set the road's speed
 keys:
-                jsr     kbd_read
-                ldaa    joy
-                tab
-                eora    rd_key
-                stab    rd_key
-                anda    rd_key          ; (just pressed)
-                bita    #J_UP
-                beq     ky_f1
-                ldab    rd_spd
-                cmpb    #MAXSPD
-                bcc     ky_r
-                incb
-                tba
-                bra     set_spd
-ky_f1:          bita    #J_DOWN
+                ldaa    #'1'
+ky_b1:          staa    rd_p
+                jsr     keydn
+                beq     ky_hit
+                ldaa    rd_p
+                inca
+                cmpa    #'1'+MAXSPD
+                bne     ky_b1
+                rts
+ky_hit:         ldaa    rd_p
+                suba    #'0'
+                cmpa    rd_spd
                 beq     ky_r
-                ldaa    rd_spd
-                beq     ky_r
-                deca
-                bra     set_spd
+                jmp     set_spd
 ky_r:           rts
+
+; keydn: Z set if key A ('0'-'?' or '@'-'_') is down
+keydn:          psha
+                anda    #7              ; (its column: that strobe low)
+                tab
+                ldaa    #$FE
+kd_b1:          tstb
+                beq     kd_f1
+                sec
+                rola
+                decb
+                bra     kd_b1
+kd_f1:          staa    P1DAT
+                pula
+                lsra                    ; (its row: that bit: '@'-'_' rows
+                lsra                    ; ... 0-3, '0'-'?' rows 4-5)
+                lsra
+                cmpa    #8
+                bcc     kd_f3
+                adda    #4+8-6
+kd_f3:          suba    #8
+                tab
+                ldaa    #1
+kd_b2:          tstb
+                beq     kd_f2
+                asla
+                decb
+                bra     kd_b2
+kd_f2:          anda    KBD
+                ldab    #$FF
+                stab    P1DAT
+                tsta
+                rts
+
+; ---------------------------------------------------------------- the car
+; It moves relative to the road (W A S Z, diagonals with two): left and
+; right within the playfield, from the bottom up to CAR_TOP.  Drawn over
+; the road (car_d<shift>: what it covers kept in car_save), taken off
+; before the road scrolls (car_e<shift>), so the scroll always finds the
+; road whole.  Over blue (the banks, the water), it crashes: a second
+; gone, then a new car at the bottom, safe for a second.
+CAR_TOP         equ     64              ; the highest it goes (its top line)
+CAR_DX          equ     2               ; pixels an update across,
+CAR_DY          equ     3               ; ... scanlines up and down
+CAR_XMAX        equ     PF_BYTES*4-CAR_W
+
+car_new:        ldaa    #(PF_BYTES*4-CAR_W)/2   ; (the middle, at the bottom)
+                anda    #$FE
+                staa    cr_x
+                ldaa    #LINES-CAR_H-4
+                staa    cr_y
+                clr     cr_on
+                clr     cr_crash
+                ldaa    #30
+                staa    cr_safe
+                rts
+
+car_move:       tst     cr_crash        ; (crashed: none)
+                bne     cm_r
+                jsr     kbd_read
+                ldab    joy
+                ldaa    cr_x
+                bitb    #J_LEFT
+                beq     cm_f1
+                suba    #CAR_DX
+                bcc     cm_f1
+                clra
+cm_f1:          bitb    #J_RIGHT
+                beq     cm_f2
+                adda    #CAR_DX
+                cmpa    #CAR_XMAX
+                bls     cm_f2
+                ldaa    #CAR_XMAX
+cm_f2:          staa    cr_x
+                ldaa    cr_y
+                bitb    #J_UP
+                beq     cm_f3
+                suba    #CAR_DY
+                cmpa    #CAR_TOP
+                bcc     cm_f3
+                ldaa    #CAR_TOP
+cm_f3:          bitb    #J_DOWN
+                beq     cm_f4
+                adda    #CAR_DY
+                cmpa    #LINES-CAR_H
+                bls     cm_f4
+                ldaa    #LINES-CAR_H
+cm_f4:          staa    cr_y
+cm_r:           rts
+
+; car_draw: the car at cr_x, cr_y (unless crashed)
+car_draw:       tst     cr_crash
+                bne     cd_r
+                ldaa    cr_y            ; (its top-left byte, its shift)
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN
+                std     cr_s
+                ldab    cr_x
+                lsrb
+                lsrb
+                clra
+                addd    cr_s
+                std     cr_s
+                ldab    cr_x
+                andb    #3
+                stab    cr_sh
+                ldx     #car_dt
+                jsr     car_call
+                ldaa    #$FF
+                staa    cr_on
+cd_r:           rts
+
+; car_erase: the car off, if it's on
+car_erase:      tst     cr_on
+                beq     ce_r
+                clr     cr_on
+                ldab    cr_sh
+                ldx     #car_et
+                jmp     car_call
+ce_r:           rts
+
+; car_call: routine table X, shift cr_sh: call it with X = cr_s
+car_call:       ldab    cr_sh
+                aslb
+                abx
+                ldx     0,x
+                stx     cc_j+1
+                ldx     cr_s
+cc_j:           jmp     cc_j            ; (patched)
+
+; car_crash: blue under the car's body: a crash (the car gone a second,
+; CRASH shown); the crash over, a new car
+car_crash:      tst     cr_crash
+                beq     cr_f1
+                dec     cr_crash
+                bne     cr_r
+                jsr     car_new         ; (over: a new car, the word gone)
+                ldx     #TXT_AT(40,PF_BYTES+1)
+                ldd     #s_clear
+                jmp     txt_str
+cr_f1:          tst     cr_on
+                beq     cr_r
+                tst     cr_safe         ; (a new car: safe a while)
+                beq     cr_f2
+                dec     cr_safe
+                rts
+cr_f2:          ldx     #car_tt         ; the test (compiled: ~9 cycles a
+                jsr     car_call        ; ... byte)
+                bne     cr_hit
+                rts
+cr_hit:         jsr     car_erase       ; (crashed: the car off)
+                ldaa    #30
+                staa    cr_crash
+                ldaa    #COLOR_BYTE(CG_RED)
+                staa    txt_col
+                ldx     #TXT_AT(40,PF_BYTES+1)
+                ldd     #s_crash
+                jmp     txt_str
+cr_r:           rts
+
+s_crash:        fcc     "CRASH"
+                fcb     0
+s_clear:        fcc     "     "
+                fcb     0
 
 ; set_spd: the speed A (lines a move): the scan's reach patched, the speed
 ; shown
@@ -584,3 +763,10 @@ pat_dash:
 #include "frame.asm"
 #include "input.asm"
 #include "text.asm"
+#include "road_car.inc"
+
+                org     bss_car
+car_save        rmb     CAR_SAVE        ; what the car covers
+                if      * > STACK_TOP-$100
+                error   "the variables run into the stack"
+                endif
