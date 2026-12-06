@@ -14,27 +14,54 @@ under them sets them: the crash test).
 A car up to 9 pixels wide covers at most 3 bytes (any it misses at a
 shift are all mask: untouched).
 
-  car_shp   the player's car: 4 shifts x CAR_ROWS x 9 bytes
-  CAR_W, CAR_H, CAR_ROWS  its width (pixels), height (scanlines), art rows
+  shp_NAME  each car's shape: 4 shifts x CAR_ROWS x 9 bytes (the player,
+            the light car, the heavy car); W_NAME its width (pixels)
+  CAR_H, CAR_ROWS  the cars' height (scanlines), art rows (all alike)
   CAR_SH    bytes a shift's shape (CAR_ROWS x 9)
-  cs_off, cs_on     the car's lines to the screen at X, from road.asm's
-            cf_cn (dash off, on), straight-line; cs_off_t, cs_on_t: an
-            entry at each line
+  cs_tt     the store code's tables (dash off: 1, 2, 3 bytes; dash on:
+            1, 2, 3), each the entries, one a line: a car over
+            the road (its buffer: 3 bytes an art row, dash off, then dash
+            on) to the screen, straight-line, the bytes it touches; the bytes pulled with the
+            stack (S: the buffer's byte before the line's art row), X the
+            car's top-left byte on the screen (7 rows on if the entry's
+            line is 8 or more); it ends with S from cs_sp, interrupts on,
+            and RTS (see cs_run in road.asm)
 
     python3 tools/carspr.py > bench/road_car.inc
 """
 
-CAR = [                         # from above, nose up: 6 x 7: a red
-    "..RR..",                   # ... body, yellow windows, blue wheels:
-    ".RRRR.",
-    "BRYYRB",                   # ... a narrow, boxy roadster
-    ".RRRR.",
-    ".RRRR.",
-    "BRYYRB",
-    ".RRRR.",
-]
+CARS = {
+    "player": [                 # from above, nose up: red body, yellow
+        "..RR..",               # ... windows, blue wheels: a narrow,
+        ".RRRR.",               # ... boxy roadster
+        "BRYYRB",
+        ".RRRR.",
+        ".RRRR.",
+        "BRYYRB",
+        ".RRRR.",
+    ],
+    "light": [                  # the light car: skinny, yellow, red
+        ".YY.",                 # ... windows, blue wheels: easy to shove
+        ".YY.",
+        "BRRB",
+        ".YY.",
+        ".YY.",
+        "BYYB",
+        ".YY.",
+    ],
+    "heavy": [                  # the heavy car: wide, blue, yellow
+        "..BBBB..",             # ... windows, red wheels: hard to move
+        ".BBBBBB.",
+        "RBYYYYBR",
+        ".BBBBBB.",
+        ".BBBBBB.",
+        "RBYYYYBR",
+        ".BBBBBB.",
+    ],
+}
 COL = {'G': 0, 'Y': 1, 'B': 2, 'R': 3}
 NB = 3                          # bytes a row covers
+ROWS = 7
 
 
 def row_bytes(row, s):
@@ -55,32 +82,65 @@ def row_bytes(row, s):
     return masks + cars + bodies
 
 
-print("; road_car.inc: made by tools/carspr.py: the cars' shapes (see the tool)")
-print("car_shp:")
-for s in range(4):
-    for row in CAR:
-        print("                fcb     " + ",".join(f"${v:02X}" for v in row_bytes(row, s)))
-# the stores: the car's lines from its art rows over the road (cf_cn in
-# road.asm: 3 bytes an art row, dash off; then the same dash on) to the
-# screen, straight-line, an entry at each line (X: the screen byte of
-# the car's left on the line entered at, less 7 rows' worth if it's at
-# line 7 or below: as the code would have it there)
-H = len(CAR) * 2
-for v, name in ((0, "off"), (3 * len(CAR), "on")):
-    print(f"cs_{name}:")
-    for i in range(H):
-        if i and i % 7 == 0:
-            print("                ldab    #7*32")
-            print("                abx")
-        print(f"cs_{name}{i}:")
-        k = v + 3 * (i // 2)
-        print(f"                ldd     cf_cn+{k}")
-        print(f"                std     {(i % 7) * 32},x")
-        print(f"                ldaa    cf_cn+{k + 2}")
-        print(f"                staa    {(i % 7) * 32 + 2},x")
-    print("                rts")
-    print(f"cs_{name}_t:     fdb     " + ",".join(f"cs_{name}{i}" for i in range(H)))
-print(f"CAR_W           equ     {len(CAR[0])}")
-print(f"CAR_ROWS        equ     {len(CAR)}")
-print(f"CAR_H           equ     {len(CAR) * 2}")
-print(f"CAR_SH          equ     {len(CAR) * 9}")
+CAR = CARS["player"]
+if __name__ == "__main__":
+    print("; road_car.inc: made by tools/carspr.py: the cars' shapes (see the tool)")
+    for name, art in CARS.items():
+        assert len(art) == ROWS and all(len(r) == len(art[0]) for r in art)
+        assert len(art[0]) <= 9
+        print(f"shp_{name}:")
+        for s in range(4):
+            for row in art:
+                print("                fcb     " + ",".join(f"${v:02X}" for v in row_bytes(row, s)))
+        print(f"W_{name.upper()}         equ     {len(art[0])}")
+    # the stores: an art row is two lines; X moves on 7 rows before
+    # line 8; a car touching n bytes (1-3: its shift and width) stores n
+    # of each row's 3 (the rest pulled past)
+    H = ROWS * 2
+    off = lambda i: (i if i < 8 else i - 7) * 32
+
+    def store(n, o, two):
+        """the row's bytes (pulled) to line offsets o (and o + 32 if two)"""
+        out = []
+        ls = [o, o + 32] if two else [o]
+        if n == 1:
+            out.append("pula")
+            out += [f"staa    {l},x" for l in ls]
+            out += ["pula", "pula"]
+        else:
+            out += ["pula", "pulb"]
+            out += [f"std     {l},x" for l in ls]
+            out.append("pula")
+            if n == 3:
+                out += [f"staa    {l + 2},x" for l in ls]
+        return out
+
+    for v in ("off", "on"):
+        for n in (1, 2, 3):
+            t = f"cs_{v}{n}"
+            print(f"{t}:")
+            for r in range(ROWS):
+                a = 2 * r
+                print(f"{t}_r{r}:")
+                if a == 8:
+                    print("                ldab    #7*32")
+                    print("                abx")
+                print(f"{t}_{a}:")
+                for ins in store(n, off(a), True):
+                    print("                " + ins)
+            print(f"{t}_end:")
+            print("                lds     cs_sp")
+            print("                cli")
+            print("                rts")
+            for r in range(ROWS):       # (entries at a row's second line)
+                b = 2 * r + 1
+                print(f"{t}_{b}:")
+                for ins in store(n, off(b), False):
+                    print("                " + ins)
+                nxt = f"{t}_r{r + 1}" if r + 1 < ROWS else f"{t}_end"
+                print(f"                jmp     {nxt}")
+            print(f"{t}_t:       fdb     " + ",".join(f"{t}_{i}" for i in range(H)))
+    print("cs_tt:          fdb     " + ",".join(f"cs_{v}{n}_t" for v in ("off", "on") for n in (1, 2, 3)))
+    print(f"CAR_ROWS        equ     {ROWS}")
+    print(f"CAR_H           equ     {H}")
+    print(f"CAR_SH          equ     {ROWS * 9}")

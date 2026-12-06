@@ -14,7 +14,8 @@
 #   make run-split20k    split screens on an unmodified MC-10 + Tandy 16K pack
 #                        (cassette; keys 1-4: layouts; see bench/split.asm)
 #   make run-road        a road scrolling at 30 fps in CG6, redrawing only what
-#                        changes, and a car on it (W A S Z: the car, 1-6: the
+#                        changes, your car and four enemies that keep with you
+#                        and bump (W A S Z: your car, 1-6: the
 #                        road's speed; see bench/road.asm)
 #   make run-split4k     a CG6 band over a CG3 one on a stock 4K MC-10 (no 8K
 #                        mod): the VDG's mode changed mid-picture by the timer

@@ -1,5 +1,5 @@
 ; road_car.inc: made by tools/carspr.py: the cars' shapes (see the tool)
-car_shp:
+shp_player:
                 fcb     $F0,$FF,$FF,$0F,$00,$00,$0A,$00,$00
                 fcb     $C0,$3F,$FF,$3F,$C0,$00,$2A,$80,$00
                 fcb     $00,$0F,$FF,$B5,$E0,$00,$AA,$A0,$00
@@ -28,157 +28,704 @@ car_shp:
                 fcb     $FF,$00,$FF,$00,$FF,$00,$00,$AA,$00
                 fcb     $FC,$00,$3F,$02,$D7,$80,$02,$AA,$80
                 fcb     $FF,$00,$FF,$00,$FF,$00,$00,$AA,$00
-cs_off:
-cs_off0:
-                ldd     cf_cn+0
-                std     0,x
-                ldaa    cf_cn+2
-                staa    2,x
+W_PLAYER         equ     6
+shp_light:
+                fcb     $C3,$FF,$FF,$14,$00,$00,$28,$00,$00
+                fcb     $C3,$FF,$FF,$14,$00,$00,$28,$00,$00
+                fcb     $00,$FF,$FF,$BE,$00,$00,$AA,$00,$00
+                fcb     $C3,$FF,$FF,$14,$00,$00,$28,$00,$00
+                fcb     $C3,$FF,$FF,$14,$00,$00,$28,$00,$00
+                fcb     $00,$FF,$FF,$96,$00,$00,$AA,$00,$00
+                fcb     $C3,$FF,$FF,$14,$00,$00,$28,$00,$00
+                fcb     $F0,$FF,$FF,$05,$00,$00,$0A,$00,$00
+                fcb     $F0,$FF,$FF,$05,$00,$00,$0A,$00,$00
+                fcb     $C0,$3F,$FF,$2F,$80,$00,$2A,$80,$00
+                fcb     $F0,$FF,$FF,$05,$00,$00,$0A,$00,$00
+                fcb     $F0,$FF,$FF,$05,$00,$00,$0A,$00,$00
+                fcb     $C0,$3F,$FF,$25,$80,$00,$2A,$80,$00
+                fcb     $F0,$FF,$FF,$05,$00,$00,$0A,$00,$00
+                fcb     $FC,$3F,$FF,$01,$40,$00,$02,$80,$00
+                fcb     $FC,$3F,$FF,$01,$40,$00,$02,$80,$00
+                fcb     $F0,$0F,$FF,$0B,$E0,$00,$0A,$A0,$00
+                fcb     $FC,$3F,$FF,$01,$40,$00,$02,$80,$00
+                fcb     $FC,$3F,$FF,$01,$40,$00,$02,$80,$00
+                fcb     $F0,$0F,$FF,$09,$60,$00,$0A,$A0,$00
+                fcb     $FC,$3F,$FF,$01,$40,$00,$02,$80,$00
+                fcb     $FF,$0F,$FF,$00,$50,$00,$00,$A0,$00
+                fcb     $FF,$0F,$FF,$00,$50,$00,$00,$A0,$00
+                fcb     $FC,$03,$FF,$02,$F8,$00,$02,$A8,$00
+                fcb     $FF,$0F,$FF,$00,$50,$00,$00,$A0,$00
+                fcb     $FF,$0F,$FF,$00,$50,$00,$00,$A0,$00
+                fcb     $FC,$03,$FF,$02,$58,$00,$02,$A8,$00
+                fcb     $FF,$0F,$FF,$00,$50,$00,$00,$A0,$00
+W_LIGHT         equ     4
+shp_heavy:
+                fcb     $F0,$0F,$FF,$0A,$A0,$00,$0A,$A0,$00
+                fcb     $C0,$03,$FF,$2A,$A8,$00,$2A,$A8,$00
+                fcb     $00,$00,$FF,$E5,$5B,$00,$AA,$AA,$00
+                fcb     $C0,$03,$FF,$2A,$A8,$00,$2A,$A8,$00
+                fcb     $C0,$03,$FF,$2A,$A8,$00,$2A,$A8,$00
+                fcb     $00,$00,$FF,$E5,$5B,$00,$AA,$AA,$00
+                fcb     $C0,$03,$FF,$2A,$A8,$00,$2A,$A8,$00
+                fcb     $FC,$03,$FF,$02,$A8,$00,$02,$A8,$00
+                fcb     $F0,$00,$FF,$0A,$AA,$00,$0A,$AA,$00
+                fcb     $C0,$00,$3F,$39,$56,$C0,$2A,$AA,$80
+                fcb     $F0,$00,$FF,$0A,$AA,$00,$0A,$AA,$00
+                fcb     $F0,$00,$FF,$0A,$AA,$00,$0A,$AA,$00
+                fcb     $C0,$00,$3F,$39,$56,$C0,$2A,$AA,$80
+                fcb     $F0,$00,$FF,$0A,$AA,$00,$0A,$AA,$00
+                fcb     $FF,$00,$FF,$00,$AA,$00,$00,$AA,$00
+                fcb     $FC,$00,$3F,$02,$AA,$80,$02,$AA,$80
+                fcb     $F0,$00,$0F,$0E,$55,$B0,$0A,$AA,$A0
+                fcb     $FC,$00,$3F,$02,$AA,$80,$02,$AA,$80
+                fcb     $FC,$00,$3F,$02,$AA,$80,$02,$AA,$80
+                fcb     $F0,$00,$0F,$0E,$55,$B0,$0A,$AA,$A0
+                fcb     $FC,$00,$3F,$02,$AA,$80,$02,$AA,$80
+                fcb     $FF,$C0,$3F,$00,$2A,$80,$00,$2A,$80
+                fcb     $FF,$00,$0F,$00,$AA,$A0,$00,$AA,$A0
+                fcb     $FC,$00,$03,$03,$95,$6C,$02,$AA,$A8
+                fcb     $FF,$00,$0F,$00,$AA,$A0,$00,$AA,$A0
+                fcb     $FF,$00,$0F,$00,$AA,$A0,$00,$AA,$A0
+                fcb     $FC,$00,$03,$03,$95,$6C,$02,$AA,$A8
+                fcb     $FF,$00,$0F,$00,$AA,$A0,$00,$AA,$A0
+W_HEAVY         equ     8
 cs_off1:
-                ldd     cf_cn+0
-                std     32,x
-                ldaa    cf_cn+2
-                staa    34,x
+cs_off1_r0:
+cs_off1_0:
+                pula
+                staa    0,x
+                staa    32,x
+                pula
+                pula
+cs_off1_r1:
+cs_off1_2:
+                pula
+                staa    64,x
+                staa    96,x
+                pula
+                pula
+cs_off1_r2:
+cs_off1_4:
+                pula
+                staa    128,x
+                staa    160,x
+                pula
+                pula
+cs_off1_r3:
+cs_off1_6:
+                pula
+                staa    192,x
+                staa    224,x
+                pula
+                pula
+cs_off1_r4:
+                ldab    #7*32
+                abx
+cs_off1_8:
+                pula
+                staa    32,x
+                staa    64,x
+                pula
+                pula
+cs_off1_r5:
+cs_off1_10:
+                pula
+                staa    96,x
+                staa    128,x
+                pula
+                pula
+cs_off1_r6:
+cs_off1_12:
+                pula
+                staa    160,x
+                staa    192,x
+                pula
+                pula
+cs_off1_end:
+                lds     cs_sp
+                cli
+                rts
+cs_off1_1:
+                pula
+                staa    32,x
+                pula
+                pula
+                jmp     cs_off1_r1
+cs_off1_3:
+                pula
+                staa    96,x
+                pula
+                pula
+                jmp     cs_off1_r2
+cs_off1_5:
+                pula
+                staa    160,x
+                pula
+                pula
+                jmp     cs_off1_r3
+cs_off1_7:
+                pula
+                staa    224,x
+                pula
+                pula
+                jmp     cs_off1_r4
+cs_off1_9:
+                pula
+                staa    64,x
+                pula
+                pula
+                jmp     cs_off1_r5
+cs_off1_11:
+                pula
+                staa    128,x
+                pula
+                pula
+                jmp     cs_off1_r6
+cs_off1_13:
+                pula
+                staa    192,x
+                pula
+                pula
+                jmp     cs_off1_end
+cs_off1_t:       fdb     cs_off1_0,cs_off1_1,cs_off1_2,cs_off1_3,cs_off1_4,cs_off1_5,cs_off1_6,cs_off1_7,cs_off1_8,cs_off1_9,cs_off1_10,cs_off1_11,cs_off1_12,cs_off1_13
 cs_off2:
-                ldd     cf_cn+3
+cs_off2_r0:
+cs_off2_0:
+                pula
+                pulb
+                std     0,x
+                std     32,x
+                pula
+cs_off2_r1:
+cs_off2_2:
+                pula
+                pulb
                 std     64,x
-                ldaa    cf_cn+5
-                staa    66,x
+                std     96,x
+                pula
+cs_off2_r2:
+cs_off2_4:
+                pula
+                pulb
+                std     128,x
+                std     160,x
+                pula
+cs_off2_r3:
+cs_off2_6:
+                pula
+                pulb
+                std     192,x
+                std     224,x
+                pula
+cs_off2_r4:
+                ldab    #7*32
+                abx
+cs_off2_8:
+                pula
+                pulb
+                std     32,x
+                std     64,x
+                pula
+cs_off2_r5:
+cs_off2_10:
+                pula
+                pulb
+                std     96,x
+                std     128,x
+                pula
+cs_off2_r6:
+cs_off2_12:
+                pula
+                pulb
+                std     160,x
+                std     192,x
+                pula
+cs_off2_end:
+                lds     cs_sp
+                cli
+                rts
+cs_off2_1:
+                pula
+                pulb
+                std     32,x
+                pula
+                jmp     cs_off2_r1
+cs_off2_3:
+                pula
+                pulb
+                std     96,x
+                pula
+                jmp     cs_off2_r2
+cs_off2_5:
+                pula
+                pulb
+                std     160,x
+                pula
+                jmp     cs_off2_r3
+cs_off2_7:
+                pula
+                pulb
+                std     224,x
+                pula
+                jmp     cs_off2_r4
+cs_off2_9:
+                pula
+                pulb
+                std     64,x
+                pula
+                jmp     cs_off2_r5
+cs_off2_11:
+                pula
+                pulb
+                std     128,x
+                pula
+                jmp     cs_off2_r6
+cs_off2_13:
+                pula
+                pulb
+                std     192,x
+                pula
+                jmp     cs_off2_end
+cs_off2_t:       fdb     cs_off2_0,cs_off2_1,cs_off2_2,cs_off2_3,cs_off2_4,cs_off2_5,cs_off2_6,cs_off2_7,cs_off2_8,cs_off2_9,cs_off2_10,cs_off2_11,cs_off2_12,cs_off2_13
 cs_off3:
-                ldd     cf_cn+3
+cs_off3_r0:
+cs_off3_0:
+                pula
+                pulb
+                std     0,x
+                std     32,x
+                pula
+                staa    2,x
+                staa    34,x
+cs_off3_r1:
+cs_off3_2:
+                pula
+                pulb
+                std     64,x
                 std     96,x
-                ldaa    cf_cn+5
+                pula
+                staa    66,x
                 staa    98,x
-cs_off4:
-                ldd     cf_cn+6
+cs_off3_r2:
+cs_off3_4:
+                pula
+                pulb
                 std     128,x
-                ldaa    cf_cn+8
-                staa    130,x
-cs_off5:
-                ldd     cf_cn+6
                 std     160,x
-                ldaa    cf_cn+8
+                pula
+                staa    130,x
                 staa    162,x
-cs_off6:
-                ldd     cf_cn+9
+cs_off3_r3:
+cs_off3_6:
+                pula
+                pulb
                 std     192,x
-                ldaa    cf_cn+11
+                std     224,x
+                pula
                 staa    194,x
+                staa    226,x
+cs_off3_r4:
                 ldab    #7*32
                 abx
-cs_off7:
-                ldd     cf_cn+9
-                std     0,x
-                ldaa    cf_cn+11
-                staa    2,x
-cs_off8:
-                ldd     cf_cn+12
+cs_off3_8:
+                pula
+                pulb
                 std     32,x
-                ldaa    cf_cn+14
-                staa    34,x
-cs_off9:
-                ldd     cf_cn+12
                 std     64,x
-                ldaa    cf_cn+14
+                pula
+                staa    34,x
                 staa    66,x
-cs_off10:
-                ldd     cf_cn+15
+cs_off3_r5:
+cs_off3_10:
+                pula
+                pulb
                 std     96,x
-                ldaa    cf_cn+17
-                staa    98,x
-cs_off11:
-                ldd     cf_cn+15
                 std     128,x
-                ldaa    cf_cn+17
+                pula
+                staa    98,x
                 staa    130,x
-cs_off12:
-                ldd     cf_cn+18
+cs_off3_r6:
+cs_off3_12:
+                pula
+                pulb
                 std     160,x
-                ldaa    cf_cn+20
-                staa    162,x
-cs_off13:
-                ldd     cf_cn+18
                 std     192,x
-                ldaa    cf_cn+20
+                pula
+                staa    162,x
                 staa    194,x
+cs_off3_end:
+                lds     cs_sp
+                cli
                 rts
-cs_off_t:     fdb     cs_off0,cs_off1,cs_off2,cs_off3,cs_off4,cs_off5,cs_off6,cs_off7,cs_off8,cs_off9,cs_off10,cs_off11,cs_off12,cs_off13
-cs_on:
-cs_on0:
-                ldd     cf_cn+21
-                std     0,x
-                ldaa    cf_cn+23
-                staa    2,x
+cs_off3_1:
+                pula
+                pulb
+                std     32,x
+                pula
+                staa    34,x
+                jmp     cs_off3_r1
+cs_off3_3:
+                pula
+                pulb
+                std     96,x
+                pula
+                staa    98,x
+                jmp     cs_off3_r2
+cs_off3_5:
+                pula
+                pulb
+                std     160,x
+                pula
+                staa    162,x
+                jmp     cs_off3_r3
+cs_off3_7:
+                pula
+                pulb
+                std     224,x
+                pula
+                staa    226,x
+                jmp     cs_off3_r4
+cs_off3_9:
+                pula
+                pulb
+                std     64,x
+                pula
+                staa    66,x
+                jmp     cs_off3_r5
+cs_off3_11:
+                pula
+                pulb
+                std     128,x
+                pula
+                staa    130,x
+                jmp     cs_off3_r6
+cs_off3_13:
+                pula
+                pulb
+                std     192,x
+                pula
+                staa    194,x
+                jmp     cs_off3_end
+cs_off3_t:       fdb     cs_off3_0,cs_off3_1,cs_off3_2,cs_off3_3,cs_off3_4,cs_off3_5,cs_off3_6,cs_off3_7,cs_off3_8,cs_off3_9,cs_off3_10,cs_off3_11,cs_off3_12,cs_off3_13
 cs_on1:
-                ldd     cf_cn+21
-                std     32,x
-                ldaa    cf_cn+23
-                staa    34,x
-cs_on2:
-                ldd     cf_cn+24
-                std     64,x
-                ldaa    cf_cn+26
-                staa    66,x
-cs_on3:
-                ldd     cf_cn+24
-                std     96,x
-                ldaa    cf_cn+26
-                staa    98,x
-cs_on4:
-                ldd     cf_cn+27
-                std     128,x
-                ldaa    cf_cn+29
-                staa    130,x
-cs_on5:
-                ldd     cf_cn+27
-                std     160,x
-                ldaa    cf_cn+29
-                staa    162,x
-cs_on6:
-                ldd     cf_cn+30
-                std     192,x
-                ldaa    cf_cn+32
-                staa    194,x
+cs_on1_r0:
+cs_on1_0:
+                pula
+                staa    0,x
+                staa    32,x
+                pula
+                pula
+cs_on1_r1:
+cs_on1_2:
+                pula
+                staa    64,x
+                staa    96,x
+                pula
+                pula
+cs_on1_r2:
+cs_on1_4:
+                pula
+                staa    128,x
+                staa    160,x
+                pula
+                pula
+cs_on1_r3:
+cs_on1_6:
+                pula
+                staa    192,x
+                staa    224,x
+                pula
+                pula
+cs_on1_r4:
                 ldab    #7*32
                 abx
-cs_on7:
-                ldd     cf_cn+30
-                std     0,x
-                ldaa    cf_cn+32
-                staa    2,x
-cs_on8:
-                ldd     cf_cn+33
-                std     32,x
-                ldaa    cf_cn+35
-                staa    34,x
-cs_on9:
-                ldd     cf_cn+33
-                std     64,x
-                ldaa    cf_cn+35
-                staa    66,x
-cs_on10:
-                ldd     cf_cn+36
-                std     96,x
-                ldaa    cf_cn+38
-                staa    98,x
-cs_on11:
-                ldd     cf_cn+36
-                std     128,x
-                ldaa    cf_cn+38
-                staa    130,x
-cs_on12:
-                ldd     cf_cn+39
-                std     160,x
-                ldaa    cf_cn+41
-                staa    162,x
-cs_on13:
-                ldd     cf_cn+39
-                std     192,x
-                ldaa    cf_cn+41
-                staa    194,x
+cs_on1_8:
+                pula
+                staa    32,x
+                staa    64,x
+                pula
+                pula
+cs_on1_r5:
+cs_on1_10:
+                pula
+                staa    96,x
+                staa    128,x
+                pula
+                pula
+cs_on1_r6:
+cs_on1_12:
+                pula
+                staa    160,x
+                staa    192,x
+                pula
+                pula
+cs_on1_end:
+                lds     cs_sp
+                cli
                 rts
-cs_on_t:     fdb     cs_on0,cs_on1,cs_on2,cs_on3,cs_on4,cs_on5,cs_on6,cs_on7,cs_on8,cs_on9,cs_on10,cs_on11,cs_on12,cs_on13
-CAR_W           equ     6
+cs_on1_1:
+                pula
+                staa    32,x
+                pula
+                pula
+                jmp     cs_on1_r1
+cs_on1_3:
+                pula
+                staa    96,x
+                pula
+                pula
+                jmp     cs_on1_r2
+cs_on1_5:
+                pula
+                staa    160,x
+                pula
+                pula
+                jmp     cs_on1_r3
+cs_on1_7:
+                pula
+                staa    224,x
+                pula
+                pula
+                jmp     cs_on1_r4
+cs_on1_9:
+                pula
+                staa    64,x
+                pula
+                pula
+                jmp     cs_on1_r5
+cs_on1_11:
+                pula
+                staa    128,x
+                pula
+                pula
+                jmp     cs_on1_r6
+cs_on1_13:
+                pula
+                staa    192,x
+                pula
+                pula
+                jmp     cs_on1_end
+cs_on1_t:       fdb     cs_on1_0,cs_on1_1,cs_on1_2,cs_on1_3,cs_on1_4,cs_on1_5,cs_on1_6,cs_on1_7,cs_on1_8,cs_on1_9,cs_on1_10,cs_on1_11,cs_on1_12,cs_on1_13
+cs_on2:
+cs_on2_r0:
+cs_on2_0:
+                pula
+                pulb
+                std     0,x
+                std     32,x
+                pula
+cs_on2_r1:
+cs_on2_2:
+                pula
+                pulb
+                std     64,x
+                std     96,x
+                pula
+cs_on2_r2:
+cs_on2_4:
+                pula
+                pulb
+                std     128,x
+                std     160,x
+                pula
+cs_on2_r3:
+cs_on2_6:
+                pula
+                pulb
+                std     192,x
+                std     224,x
+                pula
+cs_on2_r4:
+                ldab    #7*32
+                abx
+cs_on2_8:
+                pula
+                pulb
+                std     32,x
+                std     64,x
+                pula
+cs_on2_r5:
+cs_on2_10:
+                pula
+                pulb
+                std     96,x
+                std     128,x
+                pula
+cs_on2_r6:
+cs_on2_12:
+                pula
+                pulb
+                std     160,x
+                std     192,x
+                pula
+cs_on2_end:
+                lds     cs_sp
+                cli
+                rts
+cs_on2_1:
+                pula
+                pulb
+                std     32,x
+                pula
+                jmp     cs_on2_r1
+cs_on2_3:
+                pula
+                pulb
+                std     96,x
+                pula
+                jmp     cs_on2_r2
+cs_on2_5:
+                pula
+                pulb
+                std     160,x
+                pula
+                jmp     cs_on2_r3
+cs_on2_7:
+                pula
+                pulb
+                std     224,x
+                pula
+                jmp     cs_on2_r4
+cs_on2_9:
+                pula
+                pulb
+                std     64,x
+                pula
+                jmp     cs_on2_r5
+cs_on2_11:
+                pula
+                pulb
+                std     128,x
+                pula
+                jmp     cs_on2_r6
+cs_on2_13:
+                pula
+                pulb
+                std     192,x
+                pula
+                jmp     cs_on2_end
+cs_on2_t:       fdb     cs_on2_0,cs_on2_1,cs_on2_2,cs_on2_3,cs_on2_4,cs_on2_5,cs_on2_6,cs_on2_7,cs_on2_8,cs_on2_9,cs_on2_10,cs_on2_11,cs_on2_12,cs_on2_13
+cs_on3:
+cs_on3_r0:
+cs_on3_0:
+                pula
+                pulb
+                std     0,x
+                std     32,x
+                pula
+                staa    2,x
+                staa    34,x
+cs_on3_r1:
+cs_on3_2:
+                pula
+                pulb
+                std     64,x
+                std     96,x
+                pula
+                staa    66,x
+                staa    98,x
+cs_on3_r2:
+cs_on3_4:
+                pula
+                pulb
+                std     128,x
+                std     160,x
+                pula
+                staa    130,x
+                staa    162,x
+cs_on3_r3:
+cs_on3_6:
+                pula
+                pulb
+                std     192,x
+                std     224,x
+                pula
+                staa    194,x
+                staa    226,x
+cs_on3_r4:
+                ldab    #7*32
+                abx
+cs_on3_8:
+                pula
+                pulb
+                std     32,x
+                std     64,x
+                pula
+                staa    34,x
+                staa    66,x
+cs_on3_r5:
+cs_on3_10:
+                pula
+                pulb
+                std     96,x
+                std     128,x
+                pula
+                staa    98,x
+                staa    130,x
+cs_on3_r6:
+cs_on3_12:
+                pula
+                pulb
+                std     160,x
+                std     192,x
+                pula
+                staa    162,x
+                staa    194,x
+cs_on3_end:
+                lds     cs_sp
+                cli
+                rts
+cs_on3_1:
+                pula
+                pulb
+                std     32,x
+                pula
+                staa    34,x
+                jmp     cs_on3_r1
+cs_on3_3:
+                pula
+                pulb
+                std     96,x
+                pula
+                staa    98,x
+                jmp     cs_on3_r2
+cs_on3_5:
+                pula
+                pulb
+                std     160,x
+                pula
+                staa    162,x
+                jmp     cs_on3_r3
+cs_on3_7:
+                pula
+                pulb
+                std     224,x
+                pula
+                staa    226,x
+                jmp     cs_on3_r4
+cs_on3_9:
+                pula
+                pulb
+                std     64,x
+                pula
+                staa    66,x
+                jmp     cs_on3_r5
+cs_on3_11:
+                pula
+                pulb
+                std     128,x
+                pula
+                staa    130,x
+                jmp     cs_on3_r6
+cs_on3_13:
+                pula
+                pulb
+                std     192,x
+                pula
+                staa    194,x
+                jmp     cs_on3_end
+cs_on3_t:       fdb     cs_on3_0,cs_on3_1,cs_on3_2,cs_on3_3,cs_on3_4,cs_on3_5,cs_on3_6,cs_on3_7,cs_on3_8,cs_on3_9,cs_on3_10,cs_on3_11,cs_on3_12,cs_on3_13
+cs_tt:          fdb     cs_off1_t,cs_off2_t,cs_off3_t,cs_on1_t,cs_on2_t,cs_on3_t
 CAR_ROWS        equ     7
 CAR_H           equ     14
 CAR_SH          equ     63
