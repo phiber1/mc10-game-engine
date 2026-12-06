@@ -189,6 +189,8 @@ fm_p            rmb     2
 fm_f            rmb     1
 pl_jx           rmb     2               ; the player's own move (8.8)
 pl_jy           rmb     2
+bo_w            rmb     1
+pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
                 BSS_CHECK
@@ -455,7 +457,8 @@ ob_kind:        fcb     T_PLAYER,W_PLAYER, T_LIGHT,W_LIGHT, T_HEAVY,W_HEAVY
 ob_shp:         fdb     shp_player, shp_light, shp_heavy, shp_light, shp_heavy
 
 ; pl_new: X = the player: a new car, the middle of the bottom, safe a while
-pl_new:         ldaa    #(PF_BYTES*4-W_PLAYER)/2
+pl_new:         clr     pl_bt
+                ldaa    #(PF_BYTES*4-W_PLAYER)/2
                 clrb
                 std     O_X,x
                 ldaa    #Y_MAX-4
@@ -497,6 +500,11 @@ pm_f0:          jsr     kbd_read
                 std     pl_jx
                 std     pl_jy
                 ldab    joy
+                tst     pl_bt           ; (bouncing: the stick off)
+                beq     pm_f0a
+                dec     pl_bt
+                clrb
+pm_f0a:
                 bitb    #J_LEFT
                 beq     pm_f1
                 ldaa    #-CAR_DX
@@ -746,11 +754,21 @@ ed_f10:         cmpa    #YOFF
                 bcc     ed_f11
                 ldd     #YOFF*256
 ed_f11:         std     O_Y,x
-                ldd     O_VX,x          ; its speeds fade (an eighth)
+                ldaa    O_TYPE,x        ; its speeds fade (an eighth; the
+                cmpa    #T_HEAVY        ; ... heavy, a quarter: it slides
+                beq     ed_f12          ; ... less)
+                ldd     O_VX,x
                 jsr     fade8
                 std     O_VX,x
                 ldd     O_VY,x
                 jsr     fade8
+                std     O_VY,x
+                rts
+ed_f12:         ldd     O_VX,x
+                jsr     fade4
+                std     O_VX,x
+                ldd     O_VY,x
+                jsr     fade4
                 std     O_VY,x
                 rts
 
@@ -761,7 +779,10 @@ steer_x:        staa    cx_j
                 aslb
                 aslb
                 stx     ob_q
-                ldx     #drive_k
+                tst     O_LG,x          ; (lunging: harder)
+                beq     sx_f0
+                addb    #drive_l-drive_k
+sx_f0:          ldx     #drive_k
                 abx
                 ldd     0,x             ; (acceleration /256, most: pixels)
                 std     cx_c
@@ -799,7 +820,10 @@ steer_y:        staa    cx_j
                 aslb
                 aslb
                 stx     ob_q
-                ldx     #drive_k+2
+                tst     O_LG,x
+                beq     sy_f0
+                addb    #drive_l-drive_k
+sy_f0:          ldx     #drive_k+2
                 abx
                 ldd     0,x
                 std     cx_c
@@ -836,6 +860,9 @@ sy_r:           rts
 drive_k:        fcb     0,0,0,0
                 fcb     $20,1, $28,2            ; light
                 fcb     $10,1, $18,1            ; heavy
+drive_l:        fcb     0,0,0,0                 ; ... lunging: harder
+                fcb     $50,3, $50,3            ; light
+                fcb     $40,3, $40,2            ; heavy
 
 ; green_span: A = a pixel, B = a line: gs_l, gs_r the green run there
 ; (its first pixel, its last + 1; empty if the pixel's on blue)
@@ -954,10 +981,10 @@ bp_r:           rts
 ; the weights' shares: for i of type a meeting j of type b, the share of
 ; the closing speed i takes back (/64) and j takes (/64): (1 + e) of
 ; the other's weight over both (e, the bounce: a half); weights: player
-; 4, light 2, heavy 8
-share:          fcb     48,48, 32,64, 64,32     ; player vs player/light/heavy
-                fcb     64,32, 48,48, 77,19     ; light
-                fcb     32,64, 19,77, 48,48     ; heavy
+; 4, light 5, heavy 16
+share:          fcb     48,48, 53,43, 77,19     ; player vs player/light/heavy
+                fcb     43,53, 48,48, 73,23     ; light
+                fcb     19,77, 23,73, 48,48     ; heavy
 
 ; bump_x: across: apart by the overlap (each half), speeds traded
 bump_x:         ldaa    cx_o            ; apart: i away from j, j from i
@@ -1010,6 +1037,14 @@ bx_f5:          jsr     at_least
                 jsr     neg_d
 bx_f6:          addd    O_VX,x
                 std     O_VX,x
+                tst     O_IX,x          ; (the player: bounced back, at
+                bne     bx_f6a          ; ... least BOUNCE, the stick
+                ldaa    cx_s            ; ... ignored a moment)
+                staa    bo_w
+                ldd     O_VX,x
+                jsr     bounce
+                std     O_VX,x
+bx_f6a:
                 ldaa    r_l1            ; j: on by its
                 jsr     cx_share
                 ldx     ob_q
@@ -1067,6 +1102,14 @@ by_f5:          jsr     at_least
                 jsr     neg_d
 by_f6:          addd    O_VY,x
                 std     O_VY,x
+                tst     O_IX,x
+                bne     by_f6a
+                ldaa    r_g
+                staa    bo_w
+                ldd     O_VY,x
+                jsr     bounce
+                std     O_VY,x
+by_f6a:
                 ldaa    r_l1
                 jsr     cx_share
                 ldx     ob_q
@@ -1076,6 +1119,31 @@ by_f6:          addd    O_VY,x
 by_f7:          addd    O_VY,x
                 std     O_VY,x
                 rts
+; bounce: D = the player's speed, bo_w = $00 if he's pushed the minus
+; way (left, up), $FF the plus: D at least BOUNCE that way; his stick
+; off a moment
+BOUNCE          equ     $0280           ; (pixels an update, 8.8)
+BOUNCE_T        equ     6               ; (updates)
+bounce:         pshb
+                ldab    #BOUNCE_T
+                stab    pl_bt
+                pulb
+                tst     bo_w
+                bne     bo_p
+                addd    #BOUNCE         ; (minus: D <= -BOUNCE?)
+                bmi     bo_f1
+                beq     bo_f1
+                ldd     #-BOUNCE
+                rts
+bo_f1:          subd    #BOUNCE
+                rts
+bo_p:           subd    #BOUNCE         ; (plus: D >= BOUNCE?)
+                bpl     bo_f2
+                ldd     #BOUNCE
+                rts
+bo_f2:          addd    #BOUNCE
+                rts
+
 ; clamp_y: D = y (8.8) between YOFF and Y_MAX (a car coming in: its own)
 clamp_y:        cmpa    #YOFF
                 bcc     cly_f1
