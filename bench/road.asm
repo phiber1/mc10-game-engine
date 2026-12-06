@@ -27,9 +27,9 @@
 ; above is the byte before, and the row a line showed before the view
 ; moved d lines is d bytes on; a screenful is mirrored past the ring's
 ; end, so that reach never wraps).  The layout
-; (gen_row): a season: a long open road (one dashed line down its
-; middle), then the narrow paths, some broken, a chasm across them all,
-; then the wide road again.
+; (gen_row): a season, about a minute at speed 4: a long open road (one
+; dashed line down its middle), then a long stretch of narrow paths with
+; hazards (paths out, chasms across them all), then the wide road again.
 ;
 ; The playfield is 96 pixels (24 bytes) across, the full 192 lines; the 8
 ; bytes right of it are a status column, never scrolled.  The view moves
@@ -236,34 +236,37 @@ gr_on:          ldd     rd_left
 gr_r:           rts
 
 ; next_section: the next section's pattern and length (rd_sec, rd_left),
-; by where we are in the season (rd_phase):
-;   0      the wide open road: one long expanse, 1536-2047 rows
-;   1-8    the narrow paths: stretches of 48-111 rows, each followed by a
-;          broken one (14 rows: some paths out); the fourth a chasm across
-;          them all (12 rows) instead
-;   9      the wide road to the season's end, 160 rows
+; by where we are in the season (rd_phase).  About a minute at speed 4
+; (120 lines a second: ~7,100 rows):
+;   0      the open road: one long expanse, 3584-4607 rows
+;   1 .. 2 x NARROW
+;          the narrow paths: odd phases stretches of 96-223 rows, each
+;          followed by a hazard (14 rows): a broken stretch, some paths
+;          out; every fourth a chasm across them all (12 rows)
+;   then   the wide road to the season's end, 320 rows
+NARROW          equ     16              ; the narrow paths' stretches
 next_section:
                 ldaa    rd_phase
-                cmpa    #9
+                cmpa    #2*NARROW+1
                 bls     ns_f0
                 clr     rd_phase        ; (the next season)
                 clra
 ns_f0:          inc     rd_phase
-                cmpa    #9
+                cmpa    #2*NARROW+1
                 beq     ns_end
                 tsta
                 bne     ns_narrow
-                jsr     rnd             ; the open road: 6 x 256 + 0-511
-                anda    #1
-                adda    #6
+                jsr     rnd             ; the open road: 14 x 256 + 0-1023
+                anda    #3
+                adda    #14
                 staa    rd_left
                 stab    rd_left+1
                 ldaa    #P_WIDE
                 staa    rd_sec
                 rts
 ns_narrow:      bita    #1              ; the paths: a stretch, or after one
-                bne     ns_paths        ; ... a broken one (or the chasm)
-                cmpa    #8
+                bne     ns_paths        ; ... a hazard
+                bita    #6              ; (every fourth hazard: the chasm)
                 bne     ns_brk
                 ldaa    #P_CHASM
                 ldab    #12
@@ -274,13 +277,16 @@ ns_brk:         jsr     rnd             ; (which paths are out: one of the
                 tba
                 ldab    #14
                 bra     ns_set
-ns_paths:       jsr     rnd
-                andb    #63
-                addb    #48
+ns_paths:       jsr     rnd             ; (96-223 rows)
+                andb    #127
+                addb    #96
                 ldaa    #P_PATHS
                 bra     ns_set
-ns_end:         ldaa    #P_WIDE
-                ldab    #160
+ns_end:         ldaa    #P_WIDE         ; (320 rows: 1 x 256 + 64)
+                staa    rd_sec
+                ldd     #320
+                std     rd_left
+                rts
 ns_set:         staa    rd_sec          ; (A: the pattern, B: the length)
                 clra
                 std     rd_left
