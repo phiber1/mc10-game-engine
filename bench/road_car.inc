@@ -1,29 +1,29 @@
 ; road_car.inc: made by tools/carspr.py: the cars' shapes (see the tool)
 car_shp:
+                fcb     $C0,$3F,$FF,$3F,$C0,$00,$2A,$80,$00
+                fcb     $00,$0F,$FF,$B5,$E0,$00,$AA,$A0,$00
+                fcb     $C0,$3F,$FF,$3F,$C0,$00,$2A,$80,$00
+                fcb     $C0,$3F,$FF,$3F,$C0,$00,$2A,$80,$00
+                fcb     $00,$0F,$FF,$B5,$E0,$00,$AA,$A0,$00
+                fcb     $C0,$3F,$FF,$3F,$C0,$00,$2A,$80,$00
                 fcb     $F0,$0F,$FF,$0F,$F0,$00,$0A,$A0,$00
-                fcb     $00,$00,$FF,$B5,$5E,$00,$AA,$AA,$00
-                fcb     $C0,$03,$FF,$3F,$FC,$00,$2A,$A8,$00
-                fcb     $C0,$03,$FF,$3F,$FC,$00,$2A,$A8,$00
-                fcb     $00,$00,$FF,$BD,$7E,$00,$AA,$AA,$00
+                fcb     $C0,$03,$FF,$2D,$78,$00,$2A,$A8,$00
+                fcb     $F0,$0F,$FF,$0F,$F0,$00,$0A,$A0,$00
+                fcb     $F0,$0F,$FF,$0F,$F0,$00,$0A,$A0,$00
+                fcb     $C0,$03,$FF,$2D,$78,$00,$2A,$A8,$00
                 fcb     $F0,$0F,$FF,$0F,$F0,$00,$0A,$A0,$00
                 fcb     $FC,$03,$FF,$03,$FC,$00,$02,$A8,$00
-                fcb     $C0,$00,$3F,$2D,$57,$80,$2A,$AA,$80
-                fcb     $F0,$00,$FF,$0F,$FF,$00,$0A,$AA,$00
-                fcb     $F0,$00,$FF,$0F,$FF,$00,$0A,$AA,$00
-                fcb     $C0,$00,$3F,$2F,$5F,$80,$2A,$AA,$80
+                fcb     $F0,$00,$FF,$0B,$5E,$00,$0A,$AA,$00
+                fcb     $FC,$03,$FF,$03,$FC,$00,$02,$A8,$00
+                fcb     $FC,$03,$FF,$03,$FC,$00,$02,$A8,$00
+                fcb     $F0,$00,$FF,$0B,$5E,$00,$0A,$AA,$00
                 fcb     $FC,$03,$FF,$03,$FC,$00,$02,$A8,$00
                 fcb     $FF,$00,$FF,$00,$FF,$00,$00,$AA,$00
-                fcb     $F0,$00,$0F,$0B,$55,$E0,$0A,$AA,$A0
-                fcb     $FC,$00,$3F,$03,$FF,$C0,$02,$AA,$80
-                fcb     $FC,$00,$3F,$03,$FF,$C0,$02,$AA,$80
-                fcb     $F0,$00,$0F,$0B,$D7,$E0,$0A,$AA,$A0
+                fcb     $FC,$00,$3F,$02,$D7,$80,$02,$AA,$80
                 fcb     $FF,$00,$FF,$00,$FF,$00,$00,$AA,$00
-                fcb     $FF,$C0,$3F,$00,$3F,$C0,$00,$2A,$80
-                fcb     $FC,$00,$03,$02,$D5,$78,$02,$AA,$A8
-                fcb     $FF,$00,$0F,$00,$FF,$F0,$00,$AA,$A0
-                fcb     $FF,$00,$0F,$00,$FF,$F0,$00,$AA,$A0
-                fcb     $FC,$00,$03,$02,$F5,$F8,$02,$AA,$A8
-                fcb     $FF,$C0,$3F,$00,$3F,$C0,$00,$2A,$80
+                fcb     $FF,$00,$FF,$00,$FF,$00,$00,$AA,$00
+                fcb     $FC,$00,$3F,$02,$D7,$80,$02,$AA,$80
+                fcb     $FF,$00,$FF,$00,$FF,$00,$00,$AA,$00
 cs_off:
 cs_off0:
                 ldd     cf_cn+0
@@ -154,7 +154,7 @@ cs_on11:
                 staa    130,x
                 rts
 cs_on_t:     fdb     cs_on0,cs_on1,cs_on2,cs_on3,cs_on4,cs_on5,cs_on6,cs_on7,cs_on8,cs_on9,cs_on10,cs_on11
-CAR_W           equ     8
+CAR_W           equ     6
 CAR_ROWS        equ     6
 CAR_H           equ     12
 CAR_SH          equ     54

@@ -11,8 +11,8 @@ A shape at each of the 4 pixel shifts within a byte: for each art row,
 3 of the car's pixels (a byte on the screen = road AND mask OR car), 3
 of its body (the high bit of each pixel pair it covers: blue or red
 under them sets them: the crash test).
-A car 8 pixels wide covers 3 bytes at any shift (at shift 0 the third is
-all mask: untouched).
+A car up to 9 pixels wide covers at most 3 bytes (any it misses at a
+shift are all mask: untouched).
 
   car_shp   the player's car: 4 shifts x CAR_ROWS x 9 bytes
   CAR_W, CAR_H, CAR_ROWS  its width (pixels), height (scanlines), art rows
@@ -24,13 +24,13 @@ all mask: untouched).
     python3 tools/carspr.py > bench/road_car.inc
 """
 
-CAR = [                         # from above, nose up: 8 x 6: a red
-    "..RRRR..",                 # ... body, yellow windows, blue wheels
-    "BRYYYYRB",
-    ".RRRRRR.",
-    ".RRRRRR.",
-    "BRRYYRRB",
-    "..RRRR..",
+CAR = [                         # from above, nose up: 6 x 6: a red
+    ".RRRR.",                   # ... body, yellow windows, blue wheels:
+    "BRYYRB",                   # ... a narrow, boxy roadster
+    ".RRRR.",
+    ".RRRR.",
+    "BRYYRB",
+    ".RRRR.",
 ]
 COL = {'G': 0, 'Y': 1, 'B': 2, 'R': 3}
 NB = 3                          # bytes a row covers

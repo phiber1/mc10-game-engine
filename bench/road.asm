@@ -264,7 +264,7 @@ kd_f2:          anda    KBD
 ; screen long enough for the beam to miss it.  Over blue (the banks, the
 ; water) it crashes: a second gone, then a new car at the bottom, safe
 ; for a second.
-CAR_TOP         equ     64              ; the highest it goes (its top line)
+CAR_TOP         equ     24              ; the highest it goes (its top line)
 CAR_DX          equ     2               ; pixels an update across,
 CAR_DY          equ     3               ; ... scanlines up and down
 CAR_XMAX        equ     PF_BYTES*4-CAR_W
