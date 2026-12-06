@@ -155,6 +155,7 @@ db_v            rmb     1
 db_top          rmb     1
 db_ak           rmb     2               ; ... its art row, dash
 db_dk           rmb     1
+en_kills        rmb     1               ; enemies destroyed this season
 pl_jt           rmb     1               ; the jump: updates left (0: down)
 pl_sz           rmb     1               ; ... the car's size (0-2)
 pl_fk           rmb     1               ; ... SPACE held since ($FF)
@@ -260,6 +261,7 @@ bq_b0:          std     0,x
                 jsr     gen_ahead       ; the first screenful of road
                 jsr     draw_all
                 jsr     obj_init
+                clr     en_kills
                 jsr     frame_init
                 ldaa    frame_count     ; (the first update: now)
                 staa    rd_next
@@ -691,6 +693,7 @@ la_f1:          cmpa    cx_o
                 nega
 la_f2:          cmpa    #CAR_H
                 bcc     la_nx
+                inc     en_kills
                 ldaa    #ST_GONE        ; (smashed)
                 staa    O_ST,x
                 clr     O_VIS,x
@@ -783,6 +786,12 @@ em_nx:          ldx     ob_p
 ; or another car is (then soon: tried again)
 en_enter:       ldaa    #8
                 staa    O_T,x
+                stx     ob_q            ; (only onto the open road)
+                clrb
+                jsr     pat_line
+                ldx     ob_q
+                cmpa    #P_WIDE
+                bne     ee_r
                 ldaa    objs+O_Y
                 cmpa    #YOFF+48
                 bcs     ee_r
@@ -846,7 +855,35 @@ station:        fcb     -12,-2, 14,-6, 12,-40, -14,-46
 
 ; en_drive: X = a live enemy: steer for its place by the player (or at
 ; him, lunging), kept on the green; move; its speed fades
-en_drive:       dec     O_LT,x          ; time to lunge? (if he's beside)
+en_drive:       ldab    O_Y,x           ; by the road at its middle: the
+                subb    #YOFF-CAR_H/2   ; ... wide road, as below; narrow
+                bcc     ed_m0           ; ... paths, straight ahead (to keep
+                clrb                    ; ... on its path); the season's
+ed_m0:          jsr     pat_line        ; ... end, away up off the screen
+                ldx     ob_p
+                cmpa    #P_WIDE
+                beq     ed_wide
+                clr     O_LG,x          ; (no lunging off the wide road)
+                cmpa    #P_END
+                bne     ed_str
+                clr     O_IN,x          ; (away: off the top, gone)
+                ldaa    O_Y,x
+                cmpa    #3
+                bcc     ed_m1
+                ldaa    #ST_WAIT
+                staa    O_ST,x
+                clr     O_VIS,x
+                ldaa    #EN_WAIT
+                staa    O_T,x
+                rts
+ed_m1:          ldaa    O_X,x
+                jsr     steer_x
+                clra
+                jmp     ed_f9
+ed_str:         ldaa    O_X,x           ; (straight ahead)
+                staa    cx_i
+                jmp     ed_f6
+ed_wide:        dec     O_LT,x          ; time to lunge? (if he's beside)
                 bne     ed_f1
                 jsr     rnd2
                 anda    #63
@@ -952,6 +989,16 @@ ed_f12:         ldd     O_VX,x
                 ldd     O_VY,x
                 jsr     fade4
                 std     O_VY,x
+                rts
+
+; pat_line: A = the pattern at screen line B
+pat_line:       stab    cg_w
+                ldd     rd_base
+                addd    #LINES-1
+                subb    cg_w
+                sbca    #0
+                jsr     ring_at
+                ldaa    0,x
                 rts
 
 ; steer_x: X = an enemy, A = the x it makes for: its speed across eased
@@ -1475,6 +1522,7 @@ cr_b1:          ldaa    O_ST,x
                 bne     cr_n1
                 tst     O_HIT,x
                 beq     cr_n1
+                inc     en_kills
                 ldaa    #ST_GONE        ; (gone: another in a while)
                 staa    O_ST,x
                 clr     O_VIS,x
@@ -3119,7 +3167,7 @@ ns_paths:       jsr     rnd             ; (96-223 rows)
                 addb    #96
                 ldaa    #P_PATHS
                 bra     ns_set
-ns_end:         ldaa    #P_WIDE         ; (320 rows: 1 x 256 + 64)
+ns_end:         ldaa    #P_END          ; (320 rows: 1 x 256 + 64)
                 staa    rd_sec
                 ldd     #320
                 std     rd_left
@@ -3407,6 +3455,8 @@ P_WIDE          equ     0               ; the wide road between the banks
 P_CHASM         equ     1               ; water all across
 P_PATHS         equ     2               ; three narrow paths over the water
 P_BROKEN        equ     3               ; the paths, some out: 3-6
+P_END           equ     7               ; the wide road to the season's end
+                                        ; ... (as P_WIDE; no enemies)
 pat_all:
                 fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B
@@ -3415,6 +3465,7 @@ pat_all:
                 fcb     B,B,G,G,G,G,B,B,B,B,B,B,B,B,B,B,B,G,G,G,G,B,B,B
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
+                fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B
 pat_dash:
                 fcb     11,11                   ; the wide road: one dashed
                 fcb     $FF,$FF                 ; ... line down its middle
@@ -3425,6 +3476,7 @@ pat_dash:
                 fcb     $FF,$FF
                 fcb     $FF,$FF
                 fcb     $FF,$FF
+                fcb     11,11                   ; (the end's road: P_WIDE's)
 
 #include "gfx.asm"
 #include "frame.asm"
