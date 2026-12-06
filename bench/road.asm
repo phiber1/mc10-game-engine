@@ -24,9 +24,12 @@
 ;
 ; The car (see "the car"): painted over the road from the road's data,
 ; after the scroll, in one sweep; it crashes over blue (the banks, the
-; water).  With it, speed 4: ~11,300 cycles an update, 16,100 at most
-; (the car ~4,700: ~300 a line).  The updates are paced by the tick
-; count (lp_w), so an update may take up to two frames.
+; water).  Nearly always one pattern lies under it all (car_fast): the
+; car over that road kept from update to update, its 12 lines written
+; straight-line (about 225 cycles: about the beam's time over 12 lines,
+; so a tear is rare and small).  With it, speed 4: ~8,000 cycles an
+; update.  The updates are paced by the tick count (lp_w), so an update
+; may take up to two frames.
 ;
 ; The world: a ring of 256 rows, made ahead of the view as it climbs, one
 ; byte each: the row's pattern (row n at ring + 255 - n mod 256: the row
@@ -50,6 +53,9 @@
 #include "layout.inc"
 
 PF_BYTES        equ     24              ; the playfield: 96 pixels across
+CF_CN           equ     36              ; car_fast's art rows (6 x CAR_ROWS)
+CF_LINES        equ     12              ; ... and lines (CAR_H) (checked at
+                                        ; ... the end)
 LINES           equ     192
 MAXSPD          equ     6
 DASH_LEN        equ     16              ; the dashes' length (a power of 2)
@@ -111,6 +117,17 @@ cp_j            rmb     1
 cp_hit          rmb     1               ; ... blue under the car's body
 cp_t            rmb     1
 cp_r            rmb     3               ; ... the road under the car
+cf_r            rmb     2               ; car_fast: a line's row,
+cf_l            rmb     1               ; ... the line,
+cf_v            rmb     2
+cf_k            rmb     1
+cf_t            rmb     2
+cf_d            rmb     2
+cf_rn           rmb     6               ; ... the new place's road (off, on)
+cf_cn           rmb     CF_CN           ; ... the car over it (off, on)
+cf_ln           rmb     3*CF_LINES      ; ... its lines, as drawn
+cf_key          rmb     3               ; ... cf_cn's pattern, byte, shift
+cf_hit          rmb     1               ; ... and crash test
 
 
                 org     CODE
@@ -142,6 +159,8 @@ bq_b0:          std     0,x
                 jsr     gen_ahead       ; the first screenful of road
                 jsr     draw_all
                 clr     cr_on
+                ldaa    #$FF            ; (car_fast's cache: empty)
+                staa    cf_key
                 jsr     car_new
                 jsr     frame_init
                 ldaa    frame_count     ; (the first update: now)
@@ -333,6 +352,9 @@ cp_f3:          clr     cp_hit
                 std     cp_shb
                 ldaa    cp_l
                 cmpa    cp_end
+                bcs     cp_f5
+                jmp     cp_done
+cp_f5:          jsr     car_fast        ; (one pattern under it all: fast)
                 bcs     cp_b1
                 jmp     cp_done
 cp_b1:          ldab    cp_l            ; the first line: its screen address,
@@ -439,6 +461,282 @@ cp_done:        ldaa    cr_x            ; (now drawn there, or not)
                 ldaa    cp_vis
                 staa    cr_on
                 rts
+
+; car_fast: the paint when the lines it covers all have one pattern (the
+; sections are long: nearly always): carry set if not (car_paint does it
+; line by line).  The road under the car is then the same on every line
+; but for the dash (on or off by the row), so the car laid over it is too:
+; its art rows over the road, dash off and on (cf_cn), kept from one
+; update to the next while the pattern, the car's byte and its shift stay
+; (cf_key).  The car drawn first: its 12 lines' bytes (cf_ln, each line's
+; dash) written by straight-line code (car_store); then the road painted
+; back where it was and isn't now.  The crash test from the dash-off road
+; (the dash is yellow: never a crash).
+car_fast:       ldd     rd_base         ; the top line's row, its pattern
+                addd    #LINES-1
+                subb    cp_l
+                sbca    #0
+                std     cf_r
+                jsr     ring_at
+                ldaa    0,x
+                staa    rd_p
+                ldab    cp_end          ; (the bottom line's: the same?)
+                subb    cp_l
+                decb
+                abx
+                cmpa    0,x
+                beq     cf_f0
+                sec
+                rts
+cf_f0:          ldab    #PF_BYTES       ; the pattern, its dash's byte
+                mul
+                addd    #pat_all
+                std     cp_p
+                ldab    rd_p
+                aslb
+                ldx     #pat_dash
+                abx
+                ldaa    0,x
+                staa    cp_dc
+                tst     cp_vis          ; (crashed: only the road back)
+                bne     cf_f1
+                jmp     cf_back
+cf_f1:          ldaa    rd_p            ; the car over this road: worked out
+                cmpa    cf_key          ; ... already?
+                bne     cf_new
+                ldaa    cp_nc
+                cmpa    cf_key+1
+                bne     cf_new
+                ldaa    cr_x
+                anda    #3
+                cmpa    cf_key+2
+                bne     cf_new
+                jmp     cf_lines
+cf_new:         ldaa    rd_p            ; (no: now, and kept)
+                staa    cf_key
+                ldaa    cp_nc
+                staa    cf_key+1
+                ldaa    cr_x
+                anda    #3
+                staa    cf_key+2
+                ldab    cp_nc           ; (the road: dash off, then on)
+                jsr     road_off
+                ldd     cp_r
+                std     cf_rn
+                ldaa    cp_r+2
+                staa    cf_rn+2
+                ldab    cp_nc
+                jsr     road_on
+                ldd     cp_r
+                std     cf_rn+3
+                ldaa    cp_r+2
+                staa    cf_rn+5
+                clr     cf_hit
+                ldx     cp_shb          ; (each art row: mask, car, body x 3)
+                stx     cf_t
+                ldx     #cf_cn
+                stx     cf_d
+                ldaa    #CAR_ROWS
+                staa    cf_k
+cf_b1:          ldx     cf_t
+                ldaa    cf_rn           ; (the crash: road AND body)
+                anda    6,x
+                oraa    cf_hit
+                staa    cf_hit
+                ldaa    cf_rn+1
+                anda    7,x
+                oraa    cf_hit
+                staa    cf_hit
+                ldaa    cf_rn+2
+                anda    8,x
+                oraa    cf_hit
+                staa    cf_hit
+                ldaa    cf_rn           ; (dash off: road AND mask OR car)
+                anda    0,x
+                oraa    3,x
+                staa    cp_r
+                ldaa    cf_rn+1
+                anda    1,x
+                oraa    4,x
+                staa    cp_r+1
+                ldaa    cf_rn+2
+                anda    2,x
+                oraa    5,x
+                staa    cp_r+2
+                ldaa    cf_rn+3         ; (dash on)
+                anda    0,x
+                oraa    3,x
+                staa    cf_v
+                ldaa    cf_rn+4
+                anda    1,x
+                oraa    4,x
+                staa    cf_v+1
+                ldaa    cf_rn+5
+                anda    2,x
+                oraa    5,x
+                ldx     cf_d
+                staa    3*CAR_ROWS+2,x
+                ldd     cf_v
+                std     3*CAR_ROWS,x
+                ldd     cp_r
+                std     0,x
+                ldaa    cp_r+2
+                staa    2,x
+                inx
+                inx
+                inx
+                stx     cf_d
+                ldx     cf_t
+                ldab    #9
+                abx
+                stx     cf_t
+                dec     cf_k
+                beq     cf_lines
+                jmp     cf_b1
+cf_lines:       ldd     rd_base         ; the new place's lines: all of
+                addd    #LINES-1        ; ... them with the top line's dash
+                subb    cr_y            ; ... (off or on); if it turns at a
+                stab    cf_v            ; ... line below, from there with the
+                ldaa    cr_y            ; ... other (its rows turn on or off
+                ldab    #ROW_BYTES      ; ... at multiples of DASH_LEN: line
+                mul                     ; ... (top row mod DASH_LEN) + 1)
+                addd    #SCREEN
+                addb    cp_nc
+                adca    #0
+                std     cf_t            ; (the car's top-left byte)
+                ldx     cf_t
+                ldab    cf_v
+                andb    #DASH_LEN
+                bne     cf_f2
+                jsr     cs_off          ; (the top: dash off)
+                ldx     #cs_on_t        ; (below the turn: on)
+                bra     cf_f3
+cf_f2:          jsr     cs_on
+                ldx     #cs_off_t
+cf_f3:          ldab    cf_v            ; the turn: line (top row mod 16) + 1
+                andb    #DASH_LEN-1
+                incb
+                cmpb    #CAR_H
+                bcc     cf_f5           ; (below the car: none)
+                stab    cf_k
+                aslb                    ; (its entry)
+                abx
+                ldx     0,x
+                stx     cf_go+1         ; (patched into the jsr)
+                ldd     cf_t            ; (X there: the car's top-left, 7
+                ldab    cf_k            ; ... rows on if it's at line 7 or
+                cmpb    #7              ; ... below)
+                bcs     cf_f4
+                ldd     cf_t
+                addd    #7*ROW_BYTES
+                std     cf_t
+cf_f4:          ldx     cf_t
+cf_go:          jsr     cf_go           ; (patched: the entry)
+cf_f5:          ldaa    cf_hit
+                staa    cp_hit
+cf_back:        tst     cr_on           ; the road back where it was and
+                bne     cf_f7           ; ... isn't now: the old lines the
+                jmp     cf_done
+cf_f7:          ldaa    cr_oy           ; ... new place doesn't cover all of
+                staa    cf_l            ; ... (3 bytes), the ones it covers
+                ldab    cr_oy           ; ... only if it moved a byte across
+                jsr     line_at         ; ... (the byte it left)
+                ldd     rd_base
+                addd    #LINES-1
+                subb    cr_oy
+                sbca    #0
+                std     cf_r
+                ldaa    #CAR_H
+                staa    cf_k
+cf_b3:          tst     cp_vis
+                beq     cf_all
+                ldaa    cf_l
+                suba    cr_y
+                cmpa    #CAR_H
+                bcc     cf_all
+                ldab    cp_oc           ; (covered: the byte it left, if it
+                cmpb    cp_nc           ; ... moved across)
+                beq     cf_nx
+                bcs     cf_f6
+                addb    #2
+cf_f6:          stab    cf_v
+                ldab    cp_oc
+                jsr     back3
+                ldab    cf_v
+                subb    cp_oc
+                ldx     #cp_r
+                abx
+                ldaa    0,x
+                ldab    cf_v
+                ldx     rd_s
+                abx
+                staa    0,x
+                bra     cf_nx
+cf_all:         ldab    cp_oc           ; (left: all 3 bytes)
+                jsr     back3
+                ldx     rd_s
+                ldab    cp_oc
+                abx
+                ldd     cp_r
+                std     0,x
+                ldaa    cp_r+2
+                staa    2,x
+cf_nx:          ldd     rd_s            ; (the line below, its row)
+                addd    #ROW_BYTES
+                std     rd_s
+                ldd     cf_r
+                subd    #1
+                std     cf_r
+                inc     cf_l
+                dec     cf_k
+                bne     cf_b3
+cf_done:        clc
+                rts
+; back3: cp_r = the road's 3 bytes from column B on the line of row cf_r
+; (the pattern cp_p; its dash if the row has it on)
+back3:          ldaa    cf_r+1
+                anda    #DASH_LEN
+                bne     b3_on
+                jmp     road_off
+b3_on:          jmp     road_on
+
+; car_store: the car's 12 lines (cf_ln) to the screen at X (its top-left
+; byte), straight-line
+car_store:
+i               set     0
+                rept    CF_LINES
+                if      (i>0)&&(i#7=0)
+                ldab    #7*ROW_BYTES
+                abx
+                endif
+                ldd     cf_ln+3*i
+                std     (i#7)*ROW_BYTES,x
+                ldaa    cf_ln+3*i+2
+                staa    (i#7)*ROW_BYTES+2,x
+i               set     i+1
+                endm
+                rts
+
+; road_off, road_on: cp_r = the road's 3 bytes from column B (pattern
+; cp_p): without the dash, with it (cp_dc, if among them)
+road_off:       ldx     cp_p
+                abx
+                ldd     0,x
+                std     cp_r
+                ldaa    2,x
+                staa    cp_r+2
+                rts
+road_on:        stab    cp_t
+                bsr     road_off
+                ldab    cp_dc
+                subb    cp_t
+                cmpb    #3
+                bcc     ro_r
+                ldx     #cp_r
+                abx
+                ldaa    #DASH
+                staa    0,x
+ro_r:           rts
 
 ; road3: cp_r = the road's 3 bytes from column B of the line (cp_p,
 ; cp_dc: its dash patched in)
@@ -915,3 +1213,6 @@ pat_dash:
 #include "input.asm"
 #include "text.asm"
 #include "road_car.inc"
+                if      (6*CAR_ROWS <> CF_CN) || (CAR_H <> CF_LINES)
+                error   "car_fast's buffers don't fit the car (CF_CN, CF_LINES)"
+                endif

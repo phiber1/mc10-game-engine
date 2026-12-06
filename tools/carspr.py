@@ -17,17 +17,20 @@ all mask: untouched).
   car_shp   the player's car: 4 shifts x CAR_ROWS x 9 bytes
   CAR_W, CAR_H, CAR_ROWS  its width (pixels), height (scanlines), art rows
   CAR_SH    bytes a shift's shape (CAR_ROWS x 9)
+  cs_off, cs_on     the car's lines to the screen at X, from road.asm's
+            cf_cn (dash off, on), straight-line; cs_off_t, cs_on_t: an
+            entry at each line
 
     python3 tools/carspr.py > bench/road_car.inc
 """
 
-CAR = [                         # from above, nose up: 8 x 6
-    "..YYYY..",
-    "RYBBBBYR",
-    ".YYYYYY.",
-    ".YYYYYY.",
-    "RYYBBYYR",
-    "..YYYY..",
+CAR = [                         # from above, nose up: 8 x 6: a red
+    "..RRRR..",                 # ... body, yellow windows, blue wheels
+    "BRYYYYRB",
+    ".RRRRRR.",
+    ".RRRRRR.",
+    "BRRYYRRB",
+    "..RRRR..",
 ]
 COL = {'G': 0, 'Y': 1, 'B': 2, 'R': 3}
 NB = 3                          # bytes a row covers
@@ -56,6 +59,26 @@ print("car_shp:")
 for s in range(4):
     for row in CAR:
         print("                fcb     " + ",".join(f"${v:02X}" for v in row_bytes(row, s)))
+# the stores: the car's lines from its art rows over the road (cf_cn in
+# road.asm: 3 bytes an art row, dash off; then the same dash on) to the
+# screen, straight-line, an entry at each line (X: the screen byte of
+# the car's left on the line entered at, less 7 rows' worth if it's at
+# line 7 or below: as the code would have it there)
+H = len(CAR) * 2
+for v, name in ((0, "off"), (3 * len(CAR), "on")):
+    print(f"cs_{name}:")
+    for i in range(H):
+        if i and i % 7 == 0:
+            print("                ldab    #7*32")
+            print("                abx")
+        print(f"cs_{name}{i}:")
+        k = v + 3 * (i // 2)
+        print(f"                ldd     cf_cn+{k}")
+        print(f"                std     {(i % 7) * 32},x")
+        print(f"                ldaa    cf_cn+{k + 2}")
+        print(f"                staa    {(i % 7) * 32 + 2},x")
+    print("                rts")
+    print(f"cs_{name}_t:     fdb     " + ",".join(f"cs_{name}{i}" for i in range(H)))
 print(f"CAR_W           equ     {len(CAR[0])}")
 print(f"CAR_ROWS        equ     {len(CAR)}")
 print(f"CAR_H           equ     {len(CAR) * 2}")
