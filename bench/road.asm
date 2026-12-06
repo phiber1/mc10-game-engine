@@ -16,18 +16,20 @@
 ; they're made (bq), so finding them costs nothing; the dashes' ends are
 ; at every DASH_LEN rows.
 ;
-; Measured (VMC10, the update's own cycles of the 29,868 in two frames):
-; speed 2 (60 lines a second), ~8,500 (9,800 at most); speed 6, ~18,400
-; (25,500 at most: each dash end moves 6 lines).  In the game the road
-; goes by at one constant speed, so its cost is known ahead.
+; Measured (VMC10, the update's own cycles of the 29,868 in two frames,
+; average and most): speed 2 (60 lines a second) 4,800 and 8,400; speed
+; 3, 5,500 and 11,000; speed 4, 6,100 and 13,300; speed 6, 7,500 and
+; 18,600.  The most: the narrow paths, several boundaries on the screen.
+; In the game the road goes by at one constant speed (3 or 4).
 ;
 ; The world: a ring of 256 rows, made ahead of the view as it climbs, one
 ; byte each: the row's pattern (row n at ring + 255 - n mod 256: the row
 ; above is the byte before, and the row a line showed before the view
 ; moved d lines is d bytes on; a screenful is mirrored past the ring's
 ; end, so that reach never wraps).  The layout
-; (gen_row): a season: a long wide road with now and then a chasm across
-; it, then the narrow paths, some broken, then the wide road again.
+; (gen_row): a season: a long open road (one dashed line down its
+; middle), then the narrow paths, some broken, a chasm across them all,
+; then the wide road again.
 ;
 ; The playfield is 96 pixels (24 bytes) across, the full 192 lines; the 8
 ; bytes right of it are a status column, never scrolled.  The view moves
@@ -235,35 +237,38 @@ gr_r:           rts
 
 ; next_section: the next section's pattern and length (rd_sec, rd_left),
 ; by where we are in the season (rd_phase):
-;   0-7    the wide road: 7 stretches of 64-127 rows, a chasm (12 rows)
-;          after each odd one
-;   8-15   the narrow paths: 8 stretches of 48-111 rows, a broken one (14
-;          rows) between them
-;   16     the wide road to the season's end, 160 rows
+;   0      the wide open road: one long expanse, 1536-2047 rows
+;   1-8    the narrow paths: stretches of 48-111 rows, each followed by a
+;          broken one (14 rows: some paths out); the fourth a chasm across
+;          them all (12 rows) instead
+;   9      the wide road to the season's end, 160 rows
 next_section:
                 ldaa    rd_phase
-                cmpa    #16
+                cmpa    #9
                 bls     ns_f0
                 clr     rd_phase        ; (the next season)
                 clra
 ns_f0:          inc     rd_phase
-                cmpa    #16
+                cmpa    #9
                 beq     ns_end
+                tsta
+                bne     ns_narrow
+                jsr     rnd             ; the open road: 6 x 256 + 0-511
+                anda    #1
+                adda    #6
+                staa    rd_left
+                stab    rd_left+1
+                ldaa    #P_WIDE
+                staa    rd_sec
+                rts
+ns_narrow:      bita    #1              ; the paths: a stretch, or after one
+                bne     ns_paths        ; ... a broken one (or the chasm)
                 cmpa    #8
-                bcc     ns_narrow
-                anda    #1              ; the wide road: a stretch, or a chasm
-                beq     ns_wide         ; ... after an odd one
+                bne     ns_brk
                 ldaa    #P_CHASM
                 ldab    #12
                 bra     ns_set
-ns_wide:        jsr     rnd
-                andb    #63
-                addb    #64
-                ldaa    #P_WIDE
-                bra     ns_set
-ns_narrow:      anda    #1              ; the paths: a stretch, or a broken
-                beq     ns_paths        ; ... one
-                jsr     rnd             ; (which paths are out: one of the
+ns_brk:         jsr     rnd             ; (which paths are out: one of the
                 andb    #3              ; ... broken patterns)
                 addb    #P_BROKEN
                 tba
@@ -276,7 +281,7 @@ ns_paths:       jsr     rnd
                 bra     ns_set
 ns_end:         ldaa    #P_WIDE
                 ldab    #160
-ns_set:         staa    rd_sec
+ns_set:         staa    rd_sec          ; (A: the pattern, B: the length)
                 clra
                 std     rd_left
                 rts
@@ -351,9 +356,12 @@ sc_nq:          ldab    rd_q
 ; dashes: where a dash turned on or off within the move.  Dashes turn on
 ; or off at rows that are multiples of DASH_LEN; for each such row b,
 ; rows b to b + d - 1 (all with b's dash state: d < DASH_LEN) now show
-; another dash state than the rows they replaced: those on the screen,
-; one line above another, get their dash bytes or plain road.  (b may be
-; just below the screen, its rows still on it.)
+; another dash state than the rows they replaced: those on the screen get
+; their dash bytes or plain road.  One pattern's dash columns serve them
+; all: sections are longer than d, so at most one section starts among
+; them, and the lines past it are drawn whole by the sections pass after
+; this.  So the columns are patched into two stores, and each line is
+; those stores and a step down the screen (~22 cycles).
 dashes:
                 ldd     rd_base         ; the lowest b whose rows reach the
                 subb    rd_spd          ; ... screen: base - d + 1, rounded
@@ -361,66 +369,60 @@ dashes:
                 addd    #DASH_LEN
                 andb    #~(DASH_LEN-1)&$FF
                 std     rd_b
-ds_b1:          ldd     rd_b            ; (past the screen's top: done)
-                subd    rd_base
+ds_b1:          ldd     rd_b            ; the first row on the screen: b, or
+                subd    rd_base         ; ... the bottom row
                 bcc     ds_f0
-                ldd     #0              ; (b below the screen: rows from the
-ds_f0:          subd    #LINES          ; ... bottom one)
+                ldd     rd_base
+                bra     ds_f1
+ds_f0:          subd    #LINES          ; (past the screen's top: done)
                 bcc     ds_r
-                ldaa    #G              ; b's dash state: the byte to store
-                ldab    rd_b+1
-                andb    #DASH_LEN
-                beq     ds_f1
-                ldaa    #DASH
-ds_f1:          staa    rd_v
-                ldd     rd_b            ; the rows: from b, or the screen's
-                std     rd_r            ; ... bottom row if b is below it,
-                ldab    rd_spd          ; ... to b + d - 1
-                stab    rd_n
-ds_b0:          ldd     rd_r
-                subd    rd_base
-                bcc     ds_f2
-                ldd     rd_r            ; (below: the next row)
-                addd    #1
-                std     rd_r
-                dec     rd_n
-                bne     ds_b0
-                bra     ds_nb
-ds_f2:          ldd     rd_base         ; the first row's line: base + 191
-                addd    #LINES-1        ; ... - r
+                ldd     rd_b
+ds_f1:          std     rd_r            ; (rd_r: the first row)
+                ldd     rd_b            ; the last: b + d - 1, or the top row
+                addb    rd_spd
+                adca    #0
+                subd    #1
+                std     rd_t
+                ldd     rd_base
+                addd    #LINES-1
+                subd    rd_t
+                bcc     ds_f2           ; (top row - last >= 0: on it)
+                ldd     rd_base
+                addd    #LINES-1
+                std     rd_t
+ds_f2:          ldd     rd_t            ; rows first .. last: how many
                 subd    rd_r
-                stab    rd_y
+                bcs     ds_nb           ; (none)
+                incb
+                stab    rd_n
+                ldd     rd_base         ; the last row's line (the topmost):
+                addd    #LINES-1        ; ... base + 191 - last
+                subd    rd_t
                 jsr     line_at
-                ldd     rd_r
-                jsr     ring_at         ; (X: its pattern in the ring)
-ds_b2:          ldab    0,x             ; each row: its pattern's dash
-                aslb                    ; ... columns ($FF: none)
-                stx     rd_x
+                ldd     rd_r            ; the first row's pattern: its dash
+                jsr     ring_at         ; ... columns ($FF: none)
+                ldab    0,x
+                aslb
                 ldx     #pat_dash
                 abx
                 ldd     0,x
-                std     rd_t
-                ldaa    rd_v
-                ldab    rd_t
-                cmpb    #$FF
-                beq     ds_nx
-                ldx     rd_s
-                abx
-                staa    0,x
-                ldab    rd_t+1
-                cmpb    #$FF
-                beq     ds_nx
-                ldx     rd_s
-                abx
-                staa    0,x
-ds_nx:          ldx     rd_x
-                tst     rd_y            ; (the screen's top line: done)
+                cmpa    #$FF
                 beq     ds_nb
-                dec     rd_y            ; the row above, the line above
-                dex
-                ldd     rd_s
-                subd    #ROW_BYTES
-                std     rd_s
+                staa    ds_c1           ; (patched into the stores)
+                stab    ds_c2
+                ldaa    #G              ; b's dash state: the byte to store
+                ldab    rd_b+1
+                andb    #DASH_LEN
+                beq     ds_f3
+                ldaa    #DASH
+ds_f3:          ldx     rd_s
+ds_b2:
+ds_c1           equ     *+1
+                staa    0,x             ; (the columns: patched)
+ds_c2           equ     *+1
+                staa    0,x
+                ldab    #ROW_BYTES      ; (the line below)
+                abx
                 dec     rd_n
                 bne     ds_b2
 ds_nb:          ldd     rd_b            ; the next dash row up
@@ -549,12 +551,12 @@ s_spd:          fcc     "SPD"
 
 ; the line patterns (24 bytes each) and their dash columns (two bytes:
 ; $FF none)
-P_WIDE          equ     0               ; three lanes between the banks
+P_WIDE          equ     0               ; the wide road between the banks
 P_CHASM         equ     1               ; water all across
 P_PATHS         equ     2               ; three narrow paths over the water
 P_BROKEN        equ     3               ; the paths, some out: 3-6
 pat_all:
-                fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B
+                fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,G,G,G,G,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,G,G,G,G,B,B,B
@@ -562,8 +564,10 @@ pat_all:
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
 pat_dash:
-                fcb     9,15                    ; the wide road: two lanes'
-                fcb     $FF,$FF                 ; ... dashes; the rest none
+                fcb     11,11                   ; the wide road: one dashed
+                fcb     $FF,$FF                 ; ... line down its middle
+                                                ; ... (both columns the
+                                                ; ... same); the rest none
                 fcb     $FF,$FF
                 fcb     $FF,$FF
                 fcb     $FF,$FF
