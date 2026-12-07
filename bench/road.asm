@@ -190,6 +190,7 @@ b2_n            rmb     1
 sq_st           rmb     1               ; the season's end (SQ_*), its
 sq_t            rmb     1               ; ... time, cars left to count
 sq_k            rmb     1
+sr_l            rmb     1               ; sq_ready: a line
 wr_on           rmb     1               ; warn: out ahead ($FF), the sign
 wr_shown        rmb     1               ; ... as drawn, his byte, row,
 wr_b            rmb     1
@@ -332,6 +333,7 @@ bq_b0:          std     0,x
                 jsr     obj_init
                 jsr     gm_new
                 jsr     frame_init
+                jsr     ready_go        ; (PLAYER ONE)
                 ldaa    frame_count     ; (the first update: now)
                 staa    rd_next
 loop:
@@ -346,11 +348,14 @@ lp_w:           ldaa    frame_count     ; 30 frames a second: each update
                 std     rd_t0
                 endif
                 jsr     snd_frame       ; (the sound: stepped each update)
+                ldaa    sq_st           ; (PLAYER ONE: all still a moment)
+                cmpa    #SQ_READY
+                beq     lp_still
                 jsr     pl_move         ; the cars move and bump (first:
                 jsr     en_move         ; ... so the scroll, which draws
                 jsr     collide         ; ... lines over them, and their
                 jsr     dm_check        ; ... (the dropper, its mines)
-                jsr     vl_build        ; ... (the objects drawn: listed)
+lp_still:       jsr     vl_build        ; ... (the objects drawn: listed)
                 ldd     rd_base         ; ... paint come close together:
                 addb    rd_spd          ; ... less time for the beam to
                 adca    #0              ; ... see a car broken)
@@ -387,7 +392,7 @@ lp_f1a:         jsr     paint_all       ; ... painted, and crash on the
                 DBGA
                 endif
 lp_end:         jsr     keys            ; (the picture whole here)
-                bra     loop
+                jmp     loop
 
 ; keys: 1 to 6 set the road's speed
 keys:
@@ -632,7 +637,7 @@ pl_new:         clr     pl_bt
                 ldaa    #(PF_BYTES*4-W_PLAYER)/2
                 clrb
                 std     O_X,x
-                ldaa    #Y_MAX-4
+                ldaa    #Y_MAX-12
                 std     O_Y,x
                 ldd     #0
                 std     O_VX,x
@@ -823,7 +828,7 @@ pm_f7:          tst     sq_st           ; (at the pump: driven there; after,
                 beq     pm_f8a
                 ldd     #PUMP_X*256+STOP_LINE+YOFF
                 bra     pm_f8
-pm_f8a:         ldd     #((PF_BYTES*4-W_PLAYER)/2)*256+Y_MAX-4
+pm_f8a:         ldd     #((PF_BYTES*4-W_PLAYER)/2)*256+Y_MAX-12
 pm_f8:          std     cx_c
                 ldaa    O_X,x           ; (gently: a pixel an update across,
                 ldab    cx_c            ; ... two lines up and down, one the
@@ -878,7 +883,7 @@ ap_up:          inca
 ; coming down; down, the enemies under it smashed
 JUMP_T          equ     45              ; updates in the air (1.5 s)
 JUMP_SZ         equ     5               ; ... the middle size's, each end
-SND_DOWN_T      equ     16              ; ... the steps down: so long
+SND_DOWN_T      equ     5               ; ... the notes down: so long before
 jump:           bitb    #J_FIRE         ; (SPACE let go: may jump again)
                 bne     jp_f0
                 clr     pl_fk
@@ -981,30 +986,12 @@ BEEP            macro   frames,half
                 fdb     half,0
                 endm
 ; the steps: up, then down
-snd_up:
-STEP            macro   half,sweep
-                fcb     1,SND_TONE      ; (a tone, then a rest)
-                fdb     half,sweep
-                fcb     1,SND_REST
-                fdb     FRAME_CYCLES,0  ; (a rest's period: never 0, even
-                endm                    ; ... the moment it's set)
-                STEP    1600,0
-                STEP    1420,0
-                STEP    1260,0
-                STEP    1120,0
-                STEP    1000,0
-                STEP    890,0
-                STEP    790,0
-                STEP    700,0
+snd_up:         BEEP    2,1200          ; (a little rising chime: a major
+                BEEP    2,950           ; ... chord's notes)
+                BEEP    3,800
                 fcb     0
-snd_down:       STEP    700,0
-                STEP    790,0
-                STEP    890,0
-                STEP    1000,0
-                STEP    1120,0
-                STEP    1260,0
-                STEP    1420,0
-                STEP    1600,0
+snd_down:       BEEP    2,950           ; (and two falling, landing)
+                BEEP    3,1200
                 fcb     0
 
 ; clamp_x: D = x (8.8) within 0 to X_MAX (an overflow left: 0)
@@ -4113,7 +4100,9 @@ SQ_FILL         equ     2               ; ... filling,
 SQ_BONUS        equ     3               ; ... the bonus counted,
 SQ_DONE         equ     4               ; ... a moment, then on
 SQ_OVER         equ     5               ; ... game over,
-SQ_LEAVE        equ     6               ; ... driven back to the middle
+SQ_LEAVE        equ     6               ; ... driven back to the middle,
+SQ_READY        equ     7               ; ... PLAYER ONE: a fresh car, all
+                                        ; ... still a moment
 
 ; gm_new: a new game
 gm_new:         clr     gm_lost
@@ -4241,22 +4230,23 @@ b2_b1:          stx     b2_x
                 rts
 
 ; res_draw: the cars in reserve: a little red car, and how many
-res_draw:       ldx     #TXT_AT(56,PF_BYTES+2)
-                ldab    #12
+res_draw:       ldx     #TXT_AT(55,PF_BYTES+1)
+                ldab    #14
                 stab    as_h
                 ldd     #mini_car
                 std     b2_p
-rd_b1:          stx     b2_x            ; (the car: a byte a line, each
+rd_b1:          stx     b2_x            ; (the car: 2 bytes a line, each
                 ldx     b2_p            ; ... art row two lines)
-                ldaa    0,x
+                ldd     0,x
+                ldx     b2_x
+                std     0,x
                 ldab    as_h
                 lsrb
                 bcc     rd_f1
-                inx
-                stx     b2_p
-rd_f1:          ldx     b2_x
-                staa    0,x
-                ldab    #ROW_BYTES
+                ldd     b2_p
+                addd    #2
+                std     b2_p
+rd_f1:          ldab    #ROW_BYTES
                 abx
                 dec     as_h
                 bne     rd_b1
@@ -4271,7 +4261,7 @@ rd_b3:          cmpb    #10
                 bra     rd_b3
 rd_f3:          aba
                 staa    b2_n
-                ldx     #TXT_AT(60,PF_BYTES+4)
+                ldx     #TXT_AT(60,PF_BYTES+4)  ; (right of the car)
                 lsra
                 lsra
                 lsra
@@ -4282,7 +4272,14 @@ rd_f3:          aba
                 anda    #15
                 adda    #'0'
                 jmp     txt_char
-mini_car:       fcb     $7D,$EB,$FF,$FF,$EB,$7D
+mini_car:
+                fcb     $57,$D5
+                fcb     $5F,$F5
+                fcb     $6E,$B9
+                fcb     $5F,$F5
+                fcb     $5F,$F5
+                fcb     $6E,$B9
+                fcb     $5F,$F5
 
 ; gm_status: the column's labels and numbers
 gm_status:      ldaa    #ST_INK
@@ -4539,8 +4536,7 @@ player_lost:    ldaa    #1
                 dec     gm_res
                 inc     gm_rdirty
                 jsr     msg_clear
-                ldx     #objs
-                jmp     pl_new
+                jmp     ready_go
 pll_over:       ldaa    #SQ_OVER
                 staa    sq_st
                 jsr     msg_clear
@@ -4565,6 +4561,7 @@ sequence:       ldab    sq_st           ; (by the state)
                 ldx     0,x
                 jmp     0,x
 sq_tab:         fdb     sq_play, sq_stop, sq_fill, sq_bonus, sq_done, sq_over, sq_leave
+                fdb     sq_ready
 sq_play:        ldd     pump_row        ; playing: the pump near? (its
                 beq     sq_r            ; ... stop: base pump_row - 22,
                 subd    #PUMP_OFF+16    ; ... slowing from 16 rows before)
@@ -4740,7 +4737,7 @@ sq_leave:       ldx     #objs           ; back in the middle: his again
                 cmpa    #CENTER_X
                 bne     sl_r
                 ldaa    O_Y,x
-                cmpa    #Y_MAX-4
+                cmpa    #Y_MAX-12
                 bne     sl_r
                 clr     sq_st
 sl_r:           rts
@@ -4755,6 +4752,100 @@ sq_f4a:         tst     pl_fk
                 ldaa    #$FF            ; (that SPACE: not a jump too)
                 staa    pl_fk
                 jmp     restart
+; ready_go: a fresh car for the player (on a road, not the water), PLAYER
+; ONE on the road, a quick beep beep, all still a moment (sq_ready)
+READY_T         equ     60              ; (updates: 2 s)
+READY_ROW       equ     88              ; (the text's top line, its column)
+READY_COL       equ     (PF_BYTES-10)/2
+ready_go:       ldx     #objs
+                jsr     pl_new
+                jsr     spawn_x
+                ldaa    #SQ_READY
+                staa    sq_st
+                ldaa    #READY_T
+                staa    sq_t
+                clra
+                jsr     set_spd
+                ldaa    #ST_INK
+                staa    txt_col
+                ldx     #TXT_AT(READY_ROW,READY_COL)
+                ldd     #s_p1
+                jsr     txt_str2
+                ldx     #snd_ready
+                ldaa    #3
+                jmp     snd_play
+; sq_ready: the pause over: the text's lines drawn anew (the road), every
+; car drawn anew, the road on again
+sq_ready:       dec     sq_t
+                bne     sr_r
+                ldab    #READY_ROW
+                stab    sr_l
+sr_b1:          ldab    sr_l
+                jsr     row_line
+                ldd     rd_r
+                jsr     ring_at
+                ldaa    0,x
+                staa    rd_p
+                jsr     draw_line
+                inc     sr_l
+                ldaa    sr_l
+                cmpa    #READY_ROW+10
+                bcs     sr_b1
+                ldx     #objs           ; (every car drawn anew)
+sr_b2:          ldaa    #$FF
+                staa    O_RD,x
+                ldab    #OB_SIZE
+                abx
+                cpx     #objs_end
+                bne     sr_b2
+                clr     sq_st
+                ldx     #objs
+                ldaa    #30             ; (safe a second, from now)
+                staa    O_SAFE,x
+                ldaa    #ROAD_SPD
+                jmp     set_spd
+sr_r:           rts
+; spawn_x: X = the player's car: its x on a road at its line (the wide
+; road's middle, or a path's)
+spawn_x:        ldab    O_Y,x
+                subb    #YOFF-CAR_H/2
+                jsr     pat_line
+                ldab    #PF_BYTES
+                mul
+                addd    #pat_all
+                std     cg_t
+                ldaa    #4
+                staa    cg_w
+                ldx     #spawn_t
+sx_b1:          stx     cg_d
+                ldab    0,x             ; (this x: its middle's byte green?)
+                addb    #W_PLAYER/2
+                lsrb
+                lsrb
+                ldx     cg_t
+                abx
+                ldaa    0,x
+                ldx     cg_d
+                tsta
+                beq     sx_ok
+                inx
+                dec     cg_w
+                bne     sx_b1
+                ldx     #spawn_t        ; (none: the middle)
+sx_ok:          ldaa    0,x
+                ldx     #objs
+                clrb
+                std     O_X,x
+                rts
+spawn_t:        fcb     (PF_BYTES*4-W_PLAYER)/2, 46-W_PLAYER/2, 16-W_PLAYER/2, 76-W_PLAYER/2
+s_p1:           fcc     "PLAYER ONE"
+                fcb     0
+snd_ready:      BEEP    3,380           ; (beep beep: high, quick)
+                fcb     3,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    3,380
+                fcb     0
+
 s_fuel:         fcc     "FUEL"
                 fcb     0
 s_bonus:        fcc     "BONUS"
