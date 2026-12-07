@@ -761,15 +761,24 @@ pm_f6:          std     O_Y,x
                 tst     O_SAFE,x
                 beq     pm_f7
                 dec     O_SAFE,x
-pm_f7:          tst     sq_st           ; (at the pump: driven there)
-                beq     pm_r
+pm_f7:          tst     sq_st           ; (at the pump: driven there; after,
+                beq     pm_r            ; ... back to the middle)
+                ldaa    sq_st           ; (LDD sets the flags: test first)
+                cmpa    #SQ_LEAVE
+                beq     pm_f8a
+                ldd     #PUMP_X*256+STOP_LINE+YOFF
+                bra     pm_f8
+pm_f8a:         ldd     #((PF_BYTES*4-W_PLAYER)/2)*256+Y_MAX-4
+pm_f8:          std     cx_c
                 ldaa    O_X,x
-                ldab    #PUMP_X
+                ldab    cx_c
                 jsr     approach
                 clrb
                 std     O_X,x
-                ldaa    O_Y,x
-                ldab    #STOP_LINE+YOFF
+                ldaa    O_Y,x           ; (up and down: up to 4)
+                ldab    cx_c+1
+                jsr     approach
+                ldab    cx_c+1
                 jsr     approach
                 clrb
                 std     O_Y,x
@@ -3277,14 +3286,19 @@ EXTRA_EVERY     equ     $5000           ; (BCD, 4 digits)
 SECRET_BONUS    equ     $5000
 TOUCH_T         equ     60              ; updates a bumped enemy's crash is
                                         ; ... the player's
-STOP_LINE       equ     150             ; the car's top line at the pump
+STOP_LINE       equ     84              ; the car's top line at the pump (the
+                                        ; ... pump: the screen's middle)
+PUMP_OFF        equ     191-19-STOP_LINE ; (the stop: base = pump_row less
+                                        ; ... this: the pump's row 19 there)
+CENTER_X        equ     (PF_BYTES*4-W_PLAYER)/2
 PUMP_X          equ     12              ; ... its x (just off the bank)
 SQ_PLAY         equ     0               ; the sequence: playing,
 SQ_STOP         equ     1               ; ... stopping at the pump,
 SQ_FILL         equ     2               ; ... filling,
 SQ_BONUS        equ     3               ; ... the bonus counted,
 SQ_DONE         equ     4               ; ... a moment, then on
-SQ_OVER         equ     5               ; ... game over
+SQ_OVER         equ     5               ; ... game over,
+SQ_LEAVE        equ     6               ; ... driven back to the middle
 
 ; gm_new: a new game
 gm_new:         ldd     #0
@@ -3705,17 +3719,17 @@ sequence:       ldab    sq_st           ; (by the state)
                 abx
                 ldx     0,x
                 jmp     0,x
-sq_tab:         fdb     sq_play, sq_stop, sq_fill, sq_bonus, sq_done, sq_over
+sq_tab:         fdb     sq_play, sq_stop, sq_fill, sq_bonus, sq_done, sq_over, sq_leave
 sq_play:        ldd     pump_row        ; playing: the pump near? (its
                 beq     sq_r            ; ... stop: base pump_row - 22,
-                subd    #22+16          ; ... slowing from 16 rows before)
+                subd    #PUMP_OFF+16    ; ... slowing from 16 rows before)
                 subd    rd_base
                 bgt     sq_r
                 ldaa    #SQ_STOP
                 staa    sq_st
 sq_r:           rts
 sq_stop:        ldd     pump_row        ; stopping: rows left to the stop
-                subd    #22
+                subd    #PUMP_OFF
                 subd    rd_base
                 ble     sq_stopped
                 cmpb    #16             ; (slowing: a quarter of them, at
@@ -3865,7 +3879,8 @@ sq_f2a:         ldaa    #SQ_DONE        ; (counted: and the secret?)
                 jmp     snd_play
 sq_done:        dec     sq_t            ; a moment, then the next season
                 bne     sq_r2
-                clr     sq_st
+                ldaa    #SQ_LEAVE       ; (driven back to the middle first)
+                staa    sq_st
                 inc     gm_season
                 clr     en_kills
                 clr     gm_died
@@ -3875,6 +3890,15 @@ sq_done:        dec     sq_t            ; a moment, then the next season
                 jsr     season_draw
                 ldaa    #ROAD_SPD
                 jmp     set_spd
+sq_leave:       ldx     #objs           ; back in the middle: his again
+                ldaa    O_X,x
+                cmpa    #CENTER_X
+                bne     sl_r
+                ldaa    O_Y,x
+                cmpa    #Y_MAX-4
+                bne     sl_r
+                clr     sq_st
+sl_r:           rts
 sq_over:        ldab    joy             ; game over: SPACE (pressed anew)
                                         ; ... (read by pl_move)
                 bitb    #J_FIRE         ; ... a new game
@@ -3882,7 +3906,7 @@ sq_over:        ldab    joy             ; game over: SPACE (pressed anew)
                 clr     pl_fk
                 rts
 sq_f4a:         tst     pl_fk
-                bne     sq_r2
+                bne     sl_r
                 ldaa    #$FF            ; (that SPACE: not a jump too)
                 staa    pl_fk
                 jmp     restart
