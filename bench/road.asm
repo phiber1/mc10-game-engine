@@ -69,6 +69,8 @@ LINES           equ     192
 MAXSPD          equ     6
 GEN_AHEAD       equ     240             ; rows made ahead of the view's bottom
                                         ; ... (the ring: 256, less MAXSPD)
+HI_SIZE         equ     6               ; BUMPER.HI: its bytes, the SD
+HI_FILE         equ     1               ; ... file number it's opened as
 ROAD_SPD        equ     4               ; the road's speed (lines an update)
 DASH_LEN        equ     16              ; the dashes' length (a power of 2)
 B               equ     $AA             ; four pixels of each: blue,
@@ -300,6 +302,10 @@ vl_i            rmb     1
 vl_j            rmb     1
 vl_k            rmb     1
 xs_t            rmb     2               ; rnd's working copy
+ovl_pb          rmb     PB_SIZE         ; the MCX32-SD BIOS's parameter block
+hi_buf          rmb     HI_SIZE         ; BUMPER.HI's bytes
+hi_new          rmb     1               ; a new high score, to be saved
+th_t            rmb     1               ; updates till the next thump
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
@@ -309,9 +315,12 @@ objs_end
 start:
                 sei
                 lds     #STACK_TOP
-                clr     gm_high         ; (the high score: once)
-                clr     gm_high+1
+                clr     gm_high         ; (the high score: once, from the
+                clr     gm_high+1       ; ... SD card's BUMPER.HI)
                 clr     gm_high+2
+                clr     hi_new
+                cli
+                jsr     hi_load
 restart:        sei                     ; a new game: from the road's start
                 lds     #STACK_TOP
                 jsr     gfx_init        ; CG6, all blue
@@ -1934,7 +1943,10 @@ snd_drop:       BEEP    2,2200          ; (a mine dropped: a low blip)
 ; ---- bumps
 ; collide: each pair of live cars that meet: pushed apart, trading speed
 ; along the way they met (across, or up and down: the lesser overlap)
-collide:        ldx     #objs
+collide:        tst     th_t            ; (the thump's pause)
+                beq     cl_f00
+                dec     th_t
+cl_f00:         ldx     #objs
 cl_b1:          stx     ob_p
                 ldaa    O_ST,x
                 cmpa    #ST_LIVE
@@ -2368,11 +2380,9 @@ cr_f1b:
                 ldx     #snd_crash
                 ldaa    #4
                 jsr     snd_play
-                ldaa    #ST_ALERT
-                staa    txt_col
+                jsr     alert_col
                 jsr     msg_clear
-                ldaa    #ST_ALERT
-                staa    txt_col
+                jsr     alert_col
                 ldx     #TXT_AT(130,PF_BYTES+1)
                 ldd     #s_crash
                 jsr     txt_str
@@ -4201,6 +4211,8 @@ as_go:          staa    as_h
                 std     gm_high
                 ldaa    gm_score+2
                 staa    gm_high+2
+                ldaa    #1              ; (to be saved at the game's end)
+                staa    hi_new
 as_f1:          ldaa    gm_score+2      ; (5,000 more: a car)
                 suba    gm_next+2
                 ldaa    gm_score+1
@@ -4556,6 +4568,103 @@ snd_warn:       BEEP    1,420           ; (three quick high beeps)
                 BEEP    1,420
                 fcb     0
 
+; alert_col: the text's color for an alert (CRASH, GAME OVER ...): blue
+; in summer, in winter the ink (orange: magenta's hard to read there);
+; alert_byte: A = that color
+alert_col:      bsr     alert_byte
+                staa    txt_col
+                rts
+alert_byte:     ldaa    #ST_ALERT
+                tst     w_ice
+                beq     ab_r
+                ldaa    #ST_INK
+ab_r:           rts
+
+; ---- the high score
+; In BUMPER.HI on the SD card: "BJ", the score (3 BCD bytes), a checksum
+; (the sum of the five), as the other games keep theirs.  Read at start,
+; written when a game ends with a new record, through the MCX32-SD BIOS's
+; data-file calls; a missing or bad file is 0, card errors are ignored.
+hi_pb:          ldx     #ovl_pb         ; (the parameter block: zeros, then
+                ldab    #PB_SIZE        ; ... the name, A = access | file)
+hp_b1:          clr     0,x
+                inx
+                decb
+                bne     hp_b1
+                staa    ovl_pb+PB_MODE
+                ldd     #s_hifile
+                std     ovl_pb+PB_NAME
+                ldaa    #S_HIFILE_LEN
+                staa    ovl_pb+PB_NLEN
+                ldd     #hi_buf
+                std     ovl_pb+PB_BUF
+                ldd     #HI_SIZE
+                std     ovl_pb+PB_LEN
+                rts
+hi_bios:        clra                    ; (B = the function)
+                ldx     #ovl_pb
+                jmp     MCX_BIOS
+hi_load:        ldaa    #HI_FILE        ; (closed first, as BASIC does)
+                jsr     hi_pb
+                ldab    #BIOS_CLOSE
+                jsr     hi_bios
+                ldaa    #PB_IN|HI_FILE
+                jsr     hi_pb
+                ldab    #BIOS_OPEN
+                jsr     hi_bios
+                bcs     hl_r            ; (none yet: 0)
+                ldab    #BIOS_READ
+                jsr     hi_bios
+                ldaa    #HI_FILE
+                staa    ovl_pb+PB_MODE
+                ldab    #BIOS_CLOSE
+                jsr     hi_bios
+                ldd     hi_buf          ; (ours, and whole?)
+                subd    #'B'*256+'J'
+                bne     hl_r
+                bsr     hi_sum
+                cmpa    hi_buf+5
+                bne     hl_r
+                ldd     hi_buf+2
+                std     gm_high
+                ldaa    hi_buf+4
+                staa    gm_high+2
+hl_r:           rts
+hi_sum:         ldx     #hi_buf         ; (A = the sum of the first five)
+                clra
+                ldab    #5
+hs_b1:          adda    0,x
+                inx
+                decb
+                bne     hs_b1
+                rts
+hi_save:        ldd     #'B'*256+'J'
+                std     hi_buf
+                ldd     gm_high
+                std     hi_buf+2
+                ldaa    gm_high+2
+                staa    hi_buf+4
+                bsr     hi_sum
+                staa    hi_buf+5
+                ldaa    #HI_FILE
+                jsr     hi_pb
+                ldab    #BIOS_CLOSE
+                jsr     hi_bios
+                ldaa    #PB_OUT|HI_FILE ; (made if it's new)
+                jsr     hi_pb
+                ldab    #BIOS_OPEN
+                jsr     hi_bios
+                bcs     hv_r
+                ldab    #BIOS_WRITE
+                jsr     hi_bios
+                ldaa    #PB_OUT|HI_FILE ; (an output file's close)
+                staa    ovl_pb+PB_MODE
+                ldab    #BIOS_CLOSE
+                jsr     hi_bios
+hv_r:           rts
+s_hifile:       fcc     "BUMPER.HI"
+S_HIFILE_LEN    equ     *-s_hifile
+
 ; credit: X = an enemy destroyed by the player: 100, counted
 credit:         inc     en_kills
                 pshx
@@ -4576,9 +4685,13 @@ player_lost:    ldaa    #1
                 jmp     ready_go
 pll_over:       ldaa    #SQ_OVER
                 staa    sq_st
+                tst     hi_new          ; (a new record: saved)
+                beq     pll_f1
+                clr     hi_new
+                jsr     hi_save
+pll_f1:
                 jsr     msg_clear
-                ldaa    #ST_ALERT
-                staa    txt_col
+                jsr     alert_col
                 ldx     #TXT_AT(140,PF_BYTES+2)
                 ldd     #s_game
                 jsr     txt_str2
@@ -4662,7 +4775,7 @@ sq_fill:        inc     sq_t            ; filling: the gauge, a byte every
                 addb    #PF_BYTES+1
                 ldx     #TXT_AT(138,0)
                 abx
-                ldaa    #ST_ALERT
+                jsr     alert_byte
                 ldab    #5
 sq_b1:          staa    0,x
                 pshb
@@ -4747,8 +4860,7 @@ sq_f2a:         ldaa    #SQ_DONE        ; (counted: and the secret?)
                 bne     sq_r2
                 ldd     #SECRET_BONUS
                 jsr     add_score
-                ldaa    #ST_ALERT
-                staa    txt_col
+                jsr     alert_col
                 ldx     #TXT_AT(174,PF_BYTES+1)
                 ldd     #s_secret
                 jsr     txt_str
@@ -4962,13 +5074,18 @@ snd_boom:       fcb     7,SND_NOISE     ; (an enemy's)
                 fdb     1600,80
                 fcb     0
 ; thump: a low thump (a bump), below every other sound
-thump:          pshx
+thump:          tst     th_t            ; (one thump, then none a moment:
+                bne     th_r            ; ... bumps in a row made a tone)
+                ldaa    #6
+                staa    th_t
+                pshx
                 ldx     #snd_thump
                 ldaa    #1
                 jsr     snd_play
                 pulx
-                rts
-snd_thump:      BEEP    1,3700          ; (60 Hz, two updates: a thump)
+th_r:           rts
+snd_thump:      fcb     1,SND_NOISE     ; (low noise, a moment: a thump)
+                fdb     2600,0
                 fcb     0
 snd_tick:       BEEP    1,700
                 fcb     0
