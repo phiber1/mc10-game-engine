@@ -3804,7 +3804,7 @@ wr_sign:        clrb                    ; the sign: shown (flashing) or not
 ws_f1:          cmpb    wr_shown
                 beq     ws_r
                 stab    wr_shown
-                ldx     #TXT_AT(100,PF_BYTES+2)
+                ldx     #TXT_AT(104,PF_BYTES+2)
                 stx     b2_x
                 ldx     #sign
                 stx     b2_p
