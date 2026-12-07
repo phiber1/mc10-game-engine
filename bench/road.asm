@@ -190,6 +190,13 @@ b2_n            rmb     1
 sq_st           rmb     1               ; the season's end (SQ_*), its
 sq_t            rmb     1               ; ... time, cars left to count
 sq_k            rmb     1
+bn_s            rmb     2               ; banner: the string, the cell,
+bn_x            rmb     2               ; ... the glyph, a line, rows left,
+bn_g            rmb     2               ; ... a row's byte
+bn_y            rmb     2
+bn_k            rmb     1
+bn_m            rmb     1
+bn_t            rmb     1
 sr_l            rmb     1               ; sq_ready: a line
 wr_on           rmb     1               ; warn: out ahead ($FF), the sign
 wr_shown        rmb     1               ; ... as drawn, his byte, row,
@@ -883,7 +890,7 @@ ap_up:          inca
 ; coming down; down, the enemies under it smashed
 JUMP_T          equ     45              ; updates in the air (1.5 s)
 JUMP_SZ         equ     5               ; ... the middle size's, each end
-SND_DOWN_T      equ     5               ; ... the notes down: so long before
+SND_DOWN_T      equ     21              ; ... the notes down: so long before
 jump:           bitb    #J_FIRE         ; (SPACE let go: may jump again)
                 bne     jp_f0
                 clr     pl_fk
@@ -986,12 +993,40 @@ BEEP            macro   frames,half
                 fdb     half,0
                 endm
 ; the steps: up, then down
-snd_up:         BEEP    2,1200          ; (a little rising chime: a major
-                BEEP    2,950           ; ... chord's notes)
-                BEEP    3,800
+snd_up:                                 ; (five notes up through the climb:
+                                        ; ... 4 updates each)
+                BEEP    1,1200
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,1010
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,900
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,800
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,670
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
                 fcb     0
-snd_down:       BEEP    2,950           ; (and two falling, landing)
-                BEEP    3,1200
+snd_down:                               ; (and five down to the landing)
+                BEEP    1,670
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,800
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,900
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,1010
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,1200
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
                 fcb     0
 
 ; clamp_x: D = x (8.8) within 0 to X_MAX (an overflow left: 0)
@@ -4770,7 +4805,7 @@ ready_go:       ldx     #objs
                 staa    txt_col
                 ldx     #TXT_AT(READY_ROW,READY_COL)
                 ldd     #s_p1
-                jsr     txt_str2
+                jsr     banner
                 ldx     #snd_ready
                 ldaa    #3
                 jmp     snd_play
@@ -4838,6 +4873,55 @@ sx_ok:          ldaa    0,x
                 std     O_X,x
                 rts
 spawn_t:        fcb     (PF_BYTES*4-W_PLAYER)/2, 46-W_PLAYER/2, 16-W_PLAYER/2, 76-W_PLAYER/2
+; banner: X = the screen, D = a string: its letters (double height) laid
+; over what's there, no box around them (the road shows between)
+banner:         std     bn_s
+                stx     bn_x
+bn_b1:          ldx     bn_s
+                ldaa    0,x
+                beq     bn_r
+                inx
+                stx     bn_s
+                suba    #32             ; (its glyph: 5 rows, a byte each)
+                ldab    #5
+                mul
+                addd    #font
+                std     bn_g
+                ldaa    #5
+                staa    bn_k
+                ldx     bn_x
+                stx     bn_y
+bn_b2:          ldx     bn_g            ; (each row, two lines: what's there
+                ldaa    0,x             ; ... AND NOT the glyph OR the glyph
+                inx                     ; ... in the ink)
+                stx     bn_g
+                staa    bn_m
+                ldx     bn_y
+                coma
+                anda    0,x
+                staa    bn_t
+                ldaa    bn_m
+                anda    #ST_INK
+                oraa    bn_t
+                staa    0,x
+                ldaa    bn_m
+                coma
+                anda    ROW_BYTES,x
+                staa    bn_t
+                ldaa    bn_m
+                anda    #ST_INK
+                oraa    bn_t
+                staa    ROW_BYTES,x
+                ldab    #2*ROW_BYTES
+                abx
+                stx     bn_y
+                dec     bn_k
+                bne     bn_b2
+                ldx     bn_x            ; (the next cell)
+                inx
+                stx     bn_x
+                bra     bn_b1
+bn_r:           rts
 s_p1:           fcc     "PLAYER ONE"
                 fcb     0
 snd_ready:      BEEP    3,380           ; (beep beep: high, quick)
@@ -5509,13 +5593,13 @@ pat_all:
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,EL,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B
-                fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; pump: pad
-                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... base
-                fcb     $0F,$FF,$F4,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... nozzle
-                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... body
-                fcb     $0D,$55,$70,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... display
-                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... top
-                fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... pad
+                fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; pump: pad
+                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; ... base
+                fcb     $0F,$FF,$F4,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; ... nozzle
+                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; ... body
+                fcb     $0D,$55,$70,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; ... display
+                fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; ... top
+                fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B   ; ... pad
                 fcb     B,B,G,G,G,G,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B   ; only left
                 fcb     B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,G,G,G,G,B,B,B   ; only right
 pat_dash:
