@@ -299,6 +299,7 @@ vl_n            rmb     1
 vl_i            rmb     1
 vl_j            rmb     1
 vl_k            rmb     1
+xs_t            rmb     2               ; rnd's working copy
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
@@ -904,7 +905,7 @@ jp_f0:          tst     pl_jt
                 ldaa    #JUMP_T
                 staa    pl_jt
                 ldx     #snd_up
-                ldaa    #1
+                ldaa    #2
                 jsr     snd_play
                 bra     jp_sz
 jp_air:         dec     pl_jt
@@ -915,7 +916,7 @@ jp_f1:          ldaa    pl_jt
                 cmpa    #SND_DOWN_T
                 bne     jp_sz
                 ldx     #snd_down
-                ldaa    #1
+                ldaa    #2
                 jsr     snd_play
 jp_sz:          clrb                    ; its size: 0 down; the middle at
                 ldaa    pl_jt           ; ... each end; else the largest
@@ -1131,7 +1132,9 @@ en_enter:       ldaa    #8
                 rts
 ee_ok:          ldaa    objs+O_Y
                 cmpa    #YOFF+48
-                bcs     ee_r
+                bcc     ee_ok2
+                rts
+ee_ok2:
                 stx     ob_q            ; (none of the others near the top)
                 ldx     #objs+OB_SIZE
 ee_b1:          cpx     ob_q
@@ -1149,9 +1152,12 @@ ee_n1:          ldab    #OB_SIZE
                 ldx     ob_q
                 ldaa    ee_np           ; (x: a path's middle; or somewhere
                 bne     ee_f0           ; ... across the wide road's green)
-                jsr     rnd2
-                anda    #63
-                adda    #14
+                jsr     rnd2            ; (14-71: the widest car's right
+                anda    #63             ; ... edge short of the bank's line)
+                cmpa    #57
+                bls     ee_f0b
+                suba    #32
+ee_f0b:         adda    #14
                 bra     ee_f0a
 ee_f0:          ldab    O_W,x
                 lsrb
@@ -2038,7 +2044,8 @@ share:          fcb     48,48, 32,64, 72,24     ; player vs player/light/heavy
                 fcb     24,72, 14,82, 48,48     ; heavy
 
 ; bump_x: across: apart by the overlap (each half), speeds traded
-bump_x:         ldaa    cx_o            ; apart: i away from j, j from i
+bump_x:         jsr     thump
+                ldaa    cx_o            ; apart: i away from j, j from i
                 lsra
                 adca    #0
                 staa    cx_o
@@ -2109,7 +2116,8 @@ bx_f7:          addd    O_VX,x
                 jmp     kick
 
 ; bump_y: up and down, the same
-bump_y:         ldaa    cy_o
+bump_y:         jsr     thump
+                ldaa    cy_o
                 lsra
                 adca    #0
                 staa    cy_o
@@ -4297,7 +4305,7 @@ rd_f1:          ldab    #ROW_BYTES
                 bls     rd_f3
                 ldaa    #9
 rd_f3:          adda    #'0'
-                ldx     #TXT_AT(60,PF_BYTES+4)  ; (right of the car)
+                ldx     #TXT_AT(60,PF_BYTES+3)  ; (right of the car)
                 jsr     txt_char
                 ldaa    #' '            ; (where a second digit was)
                 jmp     txt_char
@@ -4804,6 +4812,7 @@ ready_go:       ldx     #objs
                 ldx     #TXT_AT(READY_ROW,READY_COL)
                 ldd     #s_p1
                 jsr     banner
+                jsr     snd_stop        ; (the sound from a clean start)
                 ldx     #snd_ready
                 ldaa    #3
                 jmp     snd_play
@@ -4951,6 +4960,15 @@ snd_crash:      fcb     14,SND_NOISE    ; (the player's car: a long burst)
                 fcb     0
 snd_boom:       fcb     7,SND_NOISE     ; (an enemy's)
                 fdb     1600,80
+                fcb     0
+; thump: a low thump (a bump), below every other sound
+thump:          pshx
+                ldx     #snd_thump
+                ldaa    #1
+                jsr     snd_play
+                pulx
+                rts
+snd_thump:      BEEP    1,3700          ; (60 Hz, two updates: a thump)
                 fcb     0
 snd_tick:       BEEP    1,700
                 fcb     0
@@ -5201,12 +5219,32 @@ rb_b1:          ldd     0,x
 rb_r:           rts
 
 ; rnd: the next pseudo-random number in D (a 16-bit shift register)
-rnd:
-                ldd     rd_seed
-                lsrd
+rnd:                                    ; (xorshift 7, 9, 8: well mixed; the
+                ldd     rd_seed         ; ... shift register before it gave
+                std     xs_t            ; ... runs and droughts)
+                ldaa    xs_t+1          ; x ^= x << 7: hi ^= lo >> 1, with
+                lsra                    ; ... hi's bit 0 on top; lo ^= its
+                ldab    xs_t            ; ... bit 0 on top
+                lsrb
+                bcc     rn_f0
+                oraa    #$80
+rn_f0:          eora    xs_t
+                staa    xs_t
+                ldab    xs_t+1
+                lsrb
+                ldab    xs_t+1
                 bcc     rn_f1
-                eora    #$B4
-rn_f1:          std     rd_seed
+                eorb    #$80
+rn_f1:          stab    xs_t+1
+                ldaa    xs_t            ; x ^= x >> 9
+                lsra
+                eora    xs_t+1
+                staa    xs_t+1
+                ldaa    xs_t            ; x ^= x << 8
+                eora    xs_t+1
+                staa    xs_t
+                ldd     xs_t
+                std     rd_seed
                 rts
 
 ; scroll: the lines that changed.  First the dashes' ends, then the
