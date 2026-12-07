@@ -355,6 +355,7 @@ lp_w:           ldaa    frame_count     ; 30 frames a second: each update
                 addb    rd_spd          ; ... less time for the beam to
                 adca    #0              ; ... see a car broken)
                 std     rd_base         ; the view climbs
+                jsr     rebase
                 jsr     gen_ahead
                 tst     rd_spd
                 beq     lp_f1
@@ -4985,6 +4986,36 @@ ns_set:         staa    rd_sec          ; (A: the pattern, B: the length)
                 clra
                 std     rd_left
                 rts
+
+; rebase: the rows' numbers kept far from 65,536 (the dashes compare them
+; unsigned: past the wrap they looped forever, ~9 minutes in): past
+; $C000, every row number kept less $8000 (a multiple of 256: the ring's
+; bytes and the dashes' turns as they were)
+rebase:         ldaa    rd_base
+                cmpa    #$C0
+                bcs     rb_r
+                ldd     rd_base
+                subd    #$8000
+                std     rd_base
+                ldd     rd_gen
+                subd    #$8000
+                std     rd_gen
+                ldd     wr_last
+                subd    #$8000
+                std     wr_last
+                ldd     pump_row        ; (0: none)
+                beq     rb_f1
+                subd    #$8000
+                std     pump_row
+rb_f1:          ldx     #bq             ; (the sections' starts queued)
+rb_b1:          ldd     0,x
+                subd    #$8000
+                std     0,x
+                inx
+                inx
+                cpx     #bq+BQ_LEN*2
+                bne     rb_b1
+rb_r:           rts
 
 ; rnd: the next pseudo-random number in D (a 16-bit shift register)
 rnd:
