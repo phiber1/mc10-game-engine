@@ -770,10 +770,12 @@ pm_f4:          ldd     O_X,x           ; x += own move + bounce
 pm_f5:          jsr     clamp_yb
 pm_f6:          std     O_Y,x
                 ldd     O_VX,x          ; the bounce fades (a quarter an
-                jsr     fade4           ; ... update)
+                jsr     fade4           ; ... update; capped)
+                jsr     vcap
                 std     O_VX,x
                 ldd     O_VY,x
                 jsr     fade4
+                jsr     vcap
                 std     O_VY,x
                 tst     O_SAFE,x
                 beq     pm_f7
@@ -942,6 +944,19 @@ clamp_yb:       cmpa    #Y_MAX
                 bls     cyb_r
                 ldd     #Y_MAX*256
 cyb_r:          rts
+; vcap: D (a speed, signed 8.8) no more than VMAX either way (a car
+; pinned and bumped again and again: never flung)
+VMAX            equ     $0380
+vcap:           tsta
+                bmi     vc_m
+                cmpa    #VMAX>>8
+                bcs     vc_r
+                ldd     #VMAX
+vc_r:           rts
+vc_m:           cmpa    #-(VMAX>>8)-1
+                bhi     vc_r
+                ldd     #-VMAX
+                rts
 ; fade4, fade8: D (signed 8.8) less a quarter, an eighth (toward 0)
 fade4:          std     fm_p
                 asra
@@ -1271,16 +1286,20 @@ ed_f11:         std     O_Y,x
                 beq     ed_f12          ; ... less)
                 ldd     O_VX,x
                 jsr     fade8
+                jsr     vcap
                 std     O_VX,x
                 ldd     O_VY,x
                 jsr     fade8
+                jsr     vcap
                 std     O_VY,x
                 rts
 ed_f12:         ldd     O_VX,x
                 jsr     fade4
+                jsr     vcap
                 std     O_VX,x
                 ldd     O_VY,x
                 jsr     fade4
+                jsr     vcap
                 std     O_VY,x
                 rts
 
@@ -1727,6 +1746,7 @@ bounce:         std     fm_p
                 jsr     icy
                 std     bo_m
                 ldd     fm_p
+                bra     at_least_dir
 ; icy: D a quarter more in winter (the ice)
 icy:            tst     w_ice
                 beq     icy_r
