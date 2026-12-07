@@ -62,6 +62,33 @@ CARS = {
         "RBYYYYBR",
         ".BBBBBB.",
     ],
+    "dropper": [                # the dropper: bigger than the heavy
+        "..RRRRR..",            # ... car, red (orange in winter), its
+        ".RRRRRRR.",            # ... wheels blue
+        "BRYYYYYRB",
+        ".RRRRRRR.",
+        "BRRRRRRRB",
+        ".RRYYYRR.",
+        ".RRRRRRR.",
+    ],
+    "mine_s": [                 # its mines: a little plus (the summer's
+        ".....",                # ... blue; winter: mine_w, cyan)
+        ".....",
+        "..B..",
+        ".BBB.",
+        "..B..",
+        ".....",
+        ".....",
+    ],
+    "mine_w": [
+        ".....",
+        ".....",
+        "..Y..",
+        ".YYY.",
+        "..Y..",
+        ".....",
+        ".....",
+    ],
     "boom1": [                  # a car crashed: a burst, two frames
         "..Y..Y..",
         ".YRYYRY.",

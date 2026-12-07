@@ -59,8 +59,9 @@ CF_CN           equ     42              ; car_fast's art rows (6 x CAR_ROWS)
 BUF_SLOT        equ     7+CF_CN         ; a car's buffer at a shift: the
                                         ; ... road under it (6: the key),
                                         ; ... the crash test, the rows
-NOBJ            equ     5               ; the cars: the player's, 4 more
-OB_SIZE         equ     41              ; an object's bytes (see the cars)
+NCARS           equ     5               ; the cars: the player's, 4 more;
+NOBJ            equ     NCARS+3         ; ... then the dropper, its 2 mines
+OB_SIZE         equ     42              ; an object's bytes (see the cars)
 BIG_RM          equ     9               ; the jump's sizes' art rows (the
 BIG_RL          equ     12              ; ... tool's R_MED, R_LARGE)
 YOFF            equ     16              ; cars' y: their top line + YOFF
@@ -275,6 +276,8 @@ bo_w            rmb     1
 bo_m            rmb     2
 kk_o            rmb     1
 w_ice           rmb     1               ; winter: the ice ($01)
+dr_timer        rmb     2               ; updates till the dropper comes
+pl_kill         rmb     1               ; the dropper or a mine touched him
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
@@ -333,6 +336,7 @@ lp_w:           ldaa    frame_count     ; 30 frames a second: each update
                 jsr     pl_move         ; the cars move and bump (first:
                 jsr     en_move         ; ... so the scroll, which draws
                 jsr     collide         ; ... lines over them, and their
+                jsr     dm_check        ; ... (the dropper, its mines)
                 ldd     rd_base         ; ... paint come close together:
                 addb    rd_spd          ; ... less time for the beam to
                 adca    #0              ; ... see a car broken)
@@ -494,13 +498,17 @@ O_DSP           equ     36              ; ... its rows at its shift (2),
 O_DST           equ     38              ; ... bytes a row, where its
 O_DCO           equ     39              ; ... pixels start in a row
 O_PT            equ     40              ; enemy: updates its crash is the player's
+O_RD            equ     41              ; its shape changed: drawn anew ($FF)
 T_PLAYER        equ     0
 T_LIGHT         equ     1
 T_HEAVY         equ     2
+T_DROP          equ     3
+T_MINE          equ     4
 ST_WAIT         equ     0
 ST_LIVE         equ     1
 ST_GONE         equ     2
 ST_BOOM         equ     3               ; (an enemy bursting)
+ST_OFF          equ     4               ; (the dropper, a mine: not about)
 BOOM_T          equ     24              ; updates a car bursts
 PL_GONE_T       equ     45              ; ... the player's car's gone (the
                                         ; ... burst, then nothing)
@@ -581,13 +589,21 @@ oi_f1:          abx
                 pulb
                 decb
                 bne     oi_b3
+                ldaa    #ST_OFF         ; (the dropper, its mines: not about)
+                staa    DROP+O_ST
+                staa    MINE1+O_ST
+                staa    MINE2+O_ST
+                ldd     #300            ; (the dropper: first in 10 s)
+                std     dr_timer
                 ldd     #$1D2B
                 std     ai_seed
                 ldx     #objs
                 jmp     pl_new
 ob_kind:        fcb     T_PLAYER,W_PLAYER, T_LIGHT,W_LIGHT, T_HEAVY,W_HEAVY
                 fcb     T_LIGHT,W_LIGHT, T_HEAVY,W_HEAVY
+                fcb     T_DROP,W_DROPPER, T_MINE,W_MINE_S, T_MINE,W_MINE_S
 ob_shp:         fdb     shp_player, shp_light, shp_heavy, shp_light, shp_heavy
+                fdb     shp_dropper, shp_mine_s, shp_mine_s
 
 ; pl_new: X = the player: a new car, the middle of the bottom, safe a while
 pl_new:         clr     pl_bt
@@ -689,7 +705,9 @@ bs_f3:          std     O_SHP,x
 bs_r:           rts
 
 ; buf_clear: X = a car: its buffers emptied (a new shape); X kept
-buf_clear:      pshx
+buf_clear:      ldaa    #$FF            ; (and drawn anew, wherever it is)
+                staa    O_RD,x
+                pshx
                 ldx     O_BUF,x
                 ldaa    #$FF
                 staa    0,x
@@ -915,9 +933,34 @@ la_f2:          cmpa    #CAR_H
                 jsr     en_boom         ; (smashed)
 la_nx:          ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 bne     la_b1
-                rts
+                ldx     #DROP           ; the dropper under him: destroyed
+                ldaa    O_ST,x          ; ... (500)
+                cmpa    #ST_LIVE
+                bne     la_m
+                jsr     touch_set
+                ldx     #objs
+                jsr     touch
+                bcc     la_m
+                inc     en_kills
+                ldd     #$0500
+                jsr     add_score
+                ldx     #DROP
+                jsr     en_boom
+la_m:           ldx     #MINE1          ; a mine under him: a crash
+                jsr     la_mine
+                ldx     #MINE2
+la_mine:        ldaa    O_ST,x
+                cmpa    #ST_LIVE
+                bne     lm_r
+                jsr     touch_set
+                ldx     #objs
+                jsr     touch
+                bcc     lm_r
+                ldaa    #1
+                staa    pl_kill
+lm_r:           rts
 BEEP            macro   frames,half
                 fcb     frames,SND_TONE
                 fdb     half,0
@@ -1029,9 +1072,9 @@ em_live:        jsr     en_drive
 em_nx:          ldx     ob_p
                 ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 bne     em_b1
-                rts
+                jmp     dm_move
 
 ; en_enter: X = an enemy: in from the top, unless the player's up there
 ; or another car is (then soon: tried again)
@@ -1062,7 +1105,7 @@ ee_b1:          cpx     ob_q
                 bcs     ee_r2
 ee_n1:          ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 bne     ee_b1
                 ldx     ob_q
                 ldaa    ee_np           ; (x: a path's middle; or somewhere
@@ -1136,7 +1179,7 @@ en_b1:          cpx     ob_q
                 bne     en_no2
 en_n1:          ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 bne     en_b1
                 ldx     ob_q
                 jsr     rnd2            ; (1 in 4)
@@ -1420,9 +1463,13 @@ sy_r:           rts
 drive_k:        fcb     0,0,0,0
                 fcb     $20,1, $28,2            ; light
                 fcb     $10,1, $18,1            ; heavy
+                fcb     $18,2, $20,2            ; dropper
+                fcb     0,0,0,0                 ; (mine)
 drive_l:        fcb     0,0,0,0                 ; ... lunging: harder
                 fcb     $50,3, $50,3            ; light
                 fcb     $40,3, $40,2            ; heavy
+                fcb     $18,2, $20,2            ; dropper
+                fcb     0,0,0,0
 
 ; green_span: A = a pixel, B = a line: gs_l, gs_r the green run there
 ; (its first pixel, its last + 1; empty if the pixel's on blue)
@@ -1467,6 +1514,339 @@ gs_f2:          asla
                 staa    gs_r
                 rts
 
+; ---- the dropper
+; Now and then (every 15-23 s, on the open road) the dropper comes in from
+; the top: it gets ahead of the player, on his line, and drops two mines
+; behind it (40 updates apart), then drives away up off the screen.  It
+; can't be bumped: touching it crashes the player (the enemies pass
+; under it); landing on it destroys it (500).  Its mines ride the road
+; down; any car touching one crashes (an enemy: no credit), and so does
+; the player landing on one.  The mines: blue in summer, cyan in winter
+; (each season's own shape).
+DROP            equ     objs+NCARS*OB_SIZE      ; its object, the mines'
+MINE1           equ     DROP+OB_SIZE
+MINE2           equ     MINE1+OB_SIZE
+en_end          equ     DROP                    ; (the enemy cars' end)
+DROP_GAP        equ     40              ; updates between its mines
+
+; dm_move: the dropper (in now and then) and its mines moved
+dm_move:        tst     sq_st           ; (not at the pump)
+                bne     dm_f0
+                ldx     #DROP
+                ldaa    O_ST,x
+                cmpa    #ST_OFF
+                bne     dm_f0
+                ldd     dr_timer
+                subd    #1
+                std     dr_timer
+                bne     dm_f0
+                jsr     dr_enter
+dm_f0:          ldx     #DROP
+                jsr     dm_one
+                ldx     #MINE1
+                jsr     dm_one
+                ldx     #MINE2
+dm_one:         stx     ob_p
+                ldaa    O_ST,x
+                cmpa    #ST_BOOM
+                bne     dmo_f1
+                jsr     boom_step       ; (bursting: then off)
+                dec     O_T,x
+                bne     dmo_r
+                ldaa    #ST_OFF
+                staa    O_ST,x
+                clr     O_VIS,x
+                rts
+dmo_f1:         cmpa    #ST_LIVE
+                bne     dmo_r
+                ldaa    O_TYPE,x
+                cmpa    #T_DROP
+                bne     mine_move
+                jmp     dr_drive
+dmo_r:          rts
+; mine_move: X = a mine: down with the road; off at the bottom
+mine_move:      ldaa    O_Y,x
+                adda    rd_spd
+                cmpa    #Y_MAX
+                bls     mm_f1
+                ldaa    #ST_OFF
+                staa    O_ST,x
+                clr     O_VIS,x
+                rts
+mm_f1:          staa    O_Y,x
+                rts
+
+; dr_enter: the dropper in from the top (if the open road's there and the
+; player is); its next time chosen either way
+dr_enter:       jsr     rnd2
+                tab
+                clra
+                addd    #450
+                std     dr_timer
+                clrb
+                jsr     pat_line
+                cmpa    #P_WIDE
+                bne     de_r
+                ldx     #objs
+                ldaa    O_ST,x
+                cmpa    #ST_LIVE
+                bne     de_r
+                ldx     #DROP
+                ldaa    #W_DROPPER
+                staa    O_W,x
+                ldd     #shp_dropper
+                std     O_SHP,x
+                jsr     buf_clear
+                jsr     rnd2
+                anda    #31
+                adda    #24
+                clrb
+                std     O_X,x
+                ldaa    #YOFF-CAR_H+2
+                std     O_Y,x
+                ldd     #0
+                std     O_VX,x
+                ldd     #$0180
+                std     O_VY,x
+                clr     O_IN,x
+                clr     O_TX,x          ; (O_TX: away; O_TY: mines dropped;
+                clr     O_TY,x          ; ... O_LT: till the next)
+                ldaa    #60
+                staa    O_LT,x
+                clr     O_LG,x
+                clr     O_HIT,x
+                ldaa    #ST_LIVE
+                staa    O_ST,x
+                ldaa    #$FF
+                staa    O_VIS,x
+de_r:           rts
+
+; dr_drive: X = the dropper: ahead of him on his line, dropping; then
+; away up off the screen (off the open road: away at once)
+dr_drive:       ldab    O_Y,x
+                subb    #YOFF-CAR_H/2
+                bcc     dd_f0
+                clrb
+dd_f0:          jsr     pat_line
+                ldx     ob_p
+                cmpa    #P_WIDE
+                beq     dd_f1
+                ldaa    #1
+                staa    O_TX,x
+dd_f1:          tst     O_TX,x
+                bne     dd_leave
+                ldaa    objs+O_X        ; (across: his line, on the road)
+                adda    #(W_PLAYER-W_DROPPER)/2
+                bpl     dd_f2
+                clra
+dd_f2:          cmpa    #13
+                bcc     dd_f3
+                ldaa    #13
+dd_f3:          cmpa    #80-W_DROPPER
+                bls     dd_f4
+                ldaa    #80-W_DROPPER
+dd_f4:          jsr     steer_x
+                ldaa    objs+O_Y        ; (ahead of him)
+                suba    #64
+                bcs     dd_f5
+                cmpa    #YOFF
+                bcc     dd_f6
+dd_f5:          ldaa    #YOFF
+dd_f6:          jsr     steer_y
+                tst     O_IN,x          ; (on the screen: dropping)
+                beq     dd_mv
+                dec     O_LT,x
+                bne     dd_mv
+                ldaa    #DROP_GAP
+                staa    O_LT,x
+                ldaa    O_TY,x
+                cmpa    #2
+                bcc     dd_away
+                inc     O_TY,x
+                jsr     dr_drop
+                ldx     ob_p
+                bra     dd_mv
+dd_away:        ldaa    #1
+                staa    O_TX,x
+dd_leave:       clr     O_IN,x          ; away: off the top, then off
+                ldaa    O_Y,x
+                cmpa    #3
+                bcc     dd_l1
+                ldaa    #ST_OFF
+                staa    O_ST,x
+                clr     O_VIS,x
+                rts
+dd_l1:          ldaa    O_X,x
+                jsr     steer_x
+                clra
+                jsr     steer_y
+dd_mv:          ldd     O_X,x           ; move
+                addd    O_VX,x
+                jsr     clamp_x
+                std     O_X,x
+                ldd     O_Y,x
+                addd    O_VY,x
+                cmpa    #240            ; (off the top: there)
+                bcs     dd_m1
+                ldd     #0
+dd_m1:          jsr     clamp_yb
+                tst     O_IN,x
+                bne     dd_m2
+                cmpa    #YOFF           ; (in: never off the top again,
+                bcs     dd_m3           ; ... till it goes away)
+                tst     O_TX,x
+                bne     dd_m3
+                com     O_IN,x
+                bra     dd_m3
+dd_m2:          cmpa    #YOFF
+                bcc     dd_m3
+                ldd     #YOFF*256
+dd_m3:          std     O_Y,x
+                ldd     O_VX,x
+                jsr     fade8
+                jsr     vcap
+                std     O_VX,x
+                ldd     O_VY,x
+                jsr     fade8
+                jsr     vcap
+                std     O_VY,x
+                rts
+
+; dr_drop: a mine behind the dropper (if one's free)
+dr_drop:        ldx     #MINE1
+                ldaa    O_ST,x
+                cmpa    #ST_OFF
+                beq     dq_go
+                ldx     #MINE2
+                ldaa    O_ST,x
+                cmpa    #ST_OFF
+                bne     dq_r
+dq_go:          ldaa    DROP+O_X
+                adda    #(W_DROPPER-W_MINE_S)/2
+                clrb
+                std     O_X,x
+                ldaa    DROP+O_Y
+                adda    #10
+                cmpa    #Y_MAX
+                bls     dq_f1
+                ldaa    #Y_MAX
+dq_f1:          std     O_Y,x
+                ldaa    #W_MINE_S
+                staa    O_W,x
+                ldd     #shp_mine_s     ; (the season's)
+                tst     w_ice
+                beq     dq_f2
+                ldd     #shp_mine_w
+dq_f2:          std     O_SHP,x
+                jsr     buf_clear
+                ldd     #0
+                std     O_VX,x
+                std     O_VY,x
+                clr     O_HIT,x
+                ldaa    #ST_LIVE
+                staa    O_ST,x
+                ldaa    #$FF
+                staa    O_VIS,x
+                ldx     #snd_drop
+                ldaa    #2
+                jmp     snd_play
+dq_r:           rts
+
+; dm_check: the dropper and its mines touching the cars: the player
+; crashes (pl_kill; not in the air, nor new, nor at the pump); an enemy
+; on a mine bursts (no credit); a mine touched bursts
+dm_check:       ldx     #DROP
+                jsr     dmc_one
+                ldx     #MINE1
+                jsr     dmc_one
+                ldx     #MINE2
+dmc_one:        ldaa    O_ST,x
+                cmpa    #ST_LIVE
+                bne     dmc_r
+                jsr     touch_set       ; (its middle, reach)
+                ldx     #objs
+dmc_b1:         ldaa    O_ST,x
+                cmpa    #ST_LIVE
+                bne     dmc_nx
+                tst     O_IX,x
+                bne     dmc_f1
+                tst     pl_jt
+                bne     dmc_nx
+                tst     O_SAFE,x
+                bne     dmc_nx
+                tst     sq_st
+                bne     dmc_nx
+dmc_f1:         jsr     touch
+                bcc     dmc_nx
+                tst     O_IX,x          ; (the player: he crashes)
+                bne     dmc_f2
+                ldaa    #1
+                staa    pl_kill
+                bra     dmc_f3
+dmc_f2:         pshx                    ; (an enemy: on a mine, it bursts)
+                ldx     ob_q
+                ldaa    O_TYPE,x
+                pulx
+                cmpa    #T_MINE
+                bne     dmc_nx
+                jsr     en_boom
+dmc_f3:         ldx     ob_q            ; (a mine: it bursts too)
+                ldaa    O_TYPE,x
+                cmpa    #T_MINE
+                bne     dmc_r
+                jmp     en_boom
+dmc_nx:         ldab    #OB_SIZE
+                abx
+                cpx     #en_end
+                bne     dmc_b1
+dmc_r:          rts
+
+; touch_set: X = the dropper or a mine (kept in ob_q): its middle across
+; (cx_j), its half width (r_b0: a mine's plus, 1), its reach up and down
+; (r_l0: the dropper a car's height, a mine's plus 10)
+touch_set:      stx     ob_q
+                ldab    O_W,x
+                lsrb
+                addb    O_X,x
+                stab    cx_j
+                ldaa    O_TYPE,x        ; (the dropper: 4, 14; a mine: 1,
+                cmpa    #T_MINE         ; ... 10)
+                beq     ts_m
+                ldd     #$040E
+                bra     ts_f1
+ts_m:           ldd     #$010A
+ts_f1:          staa    r_b0
+                stab    r_l0
+                rts
+; touch: carry set if car X touches ob_q (touch_set's)
+touch:          ldab    O_W,x
+                lsrb
+                addb    O_X,x
+                subb    cx_j
+                bcc     to_f1
+                negb
+to_f1:          ldaa    O_W,x
+                lsra
+                adda    r_b0
+                cba                     ; (apart across: half widths <= gap)
+                bls     to_no
+                ldaa    O_Y,x
+                pshx
+                ldx     ob_q
+                suba    O_Y,x
+                pulx
+                bcc     to_f2
+                nega
+to_f2:          cmpa    r_l0
+                bcc     to_no
+                sec
+                rts
+to_no:          clc
+                rts
+
+snd_drop:       BEEP    2,2200          ; (a mine dropped: a low blip)
+                fcb     0
+
 ; ---- bumps
 ; collide: each pair of live cars that meet: pushed apart, trading speed
 ; along the way they met (across, or up and down: the lesser overlap)
@@ -1484,7 +1864,7 @@ cl_f0:
 cl_b2:          ldx     ob_q
                 ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 beq     cl_n1
                 stx     ob_q
                 ldaa    O_ST,x
@@ -1495,7 +1875,7 @@ cl_b2:          ldx     ob_q
 cl_n1:          ldx     ob_p
                 ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 bne     cl_b1
                 ldx     #objs           ; the player's pairs again (an
                 ldaa    O_ST,x          ; ... enemy pushed back onto him by
@@ -1508,7 +1888,7 @@ cl_n1:          ldx     ob_p
 cl_b3:          ldx     ob_q
                 ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 beq     cl_r
                 stx     ob_q
                 ldaa    O_ST,x
@@ -1887,7 +2267,8 @@ cr_f1:          tst     O_SAFE,x
                 bne     cr_en
                 tst     pl_jt           ; (in the air: none)
                 bne     cr_en
-                tst     O_HIT,x
+                ldaa    O_HIT,x         ; (blue under him, or the dropper,
+                oraa    pl_kill         ; ... a mine)
                 beq     cr_en
                 ldaa    #ST_GONE
                 staa    O_ST,x
@@ -1909,7 +2290,8 @@ cr_f1b:
                 ldx     #TXT_AT(130,PF_BYTES+1)
                 ldd     #s_crash
                 jsr     txt_str
-cr_en:          ldx     #objs+OB_SIZE
+cr_en:          clr     pl_kill
+                ldx     #objs+OB_SIZE
 cr_b1:          ldaa    O_ST,x
                 cmpa    #ST_LIVE
                 bne     cr_n1
@@ -1921,7 +2303,7 @@ cr_b1:          ldaa    O_ST,x
 cr_f2:          jsr     en_boom         ; (a burst; another in a while)
 cr_n1:          ldab    #OB_SIZE
                 abx
-                cpx     #objs_end
+                cpx     #en_end
                 bne     cr_b1
                 rts
 
@@ -2000,7 +2382,9 @@ pd_nx:          ldx     ob_p
 ; to be: drawn just so before, all on the screen, none of its lines drawn
 ; whole by the scroll, no dash among its bytes (the dashes' ends), and
 ; no other car's place (old or new) touching its own
-unchanged:      tst     O_ON,x
+unchanged:      tst     O_RD,x          ; (a new shape: no)
+                bne     un_no
+                tst     O_ON,x
                 bne     un_s
 un_no:          clc
                 rts
@@ -2212,7 +2596,8 @@ big_k:          fcb     (W_PLAYER-W_MED)/2, (CAR_H-2*R_MED)/2, W_MED, 2*R_MED, 8
 bigbuf_t:       fdb     bigbuf_m, bigbuf_l
 
 ; po_done: X = a car: drawn now as it is (if shown)
-po_done:        ldaa    O_DX,x
+po_done:        clr     O_RD,x
+                ldaa    O_DX,x
                 staa    O_OX,x
                 ldaa    O_DY,x
                 staa    O_OY,x
