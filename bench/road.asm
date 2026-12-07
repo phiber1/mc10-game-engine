@@ -89,6 +89,8 @@ bq              rmb     BQ_LEN*2        ; sections' first rows (a ring)
 ring            rmb     256             ; each row's pattern
 ring_end        rmb     LINES+MAXSPD    ; (the first screenful mirrored)
 obuf            rmb     NOBJ*4*BUF_SLOT ; the cars' fast-paint buffers
+cf_bt           rmb     3*7             ; ... a car's rows over a second
+                                        ; ... pattern (car_fast)
 bigbuf_m        rmb     4*(8+8*BIG_RM)   ; the player's in the air: a shift
 bigbuf_l        rmb     4*(8+8*BIG_RL) ; ... each, the road under it (8)
                                         ; ... then its rows (off, on)
@@ -208,6 +210,12 @@ pl_jt           rmb     1               ; the jump: updates left (0: down)
 pl_sz           rmb     1               ; ... the car's size (0-2)
 pl_fk           rmb     1               ; ... SPACE held since ($FF)
 cf_vj           rmb     4
+cf_k2           rmb     1               ; ... a second pattern from this
+cf_pb           rmb     1               ; ... line (0: none), it, its road,
+cf_rb           rmb     3               ; ... its first art row, the rows
+cf_kr           rmb     1               ; ... there (cf_bt: over it)
+cf_t2           rmb     2
+cf_d2           rmb     2
 cf_to           rmb     2               ; ... the store tables (dash off,
 cf_tn           rmb     2               ; ... on)
 cp_r            rmb     4               ; ... the road under the car
@@ -278,6 +286,11 @@ kk_o            rmb     1
 w_ice           rmb     1               ; winter: the ice ($01)
 dr_timer        rmb     2               ; updates till the dropper comes
 pl_kill         rmb     1               ; the dropper or a mine touched him
+vl              rmb     2*NOBJ          ; the objects drawn or to be
+vl_n            rmb     1
+vl_i            rmb     1
+vl_j            rmb     1
+vl_k            rmb     1
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
@@ -337,6 +350,7 @@ lp_w:           ldaa    frame_count     ; 30 frames a second: each update
                 jsr     en_move         ; ... so the scroll, which draws
                 jsr     collide         ; ... lines over them, and their
                 jsr     dm_check        ; ... (the dropper, its mines)
+                jsr     vl_build        ; ... (the objects drawn: listed)
                 ldd     rd_base         ; ... paint come close together:
                 addb    rd_spd          ; ... less time for the beam to
                 adca    #0              ; ... see a car broken)
@@ -1020,13 +1034,15 @@ vc_m:           cmpa    #-(VMAX>>8)-1
                 ldd     #-VMAX
                 rts
 ; fade4, fade8: D (signed 8.8) less a quarter, an eighth (toward 0)
-fade4:          std     fm_p
+fade4:          beq     fd_r0           ; (still: as is; LDD set Z)
+                std     fm_p
                 asra
                 rorb
                 asra
                 rorb
                 bra     fd_f1
-fade8:          std     fm_p
+fade8:          beq     fd_r0
+                std     fm_p
                 asra
                 rorb
                 asra
@@ -1045,7 +1061,7 @@ fd_f1:          std     fm_h
                 ldd     #0
                 rts
 fd_r:           ldd     fm_h
-                rts
+fd_r0:          rts
 
 ; en_move: each enemy: waiting (then in from the top), driving, gone
 en_move:        ldx     #objs+OB_SIZE
@@ -1119,11 +1135,12 @@ ee_f0:          ldab    O_W,x
                 sba
 ee_f0a:         clrb
                 std     O_X,x
-                ldaa    #YOFF-CAR_H+2   ; (nearly all above the top)
+                ldaa    #YOFF-CAR_H+6   ; (most of it above the top)
                 std     O_Y,x
                 ldd     #0
                 std     O_VX,x
-                ldd     #$0180          ; (coming down into view)
+                ldd     #$0380          ; (coming down into view: quickly,
+                                        ; ... its part-hidden draw is slow)
                 std     O_VY,x
                 clr     O_IN,x
                 clr     O_LG,x
@@ -1225,7 +1242,13 @@ path_mid:       fcb     16, 46, 76      ; the paths' middles (pixels)
 en_drive:       tst     O_PT,x          ; (his touch wearing off)
                 beq     ed_m00
                 dec     O_PT,x
-ed_m00:         ldab    O_Y,x           ; by the road at its middle: the
+ed_m00:         ldab    rd_next         ; (it thinks every second update,
+                lsrb                    ; ... the enemies taking turns: it
+                eorb    O_IX,x          ; ... only moves between)
+                lsrb
+                bcc     ed_think
+                jmp     ed_move
+ed_think:       ldab    O_Y,x           ; by the road at its middle: the
                 subb    #YOFF-CAR_H/2   ; ... wide road, as below; narrow
                 bcc     ed_m0           ; ... paths, straight ahead (to keep
                 clrb                    ; ... on its path); the season's
@@ -1323,7 +1346,7 @@ ed_f8:          cmpa    #Y_MAX
                 bls     ed_f9
                 ldaa    #Y_MAX
 ed_f9:          jsr     steer_y
-                ldd     O_X,x           ; move
+ed_move:        ldd     O_X,x           ; move
                 addd    O_VX,x
                 jsr     clamp_x
                 std     O_X,x
@@ -1460,14 +1483,14 @@ sy_f2:          ldab    cx_c
 sy_r:           rts
 ; each type: acceleration across (/256 px), most speed across (px),
 ; then the same up and down
-drive_k:        fcb     0,0,0,0
-                fcb     $20,1, $28,2            ; light
-                fcb     $10,1, $18,1            ; heavy
-                fcb     $18,2, $20,2            ; dropper
+drive_k:        fcb     0,0,0,0                 ; (an enemy steers every
+                fcb     $40,1, $50,2            ; ... second update: twice
+                fcb     $20,1, $30,1            ; ... the acceleration)
+                fcb     $18,2, $20,2            ; dropper (every update)
                 fcb     0,0,0,0                 ; (mine)
 drive_l:        fcb     0,0,0,0                 ; ... lunging: harder
-                fcb     $50,3, $50,3            ; light
-                fcb     $40,3, $40,2            ; heavy
+                fcb     $A0,3, $A0,3            ; light
+                fcb     $80,3, $80,2            ; heavy
                 fcb     $18,2, $20,2            ; dropper
                 fcb     0,0,0,0
 
@@ -1608,7 +1631,7 @@ dr_enter:       jsr     rnd2
                 std     O_Y,x
                 ldd     #0
                 std     O_VX,x
-                ldd     #$0180
+                ldd     #$0380
                 std     O_VY,x
                 clr     O_IN,x
                 clr     O_TX,x          ; (O_TX: away; O_TY: mines dropped;
@@ -1785,13 +1808,15 @@ dmc_f1:         jsr     touch
                 ldaa    #1
                 staa    pl_kill
                 bra     dmc_f3
-dmc_f2:         pshx                    ; (an enemy: on a mine, it bursts)
-                ldx     ob_q
-                ldaa    O_TYPE,x
-                pulx
+dmc_f2:         pshx                    ; (an enemy: on a mine, it bursts;
+                ldx     ob_q            ; ... at the dropper, moved aside:
+                ldaa    O_TYPE,x        ; ... no speed changed, no effect
+                pulx                    ; ... on the dropper)
                 cmpa    #T_MINE
-                bne     dmc_nx
-                jsr     en_boom
+                beq     dmc_f2a
+                jsr     aside
+                bra     dmc_nx
+dmc_f2a:        jsr     en_boom
 dmc_f3:         ldx     ob_q            ; (a mine: it bursts too)
                 ldaa    O_TYPE,x
                 cmpa    #T_MINE
@@ -1803,6 +1828,31 @@ dmc_nx:         ldab    #OB_SIZE
                 bne     dmc_b1
 dmc_r:          rts
 
+; aside: X = an enemy touching the dropper (touch_set's): moved across
+; out of its way (to its nearer side), its speed as it was
+aside:          ldab    O_W,x
+                lsrb
+                addb    O_X,x           ; (its middle)
+                ldaa    O_W,x
+                lsra
+                adda    r_b0
+                inca                    ; (the gap they need)
+                cmpb    cx_j
+                bcs     ax_l
+                adda    cx_j            ; (right of the dropper's middle:
+                bra     ax_f1           ; ... to its right)
+ax_l:           nega                    ; (left: to its left)
+                adda    cx_j
+ax_f1:          ldab    O_W,x
+                lsrb
+                sba
+                bpl     ax_f2
+                clra
+ax_f2:          cmpa    #X_MAX
+                bls     ax_f3
+                ldaa    #X_MAX
+ax_f3:          staa    O_X,x
+                rts
 ; touch_set: X = the dropper or a mine (kept in ob_q): its middle across
 ; (cx_j), its half width (r_b0: a mine's plus, 1), its reach up and down
 ; (r_l0: the dropper a car's height, a mine's plus 10)
@@ -2324,28 +2374,44 @@ s_clear:        fcc     "     "
 ; earlier one's laid back over them on the screen (relay: screen AND
 ; mask OR car).  So no car is ever off the screen while drawn, none
 ; paints over another, and the player (the first) is on top of all.
-paint_all:      ldx     #objs           ; each shown: its shape and place
-pa_b1:          tst     O_VIS,x
+paint_all:      clr     vl_i            ; each shown: its shape and place
+pa_b1:          ldab    vl_i
+                cmpb    vl_n
+                bcc     pa_e
+                aslb
+                ldx     #vl
+                abx
+                ldx     0,x
+                tst     O_VIS,x
                 beq     pa_nx
                 jsr     geom
-pa_nx:          ldab    #OB_SIZE
+pa_nx:          inc     vl_i
+                bra     pa_b1
+pa_e:           clr     vl_i            ; each old place off
+pe_b1:          ldab    vl_i
+                cmpb    vl_n
+                bcc     pe_e
+                aslb
+                ldx     #vl
                 abx
-                cpx     #objs_end
-                bne     pa_b1
-                ldx     #objs           ; each old place off
-pe_b1:          stx     ob_p
+                ldx     0,x
+                stx     ob_p
                 tst     O_ON,x
                 beq     pe_nx
                 jsr     erase
-pe_nx:          ldx     ob_p
-                ldab    #OB_SIZE
+pe_nx:          inc     vl_i
+                bra     pe_b1
+pe_e:           clr     vl_i            ; each new place drawn, the earlier
+pd_b1:          ldab    vl_i            ; ... cars laid back where it lands
+                cmpb    vl_n            ; ... on them (none of it if it's
+                bcc     pa_r            ; ... still on the screen as it is)
+                aslb
+                ldx     #vl
                 abx
-                cpx     #objs_end
-                bne     pe_b1
-                ldx     #objs           ; each new place drawn, the earlier
-pd_b1:          stx     ob_p            ; ... cars laid back where it lands
-                tst     O_VIS,x         ; ... on them (none of it if it's
-                beq     pd_nx           ; ... still on the screen as it is)
+                ldx     0,x
+                stx     ob_p
+                tst     O_VIS,x
+                beq     pd_nx
                 jsr     unchanged
                 bcs     pd_nx
                 ldx     ob_p
@@ -2361,23 +2427,47 @@ pd_b1:          stx     ob_p            ; ... cars laid back where it lands
                 staa    rk_b0
                 adda    O_NN,x
                 staa    rk_b1
-                ldx     #objs
-pd_b2:          cpx     ob_p
+                ldaa    vl_i            ; (the latest first: the earliest
+                staa    vl_j            ; ... laid last, on top)
+pd_b2:          ldab    vl_j
                 beq     pd_nx
+                decb
+                stab    vl_j
+                aslb
+                ldx     #vl
+                abx
+                ldx     0,x
                 stx     ob_q
                 tst     O_VIS,x
-                beq     pd_n2
+                beq     pd_b2
                 jsr     relay
-pd_n2:          ldx     ob_q
-                ldab    #OB_SIZE
-                abx
                 bra     pd_b2
 pd_nx:          ldx     ob_p
                 jsr     po_done
-                ldab    #OB_SIZE
+                inc     vl_i
+                bra     pd_b1
+pa_r:           rts
+
+; vl_build: the list of objects drawn or to be (vl, vl_n), in order: the
+; paint's loops go through it, not all the objects
+vl_build:       clr     vl_n
+                ldx     #objs
+vb_b1:          ldaa    O_ON,x
+                oraa    O_VIS,x
+                beq     vb_nx
+                stx     cg_t
+                ldab    vl_n
+                aslb
+                ldx     #vl
+                abx
+                ldd     cg_t
+                std     0,x
+                ldx     cg_t
+                inc     vl_n
+vb_nx:          ldab    #OB_SIZE
                 abx
                 cpx     #objs_end
-                bne     pd_b1
+                bne     vb_b1
                 rts
 
 ; unchanged: carry set if car X (shown) is on the screen just as it's
@@ -2434,8 +2524,15 @@ un_f1:          ldaa    O_DX,x          ; (its bytes)
                 staa    r_l0
                 adda    O_DH,x
                 staa    r_l1
-                ldx     #objs           ; the others' places
-un_b1:          cpx     ob_q
+                clr     vl_k            ; the others' places
+un_b1:          ldab    vl_k
+                cmpb    vl_n
+                bcc     un_yes
+                aslb
+                ldx     #vl
+                abx
+                ldx     0,x
+                cpx     ob_q
                 beq     un_nx
                 tst     O_ON,x          ; (old)
                 beq     un_f2
@@ -2469,11 +2566,9 @@ un_f2:          tst     O_VIS,x         ; (new)
                 adda    O_NN,x
                 cmpa    r_b0
                 bhi     un_no2
-un_nx:          ldab    #OB_SIZE
-                abx
-                cpx     #objs_end
-                bne     un_b1
-                ldx     ob_q
+un_nx:          inc     vl_k
+                bra     un_b1
+un_yes:         ldx     ob_q
                 sec
                 rts
 un_no2:         ldx     ob_q
@@ -3345,16 +3440,21 @@ car_fast:       ldd     rd_base         ; the top line's row, its pattern
                 sbca    #0
                 std     cf_r
                 jsr     ring_at
+                clr     cf_k2           ; (one pattern under it, so far)
                 ldaa    0,x
                 staa    rd_p
                 ldab    cp_end          ; (the bottom line's: the same?)
                 subb    cp_l
                 decb
+                pshx
                 abx
                 cmpa    0,x
-                beq     cf_f0
-                sec
+                pulx
+                beq     cf_f0b
+                jsr     cf_two          ; (two: the second from line cf_k2,
+                bcc     cf_f0b          ; ... dashless; else line by line)
                 rts
+cf_f0b:         ldaa    rd_p
 cf_f0:          ldab    #PF_BYTES       ; the pattern, its dash's byte
                 mul
                 addd    #pat_all
@@ -3552,6 +3652,157 @@ cf_f4:          ldx     cf_t
                 jsr     cs_run
 cf_f5:          ldaa    cf_hit
                 staa    cp_hit
+                tst     cf_k2           ; (a second pattern below a line:
+                bne     cf_lower        ; ... from there, its rows)
+                clc
+                rts
+; cf_two: X = the car's top line's ring byte, A its pattern, B the lines
+; less 1: carry clear if just one more pattern starts below (at line
+; cf_k2, all the way down) and it has no dash (the narrow paths): cf_pb
+cf_two:         stab    cg_w
+                ldab    #1
+ct_b1:          pshx                    ; (the first line not A)
+                abx
+                cmpa    0,x
+                pulx
+                bne     ct_f1
+                incb
+                cmpb    cg_w
+                bls     ct_b1
+                sec                     ; (none? can't be)
+                rts
+ct_f1:          stab    cf_k2
+                pshx
+                abx
+                ldaa    0,x             ; (B: down to the bottom?)
+                pulx
+                staa    cf_pb
+                ldab    cg_w
+                abx
+                cmpa    0,x
+                bne     ct_no
+                ldab    cf_pb           ; (dashless?)
+                aslb
+                ldx     #pat_dash
+                abx
+                ldaa    0,x
+                cmpa    #$FF
+                bne     ct_no
+                clc
+                rts
+ct_no:          clr     cf_k2
+                sec
+                rts
+; cf_lower: the car's lines from cf_k2 down over the second pattern
+; (cf_pb): its rows there built (cf_bt), stored; the crash test, the
+; first pattern's rows above, the second's below
+cf_lower:       ldab    cf_pb           ; (B's road bytes under it)
+                ldaa    #PF_BYTES
+                mul
+                addd    #pat_all
+                addb    cp_nc
+                adca    #0
+                std     cg_t
+                ldx     cg_t
+                ldd     0,x
+                std     cf_rb
+                ldaa    2,x
+                staa    cf_rb+2
+                ldaa    cf_k2           ; (its first art row there)
+                lsra
+                staa    cf_kr
+                ldab    #9
+                mul
+                addd    cp_shb
+                std     cf_t2
+                ldab    cf_kr
+                ldaa    #3
+                mul
+                addd    #cf_bt
+                std     cf_d2
+                ldaa    #CAR_ROWS
+                suba    cf_kr
+                staa    cg_w
+                clr     cp_hit
+cl_b4:          ldx     cf_t2           ; (each row: B AND mask OR car;
+                ldaa    cf_rb           ; ... the test: B AND body)
+                anda    6,x
+                oraa    cp_hit
+                staa    cp_hit
+                ldaa    cf_rb+1
+                anda    7,x
+                oraa    cp_hit
+                staa    cp_hit
+                ldaa    cf_rb+2
+                anda    8,x
+                oraa    cp_hit
+                staa    cp_hit
+                ldaa    cf_rb
+                anda    0,x
+                oraa    3,x
+                staa    cg_v
+                ldaa    cf_rb+1
+                anda    1,x
+                oraa    4,x
+                staa    cg_v+1
+                ldaa    cf_rb+2
+                anda    2,x
+                oraa    5,x
+                ldx     cf_d2
+                staa    2,x
+                ldd     cg_v
+                std     0,x
+                ldd     cf_d2
+                addd    #3
+                std     cf_d2
+                ldd     cf_t2
+                addd    #9
+                std     cf_t2
+                dec     cg_w
+                bne     cl_b4
+                ldx     cp_shb          ; (A's rows above: the test, A's road
+                ldaa    cf_k2           ; ... dash off: a dash is never
+                inca                    ; ... blue)
+                lsra
+                beq     cl_f2
+                staa    cg_w
+cl_b5:          ldaa    cf_rn
+                anda    6,x
+                oraa    cp_hit
+                staa    cp_hit
+                ldaa    cf_rn+1
+                anda    7,x
+                oraa    cp_hit
+                staa    cp_hit
+                ldaa    cf_rn+2
+                anda    8,x
+                oraa    cp_hit
+                staa    cp_hit
+                ldab    #9
+                abx
+                dec     cg_w
+                bne     cl_b5
+cl_f2:          ldx     cf_to           ; (stored: the dashless code from
+                ldab    cf_k2           ; ... line cf_k2)
+                aslb
+                abx
+                ldx     0,x
+                stx     cs_jmp+1
+                ldab    cf_kr
+                ldaa    #3
+                mul
+                addd    #cf_bt-1
+                std     cs_s
+                ldab    cf_k2           ; (X: 7 rows on from line 8)
+                cmpb    #8
+                bcs     cl_f3a
+                ldd     cf_t
+                addd    #7*ROW_BYTES
+                bra     cl_f3
+cl_f3a:         ldd     cf_t
+cl_f3:          std     cg_t
+                ldx     cg_t
+                jsr     cs_run
                 clc
                 rts
 ; cs_run: the store code (see tools/carspr.py) from the entry patched in
@@ -4908,8 +5159,19 @@ dash_prot:      clr     pr_n
                 ldaa    #$FF            ; (their lines' span: none yet)
                 staa    pr_lo
                 clr     pr_hi
-                ldx     #objs
-dp_b1:          tst     O_ON,x
+                clr     vl_k
+dp_b1:          ldab    vl_k            ; (the player's car only: the
+                cmpb    #1              ; ... others' brief marks don't show
+                bcc     dp_r            ; ... so; it's the first, if drawn)
+                cmpb    vl_n
+                bcc     dp_r
+                aslb
+                ldx     #vl
+                abx
+                ldx     0,x
+                tst     O_IX,x
+                bne     dp_r
+                tst     O_ON,x
                 beq     dp_nx
                 ldaa    O_OX,x
                 lsra
@@ -4943,11 +5205,9 @@ dp_f2:          cmpb    pr_hi
                 stab    pr_hi
 dp_f3:          ldx     cg_t
                 inc     pr_n
-dp_nx:          ldab    #OB_SIZE
-                abx
-                cpx     #objs_end
-                bne     dp_b1
-                rts
+dp_nx:          inc     vl_k
+                bra     dp_b1
+dp_r:           rts
 ; ds_hit: carry set if lines ds_l to ds_l + rd_n - 1 meet a car's
 ds_hit:         ldx     #pr_l
                 ldab    pr_n
