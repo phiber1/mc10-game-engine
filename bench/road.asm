@@ -1473,13 +1473,11 @@ kick_t:         fdb     0, $0380, $0140         ; (player, light, heavy)
 BOUNCE          equ     $0280           ; (pixels an update, 8.8)
 BOUNCE_T        equ     6               ; (updates)
 bounce:         std     fm_p
-                tst     pl_bt           ; (a new bump: 10)
-                bne     bn_f1
-                pshx
+                pshx                    ; (a bump: 10)
                 ldd     #$0010
                 jsr     add_score
                 pulx
-bn_f1:          ldaa    #BOUNCE_T
+                ldaa    #BOUNCE_T
                 staa    pl_bt
                 ldd     #BOUNCE
                 std     bo_m
@@ -3277,49 +3275,32 @@ b2_b1:          stx     b2_x
                 bne     b2_b1
                 rts
 
-; res_draw: the cars in reserve: up to 3, little cars in the column
-res_draw:       clr     b2_n
-rd_b1:          ldab    b2_n            ; (each place: a car, or none)
-                aslb
-                addb    #PF_BYTES+1
-                ldx     #TXT_AT(56,0)
-                abx
-                stx     b2_x
-                ldx     #shp_player
-                stx     b2_p
-                ldaa    #CAR_H
-                staa    as_h
-rd_b2:          ldx     b2_p
-                ldaa    #$AA            ; (blue, AND its mask OR it)
-                anda    0,x
-                oraa    3,x
-                ldab    #$AA
-                andb    1,x
-                orab    4,x
-                psha
-                ldaa    b2_n
-                cmpa    gm_res
-                pula
-                bcs     rd_f1
-                ldd     #$AAAA          ; (none there)
-rd_f1:          ldx     b2_x
-                std     0,x
-                ldab    #ROW_BYTES
-                abx
-                stx     b2_x
-                ldaa    as_h
+; res_draw: the cars in reserve: how many
+res_draw:       ldaa    #COLOR_BYTE(CG_YELLOW)
+                staa    txt_col
+                ldx     #TXT_AT(61,PF_BYTES+1)
+                ldd     #s_cars
+                jsr     txt_str
+                ldab    gm_res          ; (to BCD: 2 digits)
+                clra
+rd_b3:          cmpb    #10
+                bcs     rd_f3
+                subb    #10
+                adda    #$10
+                bra     rd_b3
+rd_f3:          aba
+                staa    b2_n
+                ldx     #TXT_AT(58,PF_BYTES+6)
                 lsra
-                bcs     rd_f2           ; (its art row every second line)
-                ldd     b2_p
-                addd    #9
-                std     b2_p
-rd_f2:          dec     as_h
-                bne     rd_b2
-                inc     b2_n
+                lsra
+                lsra
+                lsra
+                adda    #'0'
+                jsr     txt_char2
                 ldaa    b2_n
-                cmpa    #3
-                bcs     rd_b1
-                rts
+                anda    #15
+                adda    #'0'
+                jmp     txt_char2
 
 ; gm_status: the column's labels and numbers
 gm_status:      ldaa    #COLOR_BYTE(CG_YELLOW)
