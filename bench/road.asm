@@ -789,22 +789,38 @@ pm_f7:          tst     sq_st           ; (at the pump: driven there; after,
                 bra     pm_f8
 pm_f8a:         ldd     #((PF_BYTES*4-W_PLAYER)/2)*256+Y_MAX-4
 pm_f8:          std     cx_c
-                ldaa    O_X,x
-                ldab    cx_c
-                jsr     approach
+                ldaa    O_X,x           ; (gently: a pixel an update across,
+                ldab    cx_c            ; ... two lines up and down, one the
+                jsr     approach1       ; ... last 12)
                 clrb
                 std     O_X,x
-                ldaa    O_Y,x           ; (up and down: up to 4)
+                ldaa    O_Y,x
                 ldab    cx_c+1
-                jsr     approach
+                jsr     approach1
+                psha
+                suba    cx_c+1
+                bcc     pm_f9
+                nega
+pm_f9:          cmpa    #12
+                pula
+                bcs     pm_f9a
                 ldab    cx_c+1
-                jsr     approach
-                clrb
+                jsr     approach1
+pm_f9a:         clrb
                 std     O_Y,x
                 ldd     #0
                 std     O_VX,x
                 std     O_VY,x
 pm_r:           rts
+; approach1: A toward B by 1
+approach1:      stab    cg_w
+                cmpa    cg_w
+                beq     a1_r
+                bcs     a1_up
+                deca
+a1_r:           rts
+a1_up:          inca
+                rts
 ; approach: A toward B by up to 2
 approach:       stab    cg_w
                 cmpa    cg_w
@@ -905,29 +921,29 @@ BEEP            macro   frames,half
                 endm
 ; the steps: up, then down
 snd_up:
-STEP            macro   half
-                fcb     1,SND_TONE
-                fdb     half,0
+STEP            macro   half,sweep
+                fcb     1,SND_TONE      ; (a chirp: the pitch sliding, each
+                fdb     half,sweep      ; ... frame, then a rest)
                 fcb     1,SND_REST
                 fdb     FRAME_CYCLES,0  ; (a rest's period: never 0, even
                 endm                    ; ... the moment it's set)
-                STEP    2400
-                STEP    2140
-                STEP    1910
-                STEP    1700
-                STEP    1520
-                STEP    1350
-                STEP    1200
-                STEP    1070
+                STEP    1600,-234
+                STEP    1450,-208
+                STEP    1310,-187
+                STEP    1180,-166
+                STEP    1070,-150
+                STEP    970,-135
+                STEP    880,-119
+                STEP    800,-104
                 fcb     0
-snd_down:       STEP    1070
-                STEP    1200
-                STEP    1350
-                STEP    1520
-                STEP    1700
-                STEP    1910
-                STEP    2140
-                STEP    2400
+snd_down:       STEP    760,104
+                STEP    840,119
+                STEP    930,135
+                STEP    1030,150
+                STEP    1140,166
+                STEP    1260,187
+                STEP    1390,208
+                STEP    1530,234
                 fcb     0
 
 ; clamp_x: D = x (8.8) within 0 to X_MAX (an overflow left: 0)
@@ -3838,18 +3854,18 @@ ws_f3:          dec     as_h
 ws_r:           rts
 ; the sign: an exclamation point outlined in yellow (12 rows, 3 bytes)
 sign:
-                fcb     $55,$FF,$55
-                fcb     $57,$AA,$D5
-                fcb     $57,$AA,$D5
-                fcb     $57,$AA,$D5
-                fcb     $57,$AA,$D5
-                fcb     $55,$EB,$55
-                fcb     $55,$EB,$55
-                fcb     $55,$7D,$55
+                fcb     $55,$5F,$F5
+                fcb     $55,$7A,$AD
+                fcb     $55,$7A,$AD
+                fcb     $55,$7A,$AD
+                fcb     $55,$7A,$AD
+                fcb     $55,$5E,$B5
+                fcb     $55,$5E,$B5
+                fcb     $55,$57,$D5
                 fcb     $55,$55,$55
-                fcb     $55,$FF,$55
-                fcb     $55,$EB,$55
-                fcb     $55,$FF,$55
+                fcb     $55,$5F,$F5
+                fcb     $55,$5E,$B5
+                fcb     $55,$5F,$F5
 snd_warn:       BEEP    1,420           ; (three quick high beeps)
                 fcb     1,SND_REST
                 fdb     FRAME_CYCLES,0
