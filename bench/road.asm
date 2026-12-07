@@ -933,6 +933,15 @@ fade8:          std     fm_p
 fd_f1:          std     fm_h
                 ldd     fm_p
                 subd    fm_h
+                std     fm_h            ; (nearly still: still: the shift
+                addd    #$0010          ; ... rounds down, so a little speed
+                tsta                    ; ... rightward never faded and the
+                bne     fd_r            ; ... cars crept right)
+                cmpb    #$20
+                bcc     fd_r
+                ldd     #0
+                rts
+fd_r:           ldd     fm_h
                 rts
 
 ; en_move: each enemy: waiting (then in from the top), driving, gone
@@ -3398,12 +3407,28 @@ b2_b1:          stx     b2_x
                 bne     b2_b1
                 rts
 
-; res_draw: the cars in reserve: how many
-res_draw:       ldaa    #COLOR_BYTE(CG_YELLOW)
+; res_draw: the cars in reserve: a little red car, and how many
+res_draw:       ldx     #TXT_AT(56,PF_BYTES+2)
+                ldab    #12
+                stab    as_h
+                ldd     #mini_car
+                std     b2_p
+rd_b1:          stx     b2_x            ; (the car: a byte a line, each
+                ldx     b2_p            ; ... art row two lines)
+                ldaa    0,x
+                ldab    as_h
+                lsrb
+                bcc     rd_f1
+                inx
+                stx     b2_p
+rd_f1:          ldx     b2_x
+                staa    0,x
+                ldab    #ROW_BYTES
+                abx
+                dec     as_h
+                bne     rd_b1
+                ldaa    #COLOR_BYTE(CG_YELLOW)
                 staa    txt_col
-                ldx     #TXT_AT(61,PF_BYTES+1)
-                ldd     #s_cars
-                jsr     txt_str
                 ldab    gm_res          ; (to BCD: 2 digits)
                 clra
 rd_b3:          cmpb    #10
@@ -3413,17 +3438,18 @@ rd_b3:          cmpb    #10
                 bra     rd_b3
 rd_f3:          aba
                 staa    b2_n
-                ldx     #TXT_AT(58,PF_BYTES+6)
+                ldx     #TXT_AT(60,PF_BYTES+4)
                 lsra
                 lsra
                 lsra
                 lsra
                 adda    #'0'
-                jsr     txt_char2
+                jsr     txt_char
                 ldaa    b2_n
                 anda    #15
                 adda    #'0'
-                jmp     txt_char2
+                jmp     txt_char
+mini_car:       fcb     $BE,$D7,$FF,$FF,$D7,$BE
 
 ; gm_status: the column's labels and numbers
 gm_status:      ldaa    #COLOR_BYTE(CG_YELLOW)
@@ -3879,10 +3905,10 @@ snd_fill:       BEEP    6,1500
                 BEEP    12,890
                 fcb     0
 snd_crash:      fcb     14,SND_NOISE    ; (the player's car: a long burst)
-                fdb     900,30
+                fdb     2000,60
                 fcb     0
 snd_boom:       fcb     7,SND_NOISE     ; (an enemy's)
-                fdb     700,40
+                fdb     1600,80
                 fcb     0
 snd_tick:       BEEP    1,700
                 fcb     0
