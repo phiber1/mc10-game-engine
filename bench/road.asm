@@ -3559,8 +3559,20 @@ gm_status:      ldaa    #COLOR_BYTE(CG_YELLOW)
                 staa    gm_dirty
                 staa    gm_rdirty
                 rts
-; season_draw: the season's number (two digits)
-season_draw:    ldaa    #COLOR_BYTE(CG_YELLOW)
+; season_draw: the season's number (two digits), and its colors: summer
+; (the even seasons from 0) the VDG's first color set (green, yellow,
+; blue, red), winter the second (buff, cyan, magenta, orange)
+season_draw:    sei                     ; (the sound's interrupt writes the
+                ldaa    vdg_shadow      ; ... VDG too)
+                anda    #~VDG_CSS&$FF
+                ldab    gm_season
+                bitb    #1
+                beq     sd_f0
+                oraa    #VDG_CSS
+sd_f0:          staa    vdg_shadow
+                staa    VDG
+                cli
+                ldaa    #COLOR_BYTE(CG_YELLOW)
                 staa    txt_col
                 ldab    gm_season
                 incb
