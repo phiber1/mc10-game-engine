@@ -60,6 +60,24 @@ CARS = {
         "RBYYYYBR",
         ".BBBBBB.",
     ],
+    "boom1": [                  # a car crashed: a burst, two frames
+        "..Y..Y..",
+        ".YRYYRY.",
+        "..RYYR..",
+        "YYRRRRYY",
+        "..RYYR..",
+        ".YRYYRY.",
+        "..Y..Y..",
+    ],
+    "boom2": [
+        "Y..R...Y",
+        ".R.YY.R.",
+        "..YRRY..",
+        "RYR..RYR",
+        "..YRRY..",
+        ".R.YY.R.",
+        "Y..R...Y",
+    ],
 }
 # the player's car in the air (a jump): bigger, two sizes; each art row
 # still two lines

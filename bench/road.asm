@@ -467,6 +467,10 @@ T_HEAVY         equ     2
 ST_WAIT         equ     0
 ST_LIVE         equ     1
 ST_GONE         equ     2
+ST_BOOM         equ     3               ; (an enemy bursting)
+BOOM_T          equ     24              ; updates a car bursts
+PL_GONE_T       equ     45              ; ... the player's car's gone (the
+                                        ; ... burst, then nothing)
 CAR_TOP         equ     24              ; the player's highest (top line)
 CAR_DX          equ     2               ; his pixels an update across,
 CAR_DY          equ     3               ; ... scanlines up and down
@@ -556,6 +560,11 @@ ob_shp:         fdb     shp_player, shp_light, shp_heavy, shp_light, shp_heavy
 pl_new:         clr     pl_bt
                 clr     pl_jt
                 clr     pl_sz
+                ldaa    #W_PLAYER       ; (its shape again)
+                staa    O_W,x
+                ldd     #shp_player
+                std     O_SHP,x
+                jsr     buf_clear
                 ldaa    #(PF_BYTES*4-W_PLAYER)/2
                 clrb
                 std     O_X,x
@@ -570,6 +579,93 @@ pl_new:         clr     pl_bt
                 staa    O_SAFE,x
                 ldaa    #$FF
                 staa    O_VIS,x
+                rts
+
+; en_shape: X = an enemy: its width and shape (by its number) again
+en_shape:       ldab    O_IX,x
+                aslb
+                pshx
+                ldx     #ob_kind
+                abx
+                ldaa    1,x
+                pulx
+                staa    O_W,x
+                pshx
+                ldx     #ob_shp
+                abx
+                ldd     0,x
+                pulx
+                std     O_SHP,x
+                jmp     buf_clear
+
+; en_boom: X = an enemy destroyed: it bursts (BOOM_T), then it's gone
+en_boom:        jsr     boom
+                ldaa    #ST_BOOM
+                staa    O_ST,x
+                ldaa    #BOOM_T
+                staa    O_T,x
+                pshx
+                ldx     #snd_boom
+                ldaa    #2
+                jsr     snd_play
+                pulx
+                rts
+
+; boom: X = a car: a burst where it was (centered), still
+boom:           ldaa    O_W,x
+                lsra
+                adda    O_X,x
+                suba    #W_BOOM1/2
+                bpl     bm_f1
+                clra
+bm_f1:          cmpa    #X_MAX
+                bls     bm_f2
+                ldaa    #X_MAX
+bm_f2:          clrb
+                std     O_X,x
+                ldaa    #W_BOOM1
+                staa    O_W,x
+                ldd     #shp_boom1
+                std     O_SHP,x
+                ldd     #0
+                std     O_VX,x
+                std     O_VY,x
+                ldaa    #$FF
+                staa    O_VIS,x
+                jmp     buf_clear
+
+; boom_step: X = a burst: down with the road (to the bottom), its
+; other frame every 4 updates
+boom_step:      ldaa    O_Y,x
+                adda    rd_spd
+                cmpa    #Y_MAX          ; (at the bottom: it stays there)
+                bls     bs_f1
+                ldaa    #Y_MAX
+bs_f1:          staa    O_Y,x
+                ldaa    O_T,x
+                anda    #3
+                bne     bs_r
+                ldd     O_SHP,x
+                subd    #shp_boom1
+                beq     bs_f2
+                ldd     #shp_boom1
+                bra     bs_f3
+bs_f2:          ldd     #shp_boom2
+bs_f3:          std     O_SHP,x
+                jmp     buf_clear
+bs_r:           rts
+
+; buf_clear: X = a car: its buffers emptied (a new shape); X kept
+buf_clear:      pshx
+                ldx     O_BUF,x
+                ldaa    #$FF
+                staa    0,x
+                staa    BUF_SLOT,x
+                staa    2*BUF_SLOT,x
+                ldab    #3*BUF_SLOT
+                abx
+                staa    0,x
+                pulx
                 rts
 
 ; rnd2: A = a random byte (the drivers' own: the road's layout stays)
@@ -756,11 +852,7 @@ la_f1:          cmpa    cx_o
 la_f2:          cmpa    #CAR_H
                 bcc     la_nx
                 jsr     credit
-                ldaa    #ST_GONE        ; (smashed)
-                staa    O_ST,x
-                clr     O_VIS,x
-                ldaa    #EN_WAIT*2
-                staa    O_T,x
+                jsr     en_boom         ; (smashed)
 la_nx:          ldab    #OB_SIZE
                 abx
                 cpx     #objs_end
@@ -836,7 +928,18 @@ em_b1:          stx     ob_p
                 ldaa    O_ST,x
                 cmpa    #ST_LIVE
                 beq     em_live
-                dec     O_T,x           ; waiting, gone: its time
+                cmpa    #ST_BOOM
+                bne     em_w
+                jsr     boom_step       ; bursting: on with the road, then
+                dec     O_T,x           ; ... gone a while
+                bne     em_nx
+                ldaa    #ST_GONE
+                staa    O_ST,x
+                clr     O_VIS,x
+                ldaa    #EN_WAIT*2
+                staa    O_T,x
+                bra     em_nx
+em_w:           dec     O_T,x           ; waiting, gone: its time
                 bne     em_nx
                 jsr     en_enter
                 bra     em_nx
@@ -912,7 +1015,8 @@ ee_n1:          ldab    #OB_SIZE
                 ldaa    #$FF
                 staa    O_VIS,x
                 clr     O_HIT,x
-                rts
+                                        ; (its own shape again)
+                jmp     en_shape
 ee_r2:          ldx     ob_q
 ee_r:           rts
 
@@ -1568,9 +1672,16 @@ crashes:        ldx     #objs
                 ldaa    O_ST,x
                 cmpa    #ST_GONE
                 bne     cr_f1
-                dec     O_T,x
-                bne     cr_en
+                dec     O_T,x           ; (crashed: the burst, then gone,
+                bne     cr_f0           ; ... then the next car)
                 jsr     player_lost
+                bra     cr_en
+cr_f0:          ldaa    O_T,x
+                cmpa    #PL_GONE_T-BOOM_T
+                bcs     cr_f0a
+                jsr     boom_step
+                bra     cr_en
+cr_f0a:         clr     O_VIS,x
                 bra     cr_en
 cr_f1:          tst     O_SAFE,x
                 bne     cr_en
@@ -1582,9 +1693,12 @@ cr_f1:          tst     O_SAFE,x
                 beq     cr_en
                 ldaa    #ST_GONE
                 staa    O_ST,x
-                clr     O_VIS,x
-                ldaa    #30
+                ldaa    #PL_GONE_T
                 staa    O_T,x
+                jsr     boom
+                ldx     #snd_crash
+                ldaa    #4
+                jsr     snd_play
                 ldaa    #COLOR_BYTE(CG_RED)
                 staa    txt_col
                 jsr     msg_clear
@@ -1602,11 +1716,7 @@ cr_b1:          ldaa    O_ST,x
                 tst     O_PT,x          ; (the player's doing: his)
                 beq     cr_f2
                 jsr     credit
-cr_f2:          ldaa    #ST_GONE        ; (gone: another in a while)
-                staa    O_ST,x
-                clr     O_VIS,x
-                ldaa    #EN_WAIT*2
-                staa    O_T,x
+cr_f2:          jsr     en_boom         ; (a burst; another in a while)
 cr_n1:          ldab    #OB_SIZE
                 abx
                 cpx     #objs_end
@@ -3609,6 +3719,12 @@ snd_fill:       BEEP    6,1500
                 BEEP    6,1190
                 BEEP    6,1000
                 BEEP    12,890
+                fcb     0
+snd_crash:      fcb     14,SND_NOISE    ; (the player's car: a long burst)
+                fdb     900,30
+                fcb     0
+snd_boom:       fcb     7,SND_NOISE     ; (an enemy's)
+                fdb     700,40
                 fcb     0
 snd_tick:       BEEP    1,700
                 fcb     0
