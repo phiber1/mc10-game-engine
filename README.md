@@ -20,6 +20,11 @@ with Tandy's 16K pack, grew out of the split-screen demo
 (`bench/split.asm`): the VDG's mode changed by the timer, mid-picture.
 It lives in [proj-zorp](https://github.com/phiber1/proj-zorp).
 
+**BUMPER JUMPER**, a car game for the 8K mod and the MCX32-SD, grew out
+of a road-scrolling demo: a CG6 road redrawn only where it changes, at
+30 updates a second.  It lives in
+[proj-bumper](https://github.com/phiber1/proj-bumper).
+
 ## Building
 
 Needs [ASL](http://john.ccac.rwth-aachen.de:8000/as/) (`asl`), a C
