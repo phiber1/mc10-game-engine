@@ -66,6 +66,8 @@ BIG_RL          equ     12              ; ... tool's R_MED, R_LARGE)
 YOFF            equ     16              ; cars' y: their top line + YOFF
 LINES           equ     192
 MAXSPD          equ     6
+GEN_AHEAD       equ     240             ; rows made ahead of the view's bottom
+                                        ; ... (the ring: 256, less MAXSPD)
 ROAD_SPD        equ     4               ; the road's speed (lines an update)
 DASH_LEN        equ     16              ; the dashes' length (a power of 2)
 B               equ     $AA             ; four pixels of each: blue,
@@ -171,6 +173,16 @@ b2_n            rmb     1
 sq_st           rmb     1               ; the season's end (SQ_*), its
 sq_t            rmb     1               ; ... time, cars left to count
 sq_k            rmb     1
+wr_on           rmb     1               ; warn: out ahead ($FF), the sign
+wr_shown        rmb     1               ; ... as drawn, his byte, row,
+wr_b            rmb     1
+wr_t            rmb     1
+wr_row          rmb     2
+wr_q            rmb     1
+wr_best         rmb     1               ; ... the nearest out: rows on, its
+wr_cand         rmb     2               ; ... row; the last beeped for
+wr_hit          rmb     2
+wr_last         rmb     2
 pump_row        rmb     2               ; the pump's first row (0: none)
 en_kills        rmb     1               ; enemies destroyed this season
 pl_jt           rmb     1               ; the jump: updates left (0: down)
@@ -317,6 +329,7 @@ lp_f1a:         jsr     snd_frame       ; (the sound: stepped each update)
                 jsr     paint_all
                 jsr     crashes
                 jsr     sequence        ; (the season's end, the game's)
+                jsr     warn            ; (the road out ahead)
                 jsr     gm_frame        ; (the status column)
                 if      DEBUG
                 ldd     FRC             ; (its cost, to the debug log)
@@ -3479,6 +3492,151 @@ mc_b1:          ldaa    #$AA
                 bne     mc_b1
                 rts
 
+; warn: the road the player's on out ahead (water under him within
+; WARN_ROWS, two seconds: a section starting there, from the boundary
+; queue): three quick beeps (once a section), and the sign flashing in
+; the column while it is
+WARN_ROWS       equ     240
+warn:           ldaa    rd_next         ; (looked at every second update)
+                anda    #2
+                beq     wr_s0
+                clr     wr_on
+                ldx     #objs
+                ldaa    O_ST,x
+                cmpa    #ST_LIVE
+                bne     wr_s0
+                tst     sq_st
+                beq     wr_go
+wr_s0:          jmp     wr_sign
+wr_go:
+                ldaa    O_W,x           ; (his byte, his row: his middle)
+                lsra
+                adda    O_X,x
+                lsra
+                lsra
+                staa    wr_b
+                ldab    O_Y,x
+                subb    #YOFF-CAR_H/2
+                stab    wr_t
+                ldd     rd_base
+                addd    #LINES-1
+                subb    wr_t
+                sbca    #0
+                std     wr_row
+                ldaa    #$FF            ; (the nearest out: none yet)
+                staa    wr_best
+                clr     wr_q
+wr_b1:          ldab    wr_q            ; each boundary ahead in reach
+                ldx     #bq
+                abx
+                ldd     0,x
+                subd    wr_row
+                bls     wr_nx           ; (behind him)
+                tsta
+                bne     wr_nx
+                cmpb    #WARN_ROWS
+                bhi     wr_nx
+                stab    wr_t
+                ldd     0,x             ; (its pattern: water under him?)
+                std     wr_cand
+                jsr     ring_at
+                ldab    0,x
+                ldaa    #PF_BYTES
+                mul
+                addd    #pat_all
+                addb    wr_b
+                adca    #0
+                std     cg_t
+                ldx     cg_t
+                ldaa    0,x
+                cmpa    #B
+                bne     wr_nx
+                ldaa    wr_t            ; (out: the nearest kept)
+                cmpa    wr_best
+                bcc     wr_nx
+                staa    wr_best
+                ldd     wr_cand
+                std     wr_hit
+wr_nx:          ldab    wr_q
+                addb    #2
+                stab    wr_q
+                cmpb    #BQ_LEN*2
+                bne     wr_b1
+                ldaa    wr_best         ; (any?)
+                cmpa    #$FF
+                beq     wr_sign
+                com     wr_on
+                ldd     wr_hit          ; (a new one: the beeps)
+                subd    wr_last
+                beq     wr_sign
+                ldd     wr_hit
+                std     wr_last
+                ldx     #snd_warn
+                ldaa    #3
+                jsr     snd_play
+wr_sign:        clrb                    ; the sign: shown (flashing) or not
+                tst     wr_on
+                beq     ws_f1
+                ldab    rd_next
+                andb    #8
+ws_f1:          cmpb    wr_shown
+                beq     ws_r
+                stab    wr_shown
+                ldx     #TXT_AT(100,PF_BYTES+2)
+                stx     b2_x
+                ldx     #sign
+                stx     b2_p
+                ldaa    #24
+                staa    as_h
+ws_b1:          ldx     b2_p
+                ldaa    0,x
+                ldab    1,x
+                std     cg_v
+                ldaa    2,x
+                tst     wr_shown
+                bne     ws_f2
+                ldd     #$AAAA          ; (hidden: the column's blue)
+                std     cg_v
+                ldaa    #$AA
+ws_f2:          ldx     b2_x
+                staa    2,x
+                ldd     cg_v
+                std     0,x
+                ldab    #ROW_BYTES
+                abx
+                stx     b2_x
+                ldaa    as_h            ; (each art row two lines: on after
+                lsra                    ; ... the second)
+                bcc     ws_f3
+                ldd     b2_p
+                addd    #3
+                std     b2_p
+ws_f3:          dec     as_h
+                bne     ws_b1
+ws_r:           rts
+; the sign: an exclamation point outlined in yellow (12 rows, 3 bytes)
+sign:
+                fcb     $AA,$55,$AA
+                fcb     $A9,$AA,$6A
+                fcb     $A9,$AA,$6A
+                fcb     $A9,$AA,$6A
+                fcb     $A9,$AA,$6A
+                fcb     $AA,$69,$AA
+                fcb     $AA,$69,$AA
+                fcb     $AA,$96,$AA
+                fcb     $AA,$AA,$AA
+                fcb     $AA,$55,$AA
+                fcb     $AA,$69,$AA
+                fcb     $AA,$55,$AA
+snd_warn:       BEEP    1,420           ; (three quick high beeps)
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,420
+                fcb     1,SND_REST
+                fdb     FRAME_CYCLES,0
+                BEEP    1,420
+                fcb     0
+
 ; credit: X = an enemy destroyed by the player: 100, counted
 credit:         inc     en_kills
                 pshx
@@ -3740,12 +3898,7 @@ snd_extra:      BEEP    3,1000
 ; shown
 set_spd:
                 staa    rd_spd
-                ldaa    #COLOR_BYTE(CG_YELLOW)
-                staa    txt_col
-                ldaa    rd_spd
-                adda    #'0'
-                ldx     #TXT_AT(108,PF_BYTES+3)
-                jmp     txt_char
+                rts
 
 ; ring_at: X = row D's byte in the ring
 ring_at:
@@ -3758,8 +3911,8 @@ ring_at:
 
 ; gen_ahead: make rows up to rd_base + LINES - 1 (the screen's top)
 gen_ahead:
-ga_b1:          ldd     rd_base
-                addd    #LINES-1
+ga_b1:          ldd     rd_base         ; (GEN_AHEAD rows on: the warning
+                addd    #GEN_AHEAD      ; ... looks that far)
                 subd    rd_gen
                 beq     ga_r
                 bmi     ga_r
@@ -3813,7 +3966,7 @@ gr_r:           rts
 ;          followed by a hazard (14 rows): a broken stretch, some paths
 ;          out; every fourth a chasm across them all (12 rows)
 ;   then   the wide road to the season's end, 320 rows
-NARROW          equ     16              ; the narrow paths' stretches
+NARROW          equ     12              ; the narrow paths' stretches
 NP_END          equ     2*NARROW+1      ; the end's phases: the wide road,
                                         ; ... the pump's 7 sections, the
                                         ; ... wide road again
@@ -3849,22 +4002,35 @@ ns_f1:          tsta
                 ldaa    #P_WIDE
                 staa    rd_sec
                 rts
-ns_narrow:      bita    #1              ; the paths: a stretch, or after one
-                bne     ns_paths        ; ... a hazard
-                bita    #6              ; (every fourth hazard: the chasm)
+ns_narrow:      bita    #1              ; the paths: a stretch, then (3 in 8
+                bne     ns_paths        ; ... times) a hazard, else more
+                jsr     rnd             ; ... paths
+                andb    #7
+                cmpb    #3
+                bcs     ns_hz
+                jsr     rnd             ; (more paths: 48-111 rows)
+                andb    #63
+                addb    #48
+                ldaa    #P_PATHS
+                bra     ns_set
+ns_hz:          jsr     rnd             ; (a hazard: 1 in 4 the chasm)
+                andb    #3
                 bne     ns_brk
                 ldaa    #P_CHASM
                 ldab    #12
                 bra     ns_set
 ns_brk:         jsr     rnd             ; (which paths are out: one of the
-                andb    #3              ; ... broken patterns)
+                andb    #3              ; ... broken patterns; 12-27 rows)
                 addb    #P_BROKEN
-                tba
-                ldab    #14
+                pshb
+                jsr     rnd
+                andb    #15
+                addb    #12
+                pula
                 bra     ns_set
-ns_paths:       jsr     rnd             ; (96-223 rows)
+ns_paths:       jsr     rnd             ; (64-191 rows)
                 andb    #127
-                addb    #96
+                addb    #64
                 ldaa    #P_PATHS
                 bra     ns_set
 ns_end:         ldaa    #P_END          ; (the end's wide road: 240 rows)
@@ -4145,14 +4311,7 @@ si_b1:          ldaa    #$6A            ; (yellow, blue, blue, blue)
                 pulb
                 decb
                 bne     si_b1
-                ldaa    #COLOR_BYTE(CG_YELLOW)
-                staa    txt_col
-                ldx     #TXT_AT(100,PF_BYTES+2)
-                ldd     #s_spd
-                jmp     txt_str
-
-s_spd:          fcc     "SPD"
-                fcb     0
+                rts
 
 ; the line patterns (24 bytes each) and their dash columns (two bytes:
 ; $FF none)
