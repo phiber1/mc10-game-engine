@@ -51,7 +51,7 @@
 ; low), the lines rebuilt by comp.
 
 #define GFX_MODE GFX_CG6
-#define GFX_BG CG_BLUE
+#define GFX_BG CG_YELLOW
 #include "layout.inc"
 
 PF_BYTES        equ     24              ; the playfield: 96 pixels across
@@ -74,6 +74,9 @@ B               equ     $AA             ; four pixels of each: blue,
 G               equ     $00             ; ... green,
 EL              equ     $A9             ; the wide road's edges: a line of
 ER              equ     $6A             ; ... yellow next to the green
+ST_INK          equ     COLOR_BYTE(CG_RED)      ; the status column: text
+ST_ALERT        equ     COLOR_BYTE(CG_BLUE)     ; ... alerts (CRASH ...)
+ST_BG           equ     COLOR_BYTE(CG_YELLOW)   ; ... its color (GFX_BG)
 DASH            equ     $14             ; ... a dash (green, yellow, yellow,
                                         ; ... green)
 
@@ -170,6 +173,7 @@ gm_high         rmb     3               ; ... the next extra car's score
 gm_next         rmb     3
 gm_res          rmb     1               ; ... cars in reserve
 gm_season       rmb     1               ; ... the season (from 0)
+gm_lost         rmb     1               ; ... the last car crashed
 gm_died         rmb     1               ; ... a crash this season
 gm_dirty        rmb     1               ; ... the score to redraw, the
 gm_rdirty       rmb     1               ; ... reserve
@@ -267,6 +271,7 @@ pl_jy           rmb     2
 bo_w            rmb     1
 bo_m            rmb     2
 kk_o            rmb     1
+w_ice           rmb     1               ; winter: the ice ($01)
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
 objs_end
@@ -1454,7 +1459,26 @@ cl_n1:          ldx     ob_p
                 abx
                 cpx     #objs_end
                 bne     cl_b1
-                rts
+                ldx     #objs           ; the player's pairs again (an
+                ldaa    O_ST,x          ; ... enemy pushed back onto him by
+                cmpa    #ST_LIVE        ; ... another after his bump)
+                bne     cl_r
+                tst     pl_jt
+                bne     cl_r
+                stx     ob_p
+                stx     ob_q
+cl_b3:          ldx     ob_q
+                ldab    #OB_SIZE
+                abx
+                cpx     #objs_end
+                beq     cl_r
+                stx     ob_q
+                ldaa    O_ST,x
+                cmpa    #ST_LIVE
+                bne     cl_b3
+                jsr     bump
+                bra     cl_b3
+cl_r:           rts
 
 ; bump: cars ob_p (i) and ob_q (j)
 bump:           ldaa    O_Y,x           ; (X = j: far apart up and down:
@@ -1676,6 +1700,7 @@ kick_y:         stab    kk_o
                 ldx     #kick_t
                 abx
                 ldd     0,x
+                jsr     icy
                 std     bo_m
                 pulx
                 ldab    kk_o
@@ -1699,8 +1724,19 @@ bounce:         std     fm_p
                 ldaa    #BOUNCE_T
                 staa    pl_bt
                 ldd     #BOUNCE
+                jsr     icy
                 std     bo_m
                 ldd     fm_p
+; icy: D a quarter more in winter (the ice)
+icy:            tst     w_ice
+                beq     icy_r
+                std     fm_h
+                lsra
+                rorb
+                lsra
+                rorb
+                addd    fm_h
+icy_r:          rts
 ; at_least_dir: D = a speed (signed 8.8): at least bo_m the way bo_w
 ; ($00 minus, $FF plus)
 at_least_dir:   tst     bo_w
@@ -1778,7 +1814,15 @@ cx_share:       staa    fm_f
                 rola
                 aslb
                 rola
-                rts
+                tst     w_ice           ; (winter: a quarter more: the ice)
+                beq     cs_r
+                std     fm_p
+                lsra
+                rorb
+                lsra
+                rorb
+                addd    fm_p
+cs_r:           rts
 
 ; ---- crashes
 ; crashes: blue under a car's body (the paint's test): the player's gone
@@ -1810,14 +1854,18 @@ cr_f1:          tst     O_SAFE,x
                 staa    O_ST,x
                 ldaa    #PL_GONE_T
                 staa    O_T,x
+                tst     gm_res          ; (the last car: no more points)
+                bne     cr_f1b
+                inc     gm_lost
+cr_f1b:
                 jsr     boom
                 ldx     #snd_crash
                 ldaa    #4
                 jsr     snd_play
-                ldaa    #COLOR_BYTE(CG_RED)
+                ldaa    #ST_ALERT
                 staa    txt_col
                 jsr     msg_clear
-                ldaa    #COLOR_BYTE(CG_RED)
+                ldaa    #ST_ALERT
                 staa    txt_col
                 ldx     #TXT_AT(130,PF_BYTES+1)
                 ldd     #s_crash
@@ -3385,7 +3433,8 @@ SQ_OVER         equ     5               ; ... game over,
 SQ_LEAVE        equ     6               ; ... driven back to the middle
 
 ; gm_new: a new game
-gm_new:         ldd     #0
+gm_new:         clr     gm_lost
+                ldd     #0
                 std     gm_score
                 staa    gm_score+2
                 std     gm_next
@@ -3407,7 +3456,10 @@ gm_new:         ldd     #0
 
 ; add_score: D = points (4 BCD digits) added; the high score, an extra
 ; car each 5,000 (uses A, B)
-add_score:      staa    as_h
+add_score:      tst     gm_lost         ; (the last car crashed: no more)
+                beq     as_go
+                rts
+as_go:          staa    as_h
                 tba
                 adda    gm_score+2
                 daa
@@ -3466,7 +3518,7 @@ as_r:           rts
 gm_frame:       tst     gm_dirty
                 beq     gf_f1
                 clr     gm_dirty
-                ldaa    #COLOR_BYTE(CG_YELLOW)
+                ldaa    #ST_INK
                 staa    txt_col
                 ldx     #TXT_AT(12,PF_BYTES+1)
                 ldd     #gm_score
@@ -3525,7 +3577,7 @@ rd_f1:          ldx     b2_x
                 abx
                 dec     as_h
                 bne     rd_b1
-                ldaa    #COLOR_BYTE(CG_YELLOW)
+                ldaa    #ST_INK
                 staa    txt_col
                 ldab    gm_res          ; (to BCD: 2 digits)
                 clra
@@ -3547,10 +3599,10 @@ rd_f3:          aba
                 anda    #15
                 adda    #'0'
                 jmp     txt_char
-mini_car:       fcb     $BE,$D7,$FF,$FF,$D7,$BE
+mini_car:       fcb     $7D,$EB,$FF,$FF,$EB,$7D
 
 ; gm_status: the column's labels and numbers
-gm_status:      ldaa    #COLOR_BYTE(CG_YELLOW)
+gm_status:      ldaa    #ST_INK
                 staa    txt_col
                 ldx     #TXT_AT(4,PF_BYTES+2)
                 ldd     #s_score
@@ -3579,7 +3631,17 @@ season_draw:    sei                     ; (the sound's interrupt writes the
 sd_f0:          staa    vdg_shadow
                 staa    VDG
                 cli
-                ldaa    #COLOR_BYTE(CG_YELLOW)
+                andb    #1
+                stab    w_ice
+                ldaa    #ST_INK
+                staa    txt_col
+                ldx     #TXT_AT(94,PF_BYTES+1)
+                ldd     #s_summer
+                tst     w_ice
+                beq     sd_f0a
+                ldd     #s_winter
+sd_f0a:         jsr     txt_str
+                ldaa    #ST_INK
                 staa    txt_col
                 ldab    gm_season
                 incb
@@ -3608,11 +3670,15 @@ s_high:         fcc     "HIGH"
                 fcb     0
 s_season:       fcc     "SEASON"
                 fcb     0
+s_summer:       fcc     "SUMMER"
+                fcb     0
+s_winter:       fcc     "WINTER"
+                fcb     0
 
 ; msg_clear: the column's message place (lines 128-191) blank
 msg_clear:      ldx     #TXT_AT(128,PF_BYTES+1)
                 ldab    #64
-mc_b1:          ldaa    #$AA
+mc_b1:          ldaa    #ST_BG
                 staa    0,x
                 staa    1,x
                 staa    2,x
@@ -3731,9 +3797,9 @@ ws_b1:          ldx     b2_p
                 ldaa    2,x
                 tst     wr_shown
                 bne     ws_f2
-                ldd     #$AAAA          ; (hidden: the column's blue)
+                ldd     #ST_BG*257      ; (hidden: the column's color)
                 std     cg_v
-                ldaa    #$AA
+                ldaa    #ST_BG
 ws_f2:          ldx     b2_x
                 staa    2,x
                 ldd     cg_v
@@ -3752,18 +3818,18 @@ ws_f3:          dec     as_h
 ws_r:           rts
 ; the sign: an exclamation point outlined in yellow (12 rows, 3 bytes)
 sign:
-                fcb     $AA,$55,$AA
-                fcb     $A9,$AA,$6A
-                fcb     $A9,$AA,$6A
-                fcb     $A9,$AA,$6A
-                fcb     $A9,$AA,$6A
-                fcb     $AA,$69,$AA
-                fcb     $AA,$69,$AA
-                fcb     $AA,$96,$AA
-                fcb     $AA,$AA,$AA
-                fcb     $AA,$55,$AA
-                fcb     $AA,$69,$AA
-                fcb     $AA,$55,$AA
+                fcb     $55,$FF,$55
+                fcb     $57,$AA,$D5
+                fcb     $57,$AA,$D5
+                fcb     $57,$AA,$D5
+                fcb     $57,$AA,$D5
+                fcb     $55,$EB,$55
+                fcb     $55,$EB,$55
+                fcb     $55,$7D,$55
+                fcb     $55,$55,$55
+                fcb     $55,$FF,$55
+                fcb     $55,$EB,$55
+                fcb     $55,$FF,$55
 snd_warn:       BEEP    1,420           ; (three quick high beeps)
                 fcb     1,SND_REST
                 fdb     FRAME_CYCLES,0
@@ -3795,7 +3861,7 @@ player_lost:    ldaa    #1
 pll_over:       ldaa    #SQ_OVER
                 staa    sq_st
                 jsr     msg_clear
-                ldaa    #COLOR_BYTE(CG_RED)
+                ldaa    #ST_ALERT
                 staa    txt_col
                 ldx     #TXT_AT(140,PF_BYTES+2)
                 ldd     #s_game
@@ -3857,7 +3923,7 @@ sq_f0b:         ldx     #objs           ; (and the car there?)
                 staa    sq_st
                 clr     sq_t
                 jsr     msg_clear
-                ldaa    #COLOR_BYTE(CG_YELLOW)
+                ldaa    #ST_INK
                 staa    txt_col
                 ldx     #TXT_AT(130,PF_BYTES+2)
                 ldd     #s_fuel
@@ -3879,7 +3945,7 @@ sq_fill:        inc     sq_t            ; filling: the gauge, a byte every
                 addb    #PF_BYTES+1
                 ldx     #TXT_AT(138,0)
                 abx
-                ldaa    #COLOR_BYTE(CG_RED)
+                ldaa    #ST_ALERT
                 ldab    #5
 sq_b1:          staa    0,x
                 pshb
@@ -3894,7 +3960,7 @@ sq_f1a:         ldaa    #SQ_BONUS       ; (full: the bonus)
                 ldaa    en_kills
                 staa    sq_k
                 clr     sq_t
-                ldaa    #COLOR_BYTE(CG_YELLOW)
+                ldaa    #ST_INK
                 staa    txt_col
                 ldx     #TXT_AT(152,PF_BYTES+2)
                 ldd     #s_bonus
@@ -3923,7 +3989,7 @@ sq_f2b:         aba
                 ldx     #snd_tick
                 ldaa    #2
                 jsr     snd_play
-sq_cars:        ldaa    #COLOR_BYTE(CG_YELLOW)
+sq_cars:        ldaa    #ST_INK
                 staa    txt_col
                 ldx     #TXT_AT(162,PF_BYTES+1)
                 ldd     #s_cars
@@ -3960,7 +4026,7 @@ sq_f2a:         ldaa    #SQ_DONE        ; (counted: and the secret?)
                 bne     sq_r2
                 ldd     #SECRET_BONUS
                 jsr     add_score
-                ldaa    #COLOR_BYTE(CG_RED)
+                ldaa    #ST_ALERT
                 staa    txt_col
                 ldx     #TXT_AT(174,PF_BYTES+1)
                 ldd     #s_secret
@@ -4173,7 +4239,26 @@ ns_narrow:      com     nr_tog
                 tab
                 ldaa    #P_PATHS
                 bra     ns_nset
-ns_brk:         jsr     rnd             ; (a break: which)
+ns_brk:         jsr     rnd             ; (a break: 1 in 4 a dead end: one
+                andb    #3              ; ... path out too long to jump: 200-
+                bne     ns_brk1         ; ...263 rows)
+                jsr     rnd
+                andb    #3
+                cmpb    #3
+                bne     ns_de
+                clrb
+ns_de:          addb    #P_BROKEN       ; (its length: 16 bits)
+                stab    rd_sec
+                jsr     rnd
+                andb    #63
+                clra
+                addd    #200
+                std     rd_left
+                ldd     nr_left
+                subd    rd_left
+                std     nr_left
+                rts
+ns_brk1:        jsr     rnd             ; (else which)
                 andb    #15
                 beq     ns_ch           ; (1 in 16: the chasm)
                 cmpb    #4
@@ -4585,7 +4670,7 @@ da_b1:          ldaa    0,x
 status_init:
                 ldx     #SCREEN+PF_BYTES
                 ldab    #LINES
-si_b1:          ldaa    #$6A            ; (yellow, blue, blue, blue)
+si_b1:          ldaa    #ST_BG          ; (the column's color)
                 staa    0,x
                 pshb
                 ldab    #ROW_BYTES
