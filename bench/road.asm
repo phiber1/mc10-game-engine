@@ -1139,8 +1139,7 @@ ee_f0a:         clrb
                 std     O_Y,x
                 ldd     #0
                 std     O_VX,x
-                ldd     #$0380          ; (coming down into view: quickly,
-                                        ; ... its part-hidden draw is slow)
+                ldd     #$0200          ; (coming down into view)
                 std     O_VY,x
                 clr     O_IN,x
                 clr     O_LG,x
@@ -1484,7 +1483,7 @@ sy_r:           rts
 ; each type: acceleration across (/256 px), most speed across (px),
 ; then the same up and down
 drive_k:        fcb     0,0,0,0                 ; (an enemy steers every
-                fcb     $40,1, $50,2            ; ... second update: twice
+                fcb     $40,1, $30,1            ; ... second update: twice
                 fcb     $20,1, $30,1            ; ... the acceleration)
                 fcb     $18,2, $20,2            ; dropper (every update)
                 fcb     0,0,0,0                 ; (mine)
@@ -1671,13 +1670,16 @@ dd_f3:          cmpa    #80-W_DROPPER
                 bls     dd_f4
                 ldaa    #80-W_DROPPER
 dd_f4:          jsr     steer_x
-                ldaa    objs+O_Y        ; (ahead of him, not far)
-                suba    #40
+                ldaa    objs+O_Y        ; (ahead of him, not far; but in the
+                suba    #40             ; ... screen's top third)
                 bcs     dd_f5
                 cmpa    #YOFF
                 bcc     dd_f6
 dd_f5:          ldaa    #YOFF
-dd_f6:          jsr     steer_y
+dd_f6:          cmpa    #YOFF+LINES/3-CAR_H
+                bls     dd_f7
+                ldaa    #YOFF+LINES/3-CAR_H
+dd_f7:          jsr     steer_y
                 tst     O_IN,x          ; (on the screen: dropping)
                 beq     dd_mv
                 dec     O_LT,x
@@ -3681,14 +3683,17 @@ ct_f1:          stab    cf_k2
                 abx
                 cmpa    0,x
                 bne     ct_no
-                ldab    cf_pb           ; (dashless?)
-                aslb
+                ldab    cf_pb           ; (dashless, or its dash not among the
+                aslb                    ; ... car's bytes?)
                 ldx     #pat_dash
                 abx
                 ldaa    0,x
                 cmpa    #$FF
-                bne     ct_no
-                clc
+                beq     ct_ok
+                suba    cp_nc
+                cmpa    cp_nnb
+                bcs     ct_no
+ct_ok:          clc
                 rts
 ct_no:          clr     cf_k2
                 sec
@@ -5160,17 +5165,13 @@ dash_prot:      clr     pr_n
                 staa    pr_lo
                 clr     pr_hi
                 clr     vl_k
-dp_b1:          ldab    vl_k            ; (the player's car only: the
-                cmpb    #1              ; ... others' brief marks don't show
-                bcc     dp_r            ; ... so; it's the first, if drawn)
+dp_b1:          ldab    vl_k
                 cmpb    vl_n
                 bcc     dp_r
                 aslb
                 ldx     #vl
                 abx
                 ldx     0,x
-                tst     O_IX,x
-                bne     dp_r
                 tst     O_ON,x
                 beq     dp_nx
                 ldaa    O_OX,x
