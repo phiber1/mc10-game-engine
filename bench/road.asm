@@ -1507,7 +1507,8 @@ sy_r:           rts
 ; then the same up and down
 drive_k:        fcb     0,0,0,0                 ; (an enemy steers every
                 fcb     $40,1, $30,1            ; ... second update: twice
-                fcb     $20,1, $30,1            ; ... the acceleration)
+                fcb     $20,1, $C0,2            ; ... the acceleration; the heavy
+                                        ; ... fades fast: a strong pull)
                 fcb     $18,2, $20,2            ; dropper (every update)
                 fcb     0,0,0,0                 ; (mine)
 drive_l:        fcb     0,0,0,0                 ; ... lunging: harder
@@ -4115,7 +4116,7 @@ cgs_end:        rts
 ; more every 5,000 points), the seasons, each ending at a gas pump: the
 ; road slows to a stop with the pump beside the car, the car drives over,
 ; the tank fills, and the bonus is counted (100 a car destroyed in the
-; first pair of seasons, 200 in the second pair ...; and, unannounced,
+; first season, 200 in the second ..., 500 from the fifth on; and, unannounced,
 ; 5,000 for a season with no car destroyed and no crash).
 ; Points: 10 a bump (a new one), 100 an enemy destroyed (into the bank or
 ; the water after the player hit it, or landed on).
@@ -4199,8 +4200,12 @@ as_f1:          ldaa    gm_score+2      ; (5,000 more: a car)
                 ldaa    gm_score
                 sbca    gm_next
                 bcs     as_r
+                ldaa    gm_res          ; (at most 9 in reserve)
+                cmpa    #9
+                bcc     as_f1a
                 inc     gm_res
                 inc     gm_rdirty
+as_f1a:
                 ldaa    gm_next+2
                 adda    #EXTRA_EVERY&$FF
                 daa
@@ -4287,25 +4292,14 @@ rd_f1:          ldab    #ROW_BYTES
                 bne     rd_b1
                 ldaa    #ST_INK
                 staa    txt_col
-                ldab    gm_res          ; (to BCD: 2 digits)
-                clra
-rd_b3:          cmpb    #10
-                bcs     rd_f3
-                subb    #10
-                adda    #$10
-                bra     rd_b3
-rd_f3:          aba
-                staa    b2_n
+                ldaa    gm_res          ; (one digit: at most 9)
+                cmpa    #9
+                bls     rd_f3
+                ldaa    #9
+rd_f3:          adda    #'0'
                 ldx     #TXT_AT(60,PF_BYTES+4)  ; (right of the car)
-                lsra
-                lsra
-                lsra
-                lsra
-                adda    #'0'
                 jsr     txt_char
-                ldaa    b2_n
-                anda    #15
-                adda    #'0'
+                ldaa    #' '            ; (where a second digit was)
                 jmp     txt_char
 mini_car:
                 fcb     $57,$D5
@@ -4689,9 +4683,13 @@ sq_bonus:       inc     sq_t            ; counting: a car every 6 updates
                 tst     sq_k
                 beq     sq_f2a
                 dec     sq_k
-                ldab    gm_season       ; (100 a car the first pair of
-                lsrb                    ; ... seasons, 200 the second ...)
-                incb
+                ldab    gm_season       ; (100 a car the first season, 200
+                incb                    ; ... the second ...; 500 from the
+                                        ; ... fifth on)
+                cmpb    #5
+                bls     sq_f2d
+                ldab    #5
+sq_f2d:
                 clra
 sq_b2:          cmpb    #10
                 bcs     sq_f2b
@@ -4924,10 +4922,10 @@ bn_b2:          ldx     bn_g            ; (each row, two lines: what's there
 bn_r:           rts
 s_p1:           fcc     "PLAYER ONE"
                 fcb     0
-snd_ready:      BEEP    3,380           ; (beep beep: high, quick)
-                fcb     3,SND_REST
+snd_ready:      BEEP    3,1000          ; (beep beep: quick, well below the
+                fcb     3,SND_REST      ; ... warning's beeps)
                 fdb     FRAME_CYCLES,0
-                BEEP    3,380
+                BEEP    3,1000
                 fcb     0
 
 s_fuel:         fcc     "FUEL"
@@ -5100,11 +5098,7 @@ ns_narrow:      com     nr_tog
 ns_brk:         jsr     rnd             ; (a break: 1 in 4 a dead end: one
                 andb    #3              ; ... path out too long to jump: 200-
                 bne     ns_brk1         ; ...263 rows)
-                jsr     rnd
-                andb    #3
-                cmpb    #3
-                bne     ns_de
-                clrb
+                jsr     pick_path
 ns_de:          addb    #P_BROKEN       ; (its length: 16 bits)
                 stab    rd_sec
                 jsr     rnd
@@ -5147,6 +5141,20 @@ ns_nset:        staa    rd_sec          ; (A: the pattern, B: the rows: off
                 std     nr_left
                 rts
 only_t:         fcb     P_BROKEN+3, P_ONLYL, P_ONLYR
+; pick_path: B = a path for a dead end: 0 left, 1 middle, 2 right (evenly,
+; the middle a little more: 6 in 16).  The generator moved on 4 first:
+; each call only shifts it a bit, so right after "low bits 0" (a dead
+; end) the next number's low bit was always 0: never the middle
+pick_path:      jsr     rnd
+                jsr     rnd
+                jsr     rnd
+                jsr     rnd
+                andb    #15
+                ldx     #pick_t
+                abx
+                ldab    0,x
+                rts
+pick_t:         fcb     0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,1
 ns_end:         ldaa    #P_END          ; (the end's wide road: 240 rows)
                 staa    rd_sec
                 ldd     #240
