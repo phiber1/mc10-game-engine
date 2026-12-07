@@ -312,6 +312,7 @@ hn_i2           rmb     2
 hn_a1           rmb     2
 hn_a2           rmb     2
 hn_v            rmb     1
+th_off          rmb     1               ; updates till the thump's cut
 th_t            rmb     1               ; updates till the next thump
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
@@ -1953,7 +1954,15 @@ snd_drop:       BEEP    2,2200          ; (a mine dropped: a low blip)
 collide:        tst     th_t            ; (the thump's pause)
                 beq     cl_f00
                 dec     th_t
-cl_f00:         ldx     #objs
+cl_f00:         tst     th_off          ; (the thump cut short, if it's
+                beq     cl_f01          ; ... still the sound playing: the
+                dec     th_off          ; ... sequencer's least is 66 ms)
+                bne     cl_f01
+                ldd     snd_ptr         ; (the sequencer's past its one
+                subd    #snd_thump+6    ; ... segment once it's begun)
+                bne     cl_f01
+                jsr     snd_stop
+cl_f01:         ldx     #objs
 cl_b1:          stx     ob_p
                 ldaa    O_ST,x
                 cmpa    #ST_LIVE
@@ -5142,6 +5151,8 @@ thump:          tst     th_t            ; (one thump, then none a moment:
                 bne     th_r            ; ... the gap keeps bumps in a row
                 ldaa    #8              ; ... from running into one tone)
                 staa    th_t
+                ldaa    #2              ; (and cut after one update of tone:
+                staa    th_off          ; ... it starts at the next update)
                 pshx
                 ldx     #snd_thump
                 ldaa    #1
