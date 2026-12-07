@@ -5139,8 +5139,8 @@ snd_boom:       fcb     7,SND_NOISE     ; (an enemy's)
                 fcb     0
 ; thump: a low thump (a bump), below every other sound
 thump:          tst     th_t            ; (one thump, then none a moment:
-                bne     th_r            ; ... bumps in a row made a tone)
-                ldaa    #6
+                bne     th_r            ; ... the gap keeps bumps in a row
+                ldaa    #8              ; ... from running into one tone)
                 staa    th_t
                 pshx
                 ldx     #snd_thump
@@ -5148,9 +5148,8 @@ thump:          tst     th_t            ; (one thump, then none a moment:
                 jsr     snd_play
                 pulx
 th_r:           rts
-snd_thump:      fcb     1,SND_NOISE     ; (low noise, a moment: a thump)
-                fdb     2600,0
-                fcb     0
+snd_thump:      BEEP    1,4000          ; (a low tone, 56 Hz, two updates: a
+                fcb     0               ; ... thump)
 snd_tick:       BEEP    1,700
                 fcb     0
 snd_extra:      BEEP    3,1000
