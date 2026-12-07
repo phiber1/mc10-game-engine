@@ -71,6 +71,8 @@ build:
 # the road demo's car (bench/road.asm): compiled by tools/carspr.py
 bench/road_car.inc: tools/carspr.py
 	python3 tools/carspr.py > $@
+bench/road_big.inc: tools/carspr.py
+	python3 tools/carspr.py big > $@
 
 # cpp handles #include/#define, then ASL assembles and p2bin extracts
 BENCHINC := $(wildcard bench/*.inc)

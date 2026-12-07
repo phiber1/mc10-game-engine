@@ -91,6 +91,9 @@ obuf            rmb     NOBJ*4*BUF_SLOT ; the cars' fast-paint buffers
 bigbuf_m        rmb     4*(8+8*BIG_RM)   ; the player's in the air: a shift
 bigbuf_l        rmb     4*(8+8*BIG_RL) ; ... each, the road under it (8)
                                         ; ... then its rows (off, on)
+#include "road_big.inc"
+                                        ; (the big car's stores: code, in
+                                        ; ... the low segment)
 
                 org     PROG_DP         ; (the direct page: faster)
 rd_base         rmb     2               ; the row at the screen's bottom

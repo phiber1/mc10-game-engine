@@ -30,6 +30,8 @@ shift are all mask: untouched).
             and RTS (see cs_run in road.asm)
 
     python3 tools/carspr.py > bench/road_car.inc
+    python3 tools/carspr.py big > bench/road_big.inc   (its big cars' stores:
+            road.asm puts them in the low segment)
 """
 
 CARS = {
@@ -133,6 +135,12 @@ def row_bytes(row, s, nb=NB):
 
 CAR = CARS["player"]
 if __name__ == "__main__":
+    import builtins, sys
+    _out = {"main": [], "big": []}
+    _cur = ["main"]
+
+    def print(*a):              # (two files: the big cars' stores apart)
+        _out[_cur[0]].append(" ".join(str(x) for x in a))
     print("; road_car.inc: made by tools/carspr.py: the cars' shapes (see the tool)")
     for name, art in CARS.items():
         assert len(art) == ROWS and all(len(r) == len(art[0]) for r in art)
@@ -200,6 +208,8 @@ if __name__ == "__main__":
                 print(f"                jmp     {nxt}")
             print(f"{t}_t:       fdb     " + ",".join(f"{t}_{i}" for i in range(H)))
     print("cs_tt:          fdb     " + ",".join(f"cs_{v}{n}_t" for v in ("off", "on") for n in (1, 2, 3)))
+    _cur[0] = "big"
+    print("; road_big.inc: made by tools/carspr.py big: the big cars' stores")
     # the big cars' stores: the same, from a buffer 4 bytes an art row
     # (dash off rows, then dash on), the bytes it touches (2-4); X moves
     # on 6 rows before lines 8, 14, 20 (an entry's X: so many on)
@@ -250,6 +260,9 @@ if __name__ == "__main__":
                     print(f"                jmp     {nxt}")
                 print(f"{t}_t:       fdb     " + ",".join(f"{t}_{i}" for i in range(2 * R)))
     print("bs_tt:          fdb     " + ",".join(t + "_t" for t in tabs))
+    _cur[0] = "main"
     print(f"CAR_ROWS        equ     {ROWS}")
     print(f"CAR_H           equ     {H}")
     print(f"CAR_SH          equ     {ROWS * 9}")
+    which = "big" if sys.argv[1:] == ["big"] else "main"
+    builtins.print("\n".join(_out[which]))
