@@ -183,6 +183,10 @@ wr_best         rmb     1               ; ... the nearest out: rows on, its
 wr_cand         rmb     2               ; ... row; the last beeped for
 wr_hit          rmb     2
 wr_last         rmb     2
+ee_np           rmb     1               ; en_enter: a path's middle (0: the
+ee_pat          rmb     1               ; ... open road), the pattern
+nr_left         rmb     2               ; the narrow paths' rows left, a
+nr_tog          rmb     1               ; ... stretch ($FF) or a break next
 pump_row        rmb     2               ; the pump's first row (0: none)
 en_kills        rmb     1               ; enemies destroyed this season
 pl_jt           rmb     1               ; the jump: updates left (0: down)
@@ -310,10 +314,14 @@ lp_w:           ldaa    frame_count     ; 30 frames a second: each update
                 ldd     FRC
                 std     rd_t0
                 endif
-                ldd     rd_base         ; the view climbs
-                addb    rd_spd
-                adca    #0
-                std     rd_base
+                jsr     snd_frame       ; (the sound: stepped each update)
+                jsr     pl_move         ; the cars move and bump (first:
+                jsr     en_move         ; ... so the scroll, which draws
+                jsr     collide         ; ... lines over them, and their
+                ldd     rd_base         ; ... paint come close together:
+                addb    rd_spd          ; ... less time for the beam to
+                adca    #0              ; ... see a car broken)
+                std     rd_base         ; the view climbs
                 jsr     gen_ahead
                 tst     rd_spd
                 beq     lp_f1
@@ -322,11 +330,8 @@ lp_w:           ldaa    frame_count     ; 30 frames a second: each update
 lp_f1:          ldaa    #$FF            ; (no scroll: no lines drawn)
                 staa    sc_lo
                 clr     sc_hi
-lp_f1a:         jsr     snd_frame       ; (the sound: stepped each update)
-                jsr     pl_move         ; the cars move, bump, are
-                jsr     en_move         ; ... painted, and crash on the
-                jsr     collide         ; ... water and the banks
-                jsr     paint_all
+lp_f1a:         jsr     paint_all       ; ... painted, and crash on the
+                                        ; ... water and the banks
                 jsr     crashes
                 jsr     sequence        ; (the season's end, the game's)
                 jsr     warn            ; (the road out ahead)
@@ -990,9 +995,13 @@ en_enter:       ldaa    #8
                 clrb
                 jsr     pat_line
                 ldx     ob_q
+                clr     ee_np           ; (the open road: anywhere across)
                 cmpa    #P_WIDE
-                bne     ee_r
-                ldaa    objs+O_Y
+                beq     ee_ok
+                jsr     ee_narrow       ; (the narrow paths: now and then,
+                bcc     ee_ok           ; ... one at a time, onto a path)
+                rts
+ee_ok:          ldaa    objs+O_Y
                 cmpa    #YOFF+48
                 bcs     ee_r
                 stx     ob_q            ; (none of the others near the top)
@@ -1010,10 +1019,16 @@ ee_n1:          ldab    #OB_SIZE
                 cpx     #objs_end
                 bne     ee_b1
                 ldx     ob_q
-                jsr     rnd2            ; (x: somewhere on the road: across
-                anda    #63             ; ... the wide road's green)
+                ldaa    ee_np           ; (x: a path's middle; or somewhere
+                bne     ee_f0           ; ... across the wide road's green)
+                jsr     rnd2
+                anda    #63
                 adda    #14
-                clrb
+                bra     ee_f0a
+ee_f0:          ldab    O_W,x
+                lsrb
+                sba
+ee_f0a:         clrb
                 std     O_X,x
                 ldaa    #YOFF-CAR_H+2   ; (nearly all above the top)
                 std     O_Y,x
@@ -1053,6 +1068,68 @@ ee_r:           rts
 
 ; each enemy's station: its center across from his, its top from his
 station:        fcb     -12,-2, 14,-6, 12,-40, -14,-46
+
+; ee_narrow: X = an enemy, A = the pattern at the top: carry clear if it
+; may come in on the narrow paths (a path pattern, no other enemy about,
+; 1 in 4, the path chosen open at the top): ee_np its middle (pixels)
+ee_narrow:      cmpa    #P_PATHS        ; (a path pattern: 2-6, 15, 16)
+                bcs     en_no
+                cmpa    #P_BROKEN+4
+                bcs     en_f1
+                cmpa    #P_ONLYL
+                bcs     en_no
+en_f1:          staa    ee_pat
+                stx     ob_q
+                ldx     #objs+OB_SIZE   ; (no other enemy about)
+en_b1:          cpx     ob_q
+                beq     en_n1
+                ldaa    O_ST,x
+                cmpa    #ST_WAIT
+                beq     en_n1
+                cmpa    #ST_GONE
+                bne     en_no2
+en_n1:          ldab    #OB_SIZE
+                abx
+                cpx     #objs_end
+                bne     en_b1
+                ldx     ob_q
+                jsr     rnd2            ; (1 in 4)
+                bita    #3
+                bne     en_no
+                anda    #$30            ; (a path: left, middle, right)
+                lsra
+                lsra
+                lsra
+                lsra
+                cmpa    #3
+                bcs     en_f2
+                lsra
+en_f2:          tab
+                pshx
+                ldx     #path_mid
+                abx
+                ldaa    0,x
+                staa    ee_np
+                ldab    ee_pat          ; (open there at the top?)
+                ldaa    #PF_BYTES
+                mul
+                addd    #pat_all
+                std     cg_t
+                ldab    ee_np
+                lsrb
+                lsrb
+                ldx     cg_t
+                abx
+                ldaa    0,x
+                pulx
+                cmpa    #G
+                bne     en_no
+                clc
+                rts
+en_no2:         ldx     ob_q
+en_no:          sec
+                rts
+path_mid:       fcb     16, 46, 76      ; the paths' middles (pixels)
 
 ; en_drive: X = a live enemy: steer for its place by the player (or at
 ; him, lunging), kept on the green; move; its speed fades
@@ -4016,8 +4093,8 @@ gr_r:           rts
 ;          followed by a hazard (14 rows): a broken stretch, some paths
 ;          out; every fourth a chasm across them all (12 rows)
 ;   then   the wide road to the season's end, 320 rows
-NARROW          equ     12              ; the narrow paths' stretches
-NP_END          equ     2*NARROW+1      ; the end's phases: the wide road,
+NARROW_ROWS     equ     2700            ; the narrow paths' rows (~22 s)
+NP_END          equ     1               ; the end's phases: the wide road,
                                         ; ... the pump's 7 sections, the
                                         ; ... wide road again
 next_section:
@@ -4026,12 +4103,20 @@ next_section:
                 bls     ns_f0
                 clr     rd_phase        ; (the next season)
                 clra
-ns_f0:          inc     rd_phase
+ns_f0:          cmpa    #1              ; (the narrow paths: phase 1 till
+                bne     ns_f0a          ; ... their rows are used)
+                ldd     nr_left
+                bgt     ns_narrow
+                ldaa    #1
+ns_f0a:         inc     rd_phase
                 cmpa    #NP_END
-                beq     ns_end
-                bcs     ns_f1
+                bne     ns_g1
+                jmp     ns_end
+ns_g1:          bcs     ns_f1
                 cmpa    #NP_END+8
-                beq     ns_end2
+                bne     ns_g2
+                jmp     ns_end2
+ns_g2:
                 suba    #NP_END+1       ; (the pump: its sections, the
                 bne     ns_f2           ; ... first one's row kept)
                 ldx     rd_gen
@@ -4041,10 +4126,11 @@ ns_f2:          tab
                 abx
                 ldab    0,x
                 adda    #P_PUMP
-                bra     ns_set
-ns_f1:          tsta
-                bne     ns_narrow
-                jsr     rnd             ; the open road: 14 x 256 + 0-1023
+                jmp     ns_set
+ns_f1:          ldd     #NARROW_ROWS    ; the open road (then the narrow
+                std     nr_left         ; ... paths, so many rows)
+                clr     nr_tog
+                jsr     rnd             ; (14 x 256 + 0-1023 rows)
                 anda    #3
                 adda    #14
                 staa    rd_left
@@ -4052,37 +4138,53 @@ ns_f1:          tsta
                 ldaa    #P_WIDE
                 staa    rd_sec
                 rts
-ns_narrow:      bita    #1              ; the paths: a stretch, then (3 in 8
-                bne     ns_paths        ; ... times) a hazard, else more
-                jsr     rnd             ; ... paths
-                andb    #7
-                cmpb    #3
-                bcs     ns_hz
-                jsr     rnd             ; (more paths: 48-111 rows)
+; the narrow paths: stretches (48-143 rows) between breaks (12-27 rows)
+; in the paths: one path out (any), now and then two (one left open),
+; rarely a chasm across them all; the breaks so staggered, irregular
+ns_narrow:      com     nr_tog
+                beq     ns_brk
+                jsr     rnd             ; (a stretch)
                 andb    #63
                 addb    #48
-                ldaa    #P_PATHS
-                bra     ns_set
-ns_hz:          jsr     rnd             ; (a hazard: 1 in 4 the chasm)
-                andb    #3
-                bne     ns_brk
-                ldaa    #P_CHASM
-                ldab    #12
-                bra     ns_set
-ns_brk:         jsr     rnd             ; (which paths are out: one of the
-                andb    #3              ; ... broken patterns; 12-27 rows)
-                addb    #P_BROKEN
                 pshb
+                jsr     rnd
+                andb    #31
+                pula
+                aba
+                tab
+                ldaa    #P_PATHS
+                bra     ns_nset
+ns_brk:         jsr     rnd             ; (a break: which)
+                andb    #15
+                beq     ns_ch           ; (1 in 16: the chasm)
+                cmpb    #4
+                bcs     ns_two          ; (3 in 16: two out)
+                jsr     rnd             ; (else one out: left, middle, right)
+                andb    #3
+                cmpb    #3
+                bne     ns_one
+                clrb
+ns_one:         addb    #P_BROKEN
+                bra     ns_blen
+ns_two:         decb                    ; (0-2: only middle, left, right)
+                ldx     #only_t
+                abx
+                ldab    0,x
+                bra     ns_blen
+ns_ch:          ldab    #P_CHASM
+ns_blen:        pshb                    ; (12-27 rows)
                 jsr     rnd
                 andb    #15
                 addb    #12
                 pula
-                bra     ns_set
-ns_paths:       jsr     rnd             ; (64-191 rows)
-                andb    #127
-                addb    #64
-                ldaa    #P_PATHS
-                bra     ns_set
+ns_nset:        staa    rd_sec          ; (A: the pattern, B: the rows: off
+                clra                    ; ... the budget)
+                std     rd_left
+                ldd     nr_left
+                subd    rd_left
+                std     nr_left
+                rts
+only_t:         fcb     P_BROKEN+3, P_ONLYL, P_ONLYR
 ns_end:         ldaa    #P_END          ; (the end's wide road: 240 rows)
                 staa    rd_sec
                 ldd     #240
@@ -4370,6 +4472,8 @@ P_CHASM         equ     1               ; water all across
 P_PATHS         equ     2               ; three narrow paths over the water
 P_BROKEN        equ     3               ; the paths, some out: 3-6
 P_PUMP          equ     8               ; the pump on the left bank: 8-14
+P_ONLYL         equ     15              ; the paths: only the left open,
+P_ONLYR         equ     16              ; ... only the right
 P_END           equ     7               ; the wide road to the season's end
                                         ; ... (as P_WIDE; no enemies)
 pat_all:
@@ -4388,6 +4492,8 @@ pat_all:
                 fcb     $0D,$55,$70,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... display
                 fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... top
                 fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... pad
+                fcb     B,B,G,G,G,G,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B   ; only left
+                fcb     B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,G,G,G,G,B,B,B   ; only right
 pat_dash:
                 fcb     11,11                   ; the wide road: one dashed
                 fcb     $FF,$FF                 ; ... line down its middle
@@ -4400,6 +4506,7 @@ pat_dash:
                 fcb     $FF,$FF
                 fcb     11,11                   ; (the end's road: P_WIDE's)
                 fcb     11,11,11,11,11,11,11,11,11,11,11,11,11,11 ; (the pump's)
+                fcb     $FF,$FF,$FF,$FF                 ; (only left, right)
 pump_rows:      fcb     4,4,2,6,4,2,4           ; the pump's sections' rows
                                                 ; ... (bottom up)
 
