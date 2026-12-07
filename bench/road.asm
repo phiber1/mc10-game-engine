@@ -968,28 +968,28 @@ BEEP            macro   frames,half
 ; the steps: up, then down
 snd_up:
 STEP            macro   half,sweep
-                fcb     1,SND_TONE      ; (a chirp: the pitch sliding, each
-                fdb     half,sweep      ; ... frame, then a rest)
+                fcb     1,SND_TONE      ; (a tone, then a rest)
+                fdb     half,sweep
                 fcb     1,SND_REST
                 fdb     FRAME_CYCLES,0  ; (a rest's period: never 0, even
                 endm                    ; ... the moment it's set)
-                STEP    1600,-234
-                STEP    1450,-208
-                STEP    1310,-187
-                STEP    1180,-166
-                STEP    1070,-150
-                STEP    970,-135
-                STEP    880,-119
-                STEP    800,-104
+                STEP    1600,0
+                STEP    1420,0
+                STEP    1260,0
+                STEP    1120,0
+                STEP    1000,0
+                STEP    890,0
+                STEP    790,0
+                STEP    700,0
                 fcb     0
-snd_down:       STEP    760,104
-                STEP    840,119
-                STEP    930,135
-                STEP    1030,150
-                STEP    1140,166
-                STEP    1260,187
-                STEP    1390,208
-                STEP    1530,234
+snd_down:       STEP    700,0
+                STEP    790,0
+                STEP    890,0
+                STEP    1000,0
+                STEP    1120,0
+                STEP    1260,0
+                STEP    1420,0
+                STEP    1600,0
                 fcb     0
 
 ; clamp_x: D = x (8.8) within 0 to X_MAX (an overflow left: 0)
@@ -1527,7 +1527,9 @@ DROP            equ     objs+NCARS*OB_SIZE      ; its object, the mines'
 MINE1           equ     DROP+OB_SIZE
 MINE2           equ     MINE1+OB_SIZE
 en_end          equ     DROP                    ; (the enemy cars' end)
-DROP_GAP        equ     40              ; updates between its mines
+DROP_GAP        equ     60              ; updates between its mines (and
+DROP_N          equ     3               ; ... after the last, before it
+                                        ; ... goes), mines it drops
 
 ; dm_move: the dropper (in now and then) and its mines moved
 dm_move:        tst     sq_st           ; (not at the pump)
@@ -1646,8 +1648,8 @@ dd_f3:          cmpa    #80-W_DROPPER
                 bls     dd_f4
                 ldaa    #80-W_DROPPER
 dd_f4:          jsr     steer_x
-                ldaa    objs+O_Y        ; (ahead of him)
-                suba    #64
+                ldaa    objs+O_Y        ; (ahead of him, not far)
+                suba    #40
                 bcs     dd_f5
                 cmpa    #YOFF
                 bcc     dd_f6
@@ -1660,7 +1662,7 @@ dd_f6:          jsr     steer_y
                 ldaa    #DROP_GAP
                 staa    O_LT,x
                 ldaa    O_TY,x
-                cmpa    #2
+                cmpa    #DROP_N
                 bcc     dd_away
                 inc     O_TY,x
                 jsr     dr_drop
