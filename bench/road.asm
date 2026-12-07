@@ -72,6 +72,8 @@ ROAD_SPD        equ     4               ; the road's speed (lines an update)
 DASH_LEN        equ     16              ; the dashes' length (a power of 2)
 B               equ     $AA             ; four pixels of each: blue,
 G               equ     $00             ; ... green,
+EL              equ     $A9             ; the wide road's edges: a line of
+ER              equ     $6A             ; ... yellow next to the green
 DASH            equ     $14             ; ... a dash (green, yellow, yellow,
                                         ; ... green)
 
@@ -136,6 +138,11 @@ er_vis          rmb     1               ; ... the new shown, the old's
 er_oh           rmb     1               ; ... lines, the new's
 er_h            rmb     1
 rl_st           rmb     1               ; relay: bytes a row; the new
+pr_lo           rmb     1               ; dash_prot: the cars' lines' span,
+pr_hi           rmb     1
+pr_n            rmb     1               ; dash_prot: cars over the dash,
+pr_l            rmb     2*NOBJ          ; ... their lines (first, last + 1)
+ds_l            rmb     1               ; dashes: the stretch's first line
 sc_lo           rmb     1               ; scroll: the lines it drew whole
 sc_hi           rmb     1               ; ... (first, last; none: $FF, 0)
 rk_l0           rmb     1               ; ... place it's laid over
@@ -4228,6 +4235,7 @@ scroll:
                 ldaa    #$FF            ; (no lines drawn whole yet)
                 staa    sc_lo
                 clr     sc_hi
+                jsr     dash_prot
                 jsr     dashes
 ; sections: a section's first row b: rows b to b + d - 1 now show its
 ; pattern where they showed the last section's: those lines drawn anew
@@ -4310,7 +4318,9 @@ ds_b1:          ldd     rd_b            ; the first row on the screen: b, or
                 ldd     rd_base
                 bra     ds_f1
 ds_f0:          subd    #LINES          ; (past the screen's top: done)
-                bcc     ds_r
+                bcs     ds_f0a
+                rts
+ds_f0a:
                 ldd     rd_b
 ds_f1:          std     rd_r            ; (rd_r: the first row)
                 ldd     rd_b            ; the last: b + d - 1, or the top row
@@ -4333,6 +4343,7 @@ ds_f2:          ldd     rd_t            ; rows first .. last: how many
                 ldd     rd_base         ; the last row's line (the topmost):
                 addd    #LINES-1        ; ... base + 191 - last
                 subd    rd_t
+                stab    ds_l
                 jsr     line_at
                 ldd     rd_r            ; the first row's pattern: its dash
                 jsr     ring_at         ; ... columns ($FF: none)
@@ -4350,7 +4361,19 @@ ds_f2:          ldd     rd_t            ; rows first .. last: how many
                 andb    #DASH_LEN
                 beq     ds_f3
                 ldaa    #DASH
-ds_f3:          ldx     rd_s
+ds_f3:          ldab    ds_l            ; (a car over the dash on these
+                cmpb    pr_hi           ; ... lines: those lines left to its
+                bcc     ds_f4           ; ... paint; quickly: outside all
+                addb    rd_n            ; ... of theirs, no)
+                cmpb    pr_lo
+                bls     ds_f4
+                staa    cg_v
+                jsr     ds_hit
+                bcc     ds_f3a
+                jsr     ds_slow
+                bra     ds_nb
+ds_f3a:         ldaa    cg_v
+ds_f4:          ldx     rd_s
 ds_b2:
 ds_c1           equ     *+1
                 staa    0,x             ; (the columns: patched)
@@ -4364,7 +4387,102 @@ ds_nb:          ldd     rd_b            ; the next dash row up
                 addd    #DASH_LEN
                 std     rd_b
                 jmp     ds_b1
-ds_r:           rts
+
+; dash_prot: the cars drawn over the dash's byte (DASH_COL): their lines
+; (pr_l0, pr_l1: the screen's), so the dashes leave them to the cars'
+; paint (which draws them, road and dash and car, anyway): no moment with
+; a car broken by a dash
+DASH_COL        equ     11
+dash_prot:      clr     pr_n
+                ldaa    #$FF            ; (their lines' span: none yet)
+                staa    pr_lo
+                clr     pr_hi
+                ldx     #objs
+dp_b1:          tst     O_ON,x
+                beq     dp_nx
+                ldaa    O_OX,x
+                lsra
+                lsra
+                cmpa    #DASH_COL
+                bhi     dp_nx
+                adda    O_NB,x
+                cmpa    #DASH_COL
+                bls     dp_nx
+                ldab    pr_n
+                stx     cg_t
+                ldx     #pr_l
+                abx
+                abx
+                pshx
+                ldx     cg_t
+                ldaa    O_OY,x
+                suba    #YOFF
+                bcc     dp_f1
+                clra
+dp_f1:          ldab    O_OY,x
+                addb    O_OH,x
+                subb    #YOFF
+                pulx
+                std     0,x
+                cmpa    pr_lo
+                bcc     dp_f2
+                staa    pr_lo
+dp_f2:          cmpb    pr_hi
+                bls     dp_f3
+                stab    pr_hi
+dp_f3:          ldx     cg_t
+                inc     pr_n
+dp_nx:          ldab    #OB_SIZE
+                abx
+                cpx     #objs_end
+                bne     dp_b1
+                rts
+; ds_hit: carry set if lines ds_l to ds_l + rd_n - 1 meet a car's
+ds_hit:         ldx     #pr_l
+                ldab    pr_n
+                stab    cg_w
+dh_b1:          ldaa    ds_l
+                cmpa    1,x             ; (from its last + 1 on: no)
+                bcc     dh_nx
+                adda    rd_n
+                cmpa    0,x             ; (ending at its first or before: no)
+                bhi     dh_y
+dh_nx:          inx
+                inx
+                dec     cg_w
+                bne     dh_b1
+                clc
+                rts
+dh_y:           sec
+                rts
+; ds_slow: the dash stores line by line, but for the cars' lines (cg_v:
+; the byte)
+ds_slow:        ldx     rd_s
+                stx     cg_d
+dl_b1:          ldx     #pr_l           ; (this line a car's?)
+                ldab    pr_n
+                stab    cg_w
+dl_b2:          ldaa    ds_l
+                cmpa    0,x
+                bcs     dl_n2
+                cmpa    1,x
+                bcs     dl_skip
+dl_n2:          inx
+                inx
+                dec     cg_w
+                bne     dl_b2
+                ldx     cg_d
+                ldaa    cg_v
+                ldab    ds_c1
+                abx
+                staa    0,x
+dl_skip:        ldd     cg_d
+                addd    #ROW_BYTES
+                std     cg_d
+                inc     ds_l
+                dec     rd_n
+                bne     dl_b1
+                rts
 
 ; row_line: line B: rd_s its screen address, rd_r its row (base + 191 - B)
 row_line:
@@ -4489,14 +4607,14 @@ P_ONLYR         equ     16              ; ... only the right
 P_END           equ     7               ; the wide road to the season's end
                                         ; ... (as P_WIDE; no enemies)
 pat_all:
-                fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B
+                fcb     B,B,EL,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,G,G,G,G,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,G,G,G,G,B,B,B
                 fcb     B,B,G,G,G,G,B,B,B,B,B,B,B,B,B,B,B,G,G,G,G,B,B,B
                 fcb     B,B,G,G,G,G,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
                 fcb     B,B,B,B,B,B,B,B,B,G,G,G,G,G,B,B,B,B,B,B,B,B,B,B
-                fcb     B,B,B,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B
+                fcb     B,B,EL,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,ER,B,B,B
                 fcb     $00,$00,$00,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; pump: pad
                 fcb     $0F,$FF,$F0,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... base
                 fcb     $0F,$FF,$F4,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,B,B,B,B   ; ... nozzle
