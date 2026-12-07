@@ -305,6 +305,13 @@ xs_t            rmb     2               ; rnd's working copy
 ovl_pb          rmb     PB_SIZE         ; the MCX32-SD BIOS's parameter block
 hi_buf          rmb     HI_SIZE         ; BUMPER.HI's bytes
 hi_new          rmb     1               ; a new high score, to be saved
+hn_p            rmb     2               ; horn: the tune, loops left, the
+hn_n            rmb     2               ; ... voices' steps and phases, the
+hn_i1           rmb     2               ; ... VDG mode
+hn_i2           rmb     2
+hn_a1           rmb     2
+hn_a2           rmb     2
+hn_v            rmb     1
 th_t            rmb     1               ; updates till the next thump
 pl_bt           rmb     1               ; updates his stick's off (a bounce)
 objs            rmb     NOBJ*OB_SIZE
@@ -4925,9 +4932,7 @@ ready_go:       ldx     #objs
                 ldd     #s_p1
                 jsr     banner
                 jsr     snd_stop        ; (the sound from a clean start)
-                ldx     #snd_ready
-                ldaa    #3
-                jmp     snd_play
+                jmp     horn
 ; sq_ready: the pause over: the text's lines drawn anew (the road), every
 ; car drawn anew, the road on again
 sq_ready:       dec     sq_t
@@ -5043,11 +5048,70 @@ bn_b2:          ldx     bn_g            ; (each row, two lines: what's there
 bn_r:           rts
 s_p1:           fcc     "PLAYER ONE"
                 fcb     0
-snd_ready:      BEEP    3,1000          ; (beep beep: quick, well below the
-                fcb     3,SND_REST      ; ... warning's beeps)
-                fdb     FRAME_CYCLES,0
-                BEEP    3,1000
-                fcb     0
+; horn: beep beep, each a dyad (G and B together: a car's horn), as
+; Geode Runner's jingle plays its chord: two phase counters, the speaker
+; taking each one's top bit in turn, 60 cycles a loop, the CPU wholly on
+; it (all else is still in the pause).  In pieces of HN_CHUNK loops, the
+; interrupts let in between (the frame tick catches up: a piece is well
+; under the 32K cycles it can be late)
+HN_G4           equ     1722            ; (phase steps: f * 65536 * 60 /
+HN_B4           equ     2170            ; ... 894886)
+HN_BEEP         equ     2000            ; (loops: 14,915 a second: 0.13 s)
+HN_GAP          equ     1700
+HN_CHUNK        equ     400
+horn:           ldx     #horn_tab
+hn_b1:          stx     hn_p
+                ldd     4,x             ; (0 loops: the end)
+                beq     hn_r
+                std     hn_n
+                ldd     0,x
+                std     hn_i1
+                ldd     2,x
+                std     hn_i2
+                ldd     #0
+                std     hn_a1
+                std     hn_a2
+hn_b2:          ldd     hn_n            ; (a piece at a time)
+                subd    #HN_CHUNK
+                bcs     hn_f1
+                std     hn_n
+                ldx     #HN_CHUNK
+                bsr     hn_run
+                bra     hn_b2
+hn_f1:          ldx     hn_n            ; (what's left)
+                beq     hn_f2
+                bsr     hn_run
+hn_f2:          ldx     hn_p
+                ldab    #6
+                abx
+                bra     hn_b1
+hn_r:           ldaa    vdg_shadow      ; (the speaker as it was)
+                staa    VDG
+                rts
+hn_run:         sei                     ; X = loops
+                ldaa    vdg_shadow
+                anda    #~VDG_SND&$FF
+                staa    hn_v
+hn_b3:          ldd     hn_a1           ; 5
+                addd    hn_i1           ; 6
+                std     hn_a1           ; 5
+                anda    #VDG_SND        ; 2
+                oraa    hn_v            ; 4
+                staa    VDG             ; 4
+                ldd     hn_a2           ; 5
+                addd    hn_i2           ; 6
+                std     hn_a2           ; 5
+                anda    #VDG_SND        ; 2
+                oraa    hn_v            ; 4
+                staa    VDG             ; 4
+                dex                     ; 3
+                bne     hn_b3           ; 3
+                cli
+                rts
+horn_tab:       fdb     HN_G4, HN_B4, HN_BEEP   ; beep
+                fdb     0, 0, HN_GAP
+                fdb     HN_G4, HN_B4, HN_BEEP   ; beep
+                fdb     0, 0, 0
 
 s_fuel:         fcc     "FUEL"
                 fcb     0
