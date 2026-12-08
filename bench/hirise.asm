@@ -1,4 +1,5 @@
-; hirise.asm: HI-RISE SPIES, benchmark 1: the building and its scroll.
+; hirise.asm: HI-RISE SPIES, benchmarks 1 and 2: the building and its
+; scroll; the elevator car and its rider.
 ;
 ; RG6 in artifact color (as StarFall).  A building of line patterns
 ; (bench/hirise_bld.inc, made by tools/hirise.py): every row of the
@@ -13,6 +14,15 @@
 ;
 ;   1-8   scroll speed (lines an update: 1, 2, 3, 4, 6, 8, 12, 16)
 ;
+; The elevator car (a spy riding in it) goes down a floor at a time,
+; CAR_SPD lines an update, pausing at each; at the bottom it turns back
+; up.  When it leaves the view, the view scrolls (spd lines an update)
+; to the next three floors, the car going on meanwhile.  The car's
+; background is the shaft, the same on every line (its bytes from the
+; line's pattern): drawn as 4 bytes a line, the lines it leaves given
+; the shaft back; after a scroll (whose lines cross the shaft) drawn
+; whole.
+;
 ;   make run-hirise      (DBGLOG=FILE: the debug port's log)
 
 #define GFX_MODE GFX_ARTIFACT
@@ -21,14 +31,32 @@
 BAR             equ     16              ; the bar's lines at the top
 VIEW            equ     192-BAR         ; the building's lines shown
 STEP_VIEW       equ     3*HB_FLOOR_H    ; a scroll: three floors
-HOLD_T          equ     60              ; updates a view holds (2 s)
 MAX_TOP         equ     HB_ROWS-VIEW
+VT0             equ     HB_TOP-4        ; the first view (the roof's edge)
+CAR_SPD         equ     2               ; the car: lines an update,
+CAR_PAUSE       equ     30              ; ... updates at a floor
+NFL             equ     12              ; floors
+CAR_Y0          equ     HB_TOP+HB_FLOOR_H-4-CAR_H   ; (on floor 0's slab)
 
                 org     BSS
 vt              rmb     2               ; the view's top row (building)
 vt_to           rmb     2               ; ... where it's going
-vt_dir          rmb     1               ; ... down ($00) or up ($FF)
-hold            rmb     1               ; updates still to hold
+cy              rmb     2               ; the car's top row (building)
+cdir            rmb     1               ; ... down ($00) or up ($FF)
+cpause          rmb     1               ; ... updates still to pause
+cdist           rmb     1               ; ... lines to the next floor
+cfl             rmb     1               ; ... the floor it's at or left
+c_ot            rmb     2               ; ... its top line as drawn (signed)
+c_ok            rmb     1               ; ... drawn at all
+c_nt            rmb     2               ; car_draw: its top line now,
+c_lo            rmb     1               ; ... lines lo .. hi-1 shown,
+c_hi            rmb     1
+c_l             rmb     1               ; ... the line,
+c_t             rmb     2               ; ... scratch
+c_src           rmb     2
+c_d             rmb     2
+c_dst           rmb     2
+scr             rmb     1               ; the scroll drew lines this update
 spd             rmb     1               ; lines an update
 nextt           rmb     1               ; the next update's tick
 t0              rmb     2               ; the update's start (FRC)
@@ -55,18 +83,25 @@ start:          sei
                 staa    first
                 ldaa    #TXT_WHITE
                 staa    txt_col
-                ldx     #TXT_AT(5,1)
+                ldx     #TXT_AT(5,0)
                 ldd     #s_title
                 jsr     txt_str
-                ldd     #0
+                ldd     #VT0
                 std     vt
                 std     vt_to
-                clr     vt_dir
-                ldaa    #HOLD_T
-                staa    hold
+                ldd     #CAR_Y0
+                std     cy
+                clr     cdir
+                clr     cfl
+                clr     c_ok
+                ldaa    #CAR_PAUSE
+                staa    cpause
+                ldaa    #HB_FLOOR_H
+                staa    cdist
                 ldaa    #4
                 staa    spd
                 jsr     redraw
+                jsr     car_draw
                 jsr     frame_init
                 ldaa    frame_count
                 staa    nextt
@@ -79,8 +114,11 @@ loop:           ldaa    frame_count     ; two ticks after the last began
                 ldd     FRC
                 std     t0
                 jsr     keys
+                jsr     car_move
+                jsr     view_follow
                 jsr     view_move
                 jsr     redraw
+                jsr     car_draw
 lp_end:         ldd     FRC             ; its cycles: to the debug port
                 subd    t0
                 psha
@@ -119,30 +157,75 @@ keytab:         fcb     $FF-$02,$10,1   ; 1 (column 1, row 4)
                 fcb     $FF-$01,$20,16  ; 8 (column 0, row 5)
                 fcb     0
 
-; view_move: hold, then on toward vt_to by spd; there, the next target
-view_move:      tst     hold
-                beq     vm_go
-                dec     hold
-                bne     vm_r
-                ldd     vt              ; (held: the next view)
-                tst     vt_dir
-                bne     vm_up
-                addd    #STEP_VIEW
-                std     cl_d            ; (no CMPD on the 6803)
-                subd    #MAX_TOP
-                ldd     cl_d
-                bls     vm_set
-                ldd     #MAX_TOP
-                bra     vm_set
-vm_up:          subd    #STEP_VIEW
-                bcc     vm_set
-                ldd     #0
-vm_set:         std     vt_to
-vm_r:           rts
-vm_go:          ldd     vt
+; car_move: the car down (or up) CAR_SPD lines; at a floor, a pause;
+; at the bottom or the top floor, the other way
+car_move:       tst     cpause
+                beq     cm_go
+                dec     cpause
+                rts
+cm_go:          ldd     cy
+                tst     cdir
+                bne     cm_up
+                addd    #CAR_SPD
+                bra     cm_f1
+cm_up:          subd    #CAR_SPD
+cm_f1:          std     cy
+                ldaa    cdist
+                suba    #CAR_SPD
+                staa    cdist
+                bne     cm_r
+                ldaa    #HB_FLOOR_H     ; (at a floor: a pause)
+                staa    cdist
+                ldaa    #CAR_PAUSE
+                staa    cpause
+                ldaa    cfl
+                tst     cdir
+                bne     cm_f2
+                inca
+                staa    cfl
+                cmpa    #NFL-1
+                bne     cm_r
+                com     cdir            ; (the bottom: up again)
+                rts
+cm_f2:          deca
+                staa    cfl
+                bne     cm_r
+                clr     cdir            ; (the top: down again)
+cm_r:           rts
+
+; view_follow: the car leaving the view (not already scrolling): the
+; next view, that way
+view_follow:    ldd     vt
                 subd    vt_to
-                beq     vm_there
-                bcs     vm_down         ; (vt below the target: down)
+                bne     vf_r
+                ldd     cy              ; (its bottom past the view's?)
+                addd    #CAR_H
+                subd    vt
+                subd    #VIEW
+                bls     vf_f1
+                ldd     vt
+                addd    #STEP_VIEW
+                std     c_t             ; (no CMPD on the 6803)
+                subd    #MAX_TOP
+                ldd     c_t
+                bls     vf_set
+                ldd     #MAX_TOP
+                bra     vf_set
+vf_f1:          ldd     cy              ; (its top above the view's?)
+                subd    vt
+                bcc     vf_r
+                ldd     vt
+                subd    #STEP_VIEW
+                bcc     vf_set
+                ldd     #0
+vf_set:         std     vt_to
+vf_r:           rts
+
+; view_move: the view on toward vt_to by spd
+view_move:      ldd     vt
+                subd    vt_to
+                beq     vm_r
+                bcs     vm_down         ; (vt above the target: down)
                 ldd     vt              ; up by spd, not past it
                 subb    spd
                 sbca    #0
@@ -161,18 +244,173 @@ vm_down:        ldd     vt
                 bls     vm_s
                 ldd     vt_to
 vm_s:           std     vt
+vm_r:           rts
+
+; car_draw: the car where it is now (top line c_nt = cy - vt).  Not
+; moved on the screen and no scroll: nothing.  Moved, no scroll: the
+; lines it left given the shaft back (a few: its move), then its lines
+; drawn.  After a scroll (whose lines cross the shaft): every old line
+; that isn't a new one given the shaft back, then its lines drawn
+car_draw:       ldd     cy
+                subd    vt
+                std     c_nt
+                tst     c_ok
+                bne     cd_f00
+                jmp     cd_draw
+cd_f00:         tst     scr
+                bne     cd_all
+                subd    c_ot            ; (the move on the screen)
+                bne     cd_f0
+                jmp     cd_r
+cd_f0:          std     c_d             ; (the move: c_clip uses c_t)
+                bmi     cd_up
+                subd    #CAR_H          ; (down by less than the car: the
+                bcc     cd_all          ; ... old top lines ot .. ot+d-1)
+                ldd     c_ot
+                jsr     c_clip
+                bcs     cd_draw
+                ldaa    c_lo
+                adda    c_d+1
+                cmpa    c_hi
+                bcc     cd_e1
+                staa    c_hi
+                bra     cd_e1
+cd_up:          addd    #CAR_H          ; (up: the old bottom lines
+                bmi     cd_all          ; ... nt+CAR_H .. ot+CAR_H-1)
+                ldd     c_ot
+                jsr     c_clip
+                bcs     cd_draw
+                ldd     c_nt            ; (lo: nt+CAR_H, if on the view)
+                addd    #CAR_H
+                std     c_d
+                bmi     cd_e1
+                subd    #VIEW
+                bcc     cd_draw
+                ldaa    c_d+1
+                cmpa    c_lo
+                bls     cd_e1
+                staa    c_lo
+                staa    c_l
+cd_e1:          ldaa    c_l             ; those lines: the shaft back
+                cmpa    c_hi
+                bcc     cd_draw
+                jsr     c_bg
+                inc     c_l
+                bra     cd_e1
+cd_all:         ldd     c_ot            ; every old line not a new one
+                jsr     c_clip
+                bcs     cd_draw
+cd_b1:          ldab    c_l
+                clra
+                subd    c_nt
+                bmi     cd_bg
+                subd    #CAR_H
+                bcs     cd_nx           ; (a line of the car now)
+cd_bg:          jsr     c_bg
+cd_nx:          inc     c_l
+                ldaa    c_l
+                cmpa    c_hi
+                bcs     cd_b1
+cd_draw:        ldd     c_nt            ; its lines: the art pulled off
+                jsr     c_clip          ; ... the stack (interrupts off)
+                bcs     cd_r
+                ldab    c_l
+                clra
+                subd    c_nt
+                aslb
+                aslb
+                addd    #car_art-1
+                std     c_src
+                jsr     c_dest
+                ldaa    c_hi
+                suba    c_lo
+                staa    c_l             ; (the lines to draw)
+                ldx     c_dst
+                sei
+                sts     cl_s
+                lds     c_src
+cd_b2:          pula
+                pulb
+                std     0,x
+                pula
+                pulb
+                std     2,x
+                ldab    #ROW_BYTES
+                abx
+                dec     c_l
+                bne     cd_b2
+                lds     cl_s
+                cli
+cd_r:           ldd     c_nt
+                std     c_ot
+                ldaa    #1
+                staa    c_ok
+                clr     scr
                 rts
-vm_there:       ldaa    #HOLD_T         ; arrived: hold; at an end, turn
-                staa    hold
-                ldd     vt
-                beq     vm_t1
-                subd    #MAX_TOP
-                bne     vm_r2
-                ldaa    #$FF
-                staa    vt_dir
+
+; c_clip: D = the car's top line (signed): c_lo .. c_hi-1 its lines on
+; the view (c_l = c_lo); carry set if none
+c_clip:         std     c_t
+                bpl     cc_f1
+                ldd     #0
+cc_f1:          subd    #VIEW
+                bcc     cc_none
+                addd    #VIEW
+                stab    c_lo
+                stab    c_l
+                ldd     c_t
+                addd    #CAR_H
+                bmi     cc_none
+                std     c_t
+                subd    #VIEW
+                bcs     cc_f2
+                ldd     #VIEW
+                bra     cc_f3
+cc_f2:          ldd     c_t
+cc_f3:          stab    c_hi
+                ldaa    c_lo
+                cmpa    c_hi
+                bcc     cc_none
+                clc
                 rts
-vm_t1:          clr     vt_dir
-vm_r2:          rts
+cc_none:        sec
+                rts
+
+; c_bg: the shaft given back on line c_l (its pattern's bytes there)
+c_bg:           ldab    c_l
+                clra
+                addd    vt
+                addd    #hb_rows
+                std     c_t
+                ldx     c_t
+                ldab    0,x
+                aslb
+                ldx     #hb_pp
+                abx
+                ldd     0,x
+                addd    #SHAFT_B
+                std     c_src
+                bsr     c_dest
+                ldx     c_src
+                                        ; (on into c_copy4)
+; c_copy4: X = 4 bytes: to c_dst
+c_copy4:        ldd     0,x
+                std     c_t
+                ldd     2,x
+                ldx     c_dst
+                std     2,x
+                ldd     c_t
+                std     0,x
+                rts
+
+; c_dest: c_dst = line c_l's shaft bytes on the screen
+c_dest:         ldaa    c_l
+                adda    #BAR
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN+SHAFT_B
+                std     c_dst
+                rts
 
 ; redraw: the lines the scroll changed.  After a scroll of d lines only a
 ; line with a pattern change (a boundary, hb_bnd) within d rows of it can
@@ -188,6 +426,9 @@ rw_f00:         ldd     vt
                 bne     rw_f0
                 rts
 rw_f0:          std     rw_d            ; (signed: + down)
+                ldab    #1              ; (lines drawn: the car's too)
+                stab    scr
+                ldd     rw_d            ; (its sign again: LDD sets N)
                 bpl     rw_f1           ; (A's sign, from the STD)
                 coma                    ; (up: e = -d)
                 comb
@@ -258,6 +499,8 @@ rw_done:        ldd     vt
                 std     vt_old
                 rts
 rw_all:         clr     first
+                ldaa    #1
+                staa    scr
                 ldaa    #VIEW
                 clrb
                 jsr     draw_run
@@ -321,7 +564,7 @@ i               set     i-2
                 cli
                 rts
 
-s_title:        fcc     "HI-RISE SPIES  BENCH 1: SCROLL"
+s_title:        fcc     "HI-RISE SPIES BENCH 2: ELEVATOR"
                 fcb     0
 
 #include "gfx.asm"

@@ -78,6 +78,46 @@ def line(f, kind, marked=()):
     return px
 
 
+CAR_H = 44              # the elevator car: lines (its floor on the slab)
+SPY = [                 # the rider: 8 pixels, each row two lines
+    "..OOOO..",
+    ".OOOOOO.",
+    "..WWWW..",
+    "..WWWW..",
+    "...WW...",
+    ".BBBBBB.",
+    "BBBBBBBB",
+    "BBBBBBBB",
+    "WBBBBBBW",
+    ".BBBBBB.",
+    ".BBBBBB.",
+    ".BB..BB.",
+    ".BB..BB.",
+    ".BB..BB.",
+    ".OO..OO.",
+    "OOO..OOO",
+]
+
+
+def car():
+    """the car's lines: 16 pixels (4 bytes) each, the rider inside"""
+    col = {".": K, "B": B, "O": O, "W": W}
+    out = []
+    for y in range(CAR_H):
+        if y < 2 or y >= CAR_H - 2:
+            px = [W] * 16
+        else:
+            px = [W] + [K] * 14 + [W]
+            r = (y - (CAR_H - 2 - 2 * len(SPY))) // 2
+            if 0 <= r < len(SPY):
+                for i, ch in enumerate(SPY[r]):
+                    px[4 + i] = col[ch]
+        v = 0
+        out.append(bytes(int("".join(f"{c:02b}" for c in px[b * 4:b * 4 + 4]), 2)
+                         for b in range(4)))
+    return out
+
+
 def pack(px):
     out = []
     for b in range(32):
@@ -118,6 +158,11 @@ def main():
     print("hb_pats:")
     for p in pats:
         print("                fcb     " + ",".join(f"${v:02X}" for v in p))
+    print(f"CAR_H           equ     {CAR_H}")
+    print(f"SHAFT_B         equ     {SHAFT_L // 4}  ; (the shaft's first byte)")
+    print("car_art:                         ; the car's lines, 4 bytes each")
+    for r in car():
+        print("                fcb     " + ",".join(f"${v:02X}" for v in r))
     print("hb_pp:                           ; each pattern's place")
     for i in range(len(pats)):
         print(f"                fdb     hb_pats+{i * 32}")

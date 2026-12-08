@@ -26,6 +26,53 @@ hb_pats:
                 fcb     $00,$C0,$00,$00,$35,$55,$5C,$0E,$AA,$AB,$03,$AA,$AA,$C0,$C0,$03,$00,$03,$03,$AA,$AA,$C0,$EA,$AA,$B0,$35,$55,$5C,$00,$00,$03,$00
                 fcb     $00,$C0,$00,$00,$3A,$AA,$AC,$0E,$AA,$AB,$03,$AA,$AA,$C0,$C0,$03,$00,$03,$03,$55,$55,$C0,$EA,$AA,$B0,$3A,$AA,$AC,$00,$00,$03,$00
                 fcb     $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+CAR_H           equ     44
+SHAFT_B         equ     14  ; (the shaft's first byte)
+car_art:                         ; the car's lines, 4 bytes each
+                fcb     $FF,$FF,$FF,$FF
+                fcb     $FF,$FF,$FF,$FF
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$00,$00,$03
+                fcb     $C0,$0A,$A0,$03
+                fcb     $C0,$0A,$A0,$03
+                fcb     $C0,$2A,$A8,$03
+                fcb     $C0,$2A,$A8,$03
+                fcb     $C0,$0F,$F0,$03
+                fcb     $C0,$0F,$F0,$03
+                fcb     $C0,$0F,$F0,$03
+                fcb     $C0,$0F,$F0,$03
+                fcb     $C0,$03,$C0,$03
+                fcb     $C0,$03,$C0,$03
+                fcb     $C0,$15,$54,$03
+                fcb     $C0,$15,$54,$03
+                fcb     $C0,$55,$55,$03
+                fcb     $C0,$55,$55,$03
+                fcb     $C0,$55,$55,$03
+                fcb     $C0,$55,$55,$03
+                fcb     $C0,$D5,$57,$03
+                fcb     $C0,$D5,$57,$03
+                fcb     $C0,$15,$54,$03
+                fcb     $C0,$15,$54,$03
+                fcb     $C0,$15,$54,$03
+                fcb     $C0,$15,$54,$03
+                fcb     $C0,$14,$14,$03
+                fcb     $C0,$14,$14,$03
+                fcb     $C0,$14,$14,$03
+                fcb     $C0,$14,$14,$03
+                fcb     $C0,$14,$14,$03
+                fcb     $C0,$14,$14,$03
+                fcb     $C0,$28,$28,$03
+                fcb     $C0,$28,$28,$03
+                fcb     $C0,$A8,$2A,$03
+                fcb     $C0,$A8,$2A,$03
+                fcb     $FF,$FF,$FF,$FF
+                fcb     $FF,$FF,$FF,$FF
 hb_pp:                           ; each pattern's place
                 fdb     hb_pats+0
                 fdb     hb_pats+32
