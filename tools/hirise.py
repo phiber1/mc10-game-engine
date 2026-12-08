@@ -24,7 +24,8 @@ SKY = 24                # rows of sky above the roof
 ROOF = 8
 STREET = 24             # rows below the ground floor
 SHAFT_L, SHAFT_R = 56, 72   # the elevator shaft: pixels SHAFT_L .. SHAFT_R-1
-CABLE = 63
+SIDE_F = 8              # the floors from here down: a shaft each side too
+SIDES = [(8, 24), (104, 120)]
 DOOR_W, DOOR_STEP = 10, 13
 
 K, B, O, W = 0, 1, 2, 3
@@ -35,19 +36,25 @@ def margin(f):
     return 24 if f < 4 else 12 if f < 8 else 4
 
 
+def shafts(f):
+    """floor f's elevator shafts: (first pixel, past the last)"""
+    return [(SHAFT_L, SHAFT_R)] + (SIDES if f >= SIDE_F else [])
+
+
 def doors(f):
-    """the door columns (left pixels) on floor f: either side of the shaft"""
+    """the door columns (left pixels) on floor f: as many as fit between
+    the building's sides and the shafts, centered in each stretch"""
     m = margin(f)
+    edges = [m] + [e for s in sorted(shafts(f)) for e in s] + [128 - m]
     out = []
-    x = SHAFT_L - 3 - DOOR_W
-    while x >= m + 3:
-        out.append(x)
-        x -= DOOR_STEP
-    x = SHAFT_R + 3
-    while x + DOOR_W <= 128 - m - 3:
-        out.append(x)
-        x += DOOR_STEP
-    return sorted(out)
+    for a, b in zip(edges[0::2], edges[1::2]):
+        a, b = a + 3, b - 3
+        n = (b - a + 3) // DOOR_STEP
+        if n <= 0:
+            continue
+        x = a + (b - a - (n * DOOR_STEP - 3)) // 2
+        out += [x + i * DOOR_STEP for i in range(n)]
+    return out
 
 
 def line(f, kind, marked=()):
@@ -62,10 +69,11 @@ def line(f, kind, marked=()):
         return [W] * 128
     if kind not in ("roof",):
         px[m] = px[128 - m - 1] = W                 # the building's sides
-        for x in range(SHAFT_L, SHAFT_R):           # the shaft: open
-            px[x] = K
-        px[SHAFT_L] = px[SHAFT_R - 1] = W           # its walls
-        px[CABLE] = W                               # the cable
+        for sl, sr in shafts(f):
+            for x in range(sl, sr):                 # a shaft: open,
+                px[x] = K
+            px[sl] = px[sr - 1] = W                 # ... its walls,
+            px[sl + 7] = W                          # ... its cable
     if kind == "frame":
         for d in doors(f):
             for x in range(d, d + DOOR_W):
@@ -160,6 +168,9 @@ def main():
         print("                fcb     " + ",".join(f"${v:02X}" for v in p))
     print(f"CAR_H           equ     {CAR_H}")
     print(f"SHAFT_B         equ     {SHAFT_L // 4}  ; (the shaft's first byte)")
+    print(f"SIDE_L_B        equ     {SIDES[0][0] // 4}  ; (the side shafts')")
+    print(f"SIDE_R_B        equ     {SIDES[1][0] // 4}")
+    print(f"SIDE_F          equ     {SIDE_F}  ; (their first floor)")
     print("car_art:                         ; the car's lines, 4 bytes each")
     for r in car():
         print("                fcb     " + ",".join(f"${v:02X}" for v in r))
