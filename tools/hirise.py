@@ -107,6 +107,45 @@ SPY = [                 # the rider: 8 pixels, each row two lines
 ]
 
 
+ENEMY = {               # the enemy spies' poses: 8 pixels, rows doubled
+    "walk1": [
+        "..WWWW..", ".WWWWWW.", "..OOOO..", "..OOOO..", "...OO...",
+        ".WWWWWW.", "WWWWWWWW", "WWWWWWWW", "OWWWWWWO", ".WWWWWW.",
+        ".WWWWWW.", ".WW..WW.", ".WW..WW.", ".WW..WW.", ".WW..WW.",
+        "BBB..BBB"],
+    "walk2": [
+        "..WWWW..", ".WWWWWW.", "..OOOO..", "..OOOO..", "...OO...",
+        ".WWWWWW.", "WWWWWWWW", "WWWWWWWW", "OWWWWWWO", ".WWWWWW.",
+        ".WWWWWW.", "..WWWW..", "..WWWW..", "..W..W..", ".WW..WW.",
+        "BB....BB"],
+    "duck": ["........"] * 6 + [
+        "..WWWW..", ".WWWWWW.", "..OOOO..", ".WWWWWW.", "WWWWWWWW",
+        "WWWWWWWW", "OWWWWWWO", ".WW..WW.", ".WW..WW.", "BBB..BBB"],
+}
+SPY_ROW = 20            # an enemy's top, rows below its floor's top
+SPY_H = 32
+
+
+def spy_art():
+    """each pose (walk1, walk2, duck), shift 0-3, row 0-15: over 12 pixels,
+    each byte's mask (11: the background stays) then its art"""
+    col = {"B": B, "O": O, "W": W}
+    out = []
+    for pose in ("walk1", "walk2", "duck"):
+        for sh in range(4):
+            for row in ENEMY[pose]:
+                m = [3] * 12
+                a = [0] * 12
+                for i, ch in enumerate(row):
+                    if ch != ".":
+                        m[sh + i] = 0
+                        a[sh + i] = col[ch]
+                pk = lambda v: [int("".join(f"{c:02b}" for c in v[b * 4:b * 4 + 4]), 2) for b in range(3)]
+                pm, pa = pk(m), pk(a)
+                out.append([pm[0], pa[0], pm[1], pa[1], pm[2], pa[2]])
+    return out
+
+
 def car():
     """the car's lines: 16 pixels (4 bytes) each, the rider inside"""
     col = {".": K, "B": B, "O": O, "W": W}
@@ -190,6 +229,18 @@ def main():
             for x in range(d + 1, d + DOOR_W - 1):
                 m[x // 4 - b0] |= 3 << (2 * (3 - x % 4))
             print(f"                fcb     {b0}, ${m[0]:02X}, ${m[1]:02X}, ${m[2]:02X}")
+    print(f"SPY_ROW         equ     {SPY_ROW}")
+    print(f"SPY_H           equ     {SPY_H}")
+    print("hb_walk:                         ; each floor: an enemy's x range on the")
+    print("                                 ; ... left (min, max), on the right")
+    for f in range(NFLOORS):
+        m = margin(f)
+        lo = (SIDES[0][1] if f >= SIDE_F else m) + 2
+        rhi = (SIDES[1][0] if f >= SIDE_F else 128 - m) - 2 - 8
+        print(f"                fcb     {lo}, {SHAFT_L - 2 - 8}, {SHAFT_R + 2}, {rhi}")
+    print("spy_art:                         ; pose, shift, row: mask, art x 3")
+    for r in spy_art():
+        print("                fcb     " + ",".join(f"${v:02X}" for v in r))
     print(f"CAR_H           equ     {CAR_H}")
     print(f"SHAFT_B         equ     {SHAFT_L // 4}  ; (the shaft's first byte)")
     print(f"SIDE_L_B        equ     {SIDES[0][0] // 4}  ; (the side shafts')")

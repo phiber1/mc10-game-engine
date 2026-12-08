@@ -143,6 +143,215 @@ hb_doors11:                     ; a door's first byte, its fill's masks
                 fcb     10, $0F, $FF, $F0
                 fcb     19, $3F, $FF, $C0
                 fcb     22, $0F, $FF, $F0
+SPY_ROW         equ     20
+SPY_H           equ     32
+hb_walk:                         ; each floor: an enemy's x range on the
+                                 ; ... left (min, max), on the right
+                fcb     26, 46, 74, 94
+                fcb     26, 46, 74, 94
+                fcb     26, 46, 74, 94
+                fcb     26, 46, 74, 94
+                fcb     14, 46, 74, 106
+                fcb     14, 46, 74, 106
+                fcb     14, 46, 74, 106
+                fcb     14, 46, 74, 106
+                fcb     26, 46, 74, 94
+                fcb     26, 46, 74, 94
+                fcb     26, 46, 74, 94
+                fcb     26, 46, 74, 94
+spy_art:                         ; pose, shift, row: mask, art x 3
+                fcb     $F0,$0F,$0F,$F0,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $F0,$0A,$0F,$A0,$FF,$00
+                fcb     $F0,$0A,$0F,$A0,$FF,$00
+                fcb     $FC,$02,$3F,$80,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $00,$FF,$00,$FF,$FF,$00
+                fcb     $00,$FF,$00,$FF,$FF,$00
+                fcb     $00,$BF,$00,$FE,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $03,$54,$C0,$15,$FF,$00
+                fcb     $FC,$03,$03,$FC,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $FC,$02,$03,$A8,$FF,$00
+                fcb     $FC,$02,$03,$A8,$FF,$00
+                fcb     $FF,$00,$0F,$A0,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $C0,$3F,$00,$FF,$3F,$C0
+                fcb     $C0,$3F,$00,$FF,$3F,$C0
+                fcb     $C0,$2F,$00,$FF,$3F,$80
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $C0,$15,$F0,$05,$3F,$40
+                fcb     $FF,$00,$00,$FF,$FF,$00
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FF,$00,$00,$AA,$FF,$00
+                fcb     $FF,$00,$00,$AA,$FF,$00
+                fcb     $FF,$00,$C3,$28,$FF,$00
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $F0,$0F,$00,$FF,$0F,$F0
+                fcb     $F0,$0F,$00,$FF,$0F,$F0
+                fcb     $F0,$0B,$00,$FF,$0F,$E0
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $F0,$05,$3C,$41,$0F,$50
+                fcb     $FF,$00,$C0,$3F,$3F,$C0
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$C0,$2A,$3F,$80
+                fcb     $FF,$00,$C0,$2A,$3F,$80
+                fcb     $FF,$00,$F0,$0A,$FF,$00
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FC,$03,$00,$FF,$03,$FC
+                fcb     $FC,$03,$00,$FF,$03,$FC
+                fcb     $FC,$02,$00,$FF,$03,$F8
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FC,$01,$0F,$50,$03,$54
+                fcb     $F0,$0F,$0F,$F0,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $F0,$0A,$0F,$A0,$FF,$00
+                fcb     $F0,$0A,$0F,$A0,$FF,$00
+                fcb     $FC,$02,$3F,$80,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $00,$FF,$00,$FF,$FF,$00
+                fcb     $00,$FF,$00,$FF,$FF,$00
+                fcb     $00,$BF,$00,$FE,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $F0,$0F,$0F,$F0,$FF,$00
+                fcb     $F0,$0F,$0F,$F0,$FF,$00
+                fcb     $F3,$0C,$CF,$30,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $0F,$50,$F0,$05,$FF,$00
+                fcb     $FC,$03,$03,$FC,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $FC,$02,$03,$A8,$FF,$00
+                fcb     $FC,$02,$03,$A8,$FF,$00
+                fcb     $FF,$00,$0F,$A0,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $C0,$3F,$00,$FF,$3F,$C0
+                fcb     $C0,$3F,$00,$FF,$3F,$C0
+                fcb     $C0,$2F,$00,$FF,$3F,$80
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $FC,$03,$03,$FC,$FF,$00
+                fcb     $FC,$03,$03,$FC,$FF,$00
+                fcb     $FC,$03,$F3,$0C,$FF,$00
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $C3,$14,$FC,$01,$3F,$40
+                fcb     $FF,$00,$00,$FF,$FF,$00
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FF,$00,$00,$AA,$FF,$00
+                fcb     $FF,$00,$00,$AA,$FF,$00
+                fcb     $FF,$00,$C3,$28,$FF,$00
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $F0,$0F,$00,$FF,$0F,$F0
+                fcb     $F0,$0F,$00,$FF,$0F,$F0
+                fcb     $F0,$0B,$00,$FF,$0F,$E0
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FF,$00,$00,$FF,$FF,$00
+                fcb     $FF,$00,$00,$FF,$FF,$00
+                fcb     $FF,$00,$3C,$C3,$FF,$00
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $F0,$05,$FF,$00,$0F,$50
+                fcb     $FF,$00,$C0,$3F,$3F,$C0
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$C0,$2A,$3F,$80
+                fcb     $FF,$00,$C0,$2A,$3F,$80
+                fcb     $FF,$00,$F0,$0A,$FF,$00
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FC,$03,$00,$FF,$03,$FC
+                fcb     $FC,$03,$00,$FF,$03,$FC
+                fcb     $FC,$02,$00,$FF,$03,$F8
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$C0,$3F,$3F,$C0
+                fcb     $FF,$00,$C0,$3F,$3F,$C0
+                fcb     $FF,$00,$CF,$30,$3F,$C0
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FC,$01,$3F,$40,$C3,$14
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $F0,$0F,$0F,$F0,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $F0,$0A,$0F,$A0,$FF,$00
+                fcb     $C0,$3F,$03,$FC,$FF,$00
+                fcb     $00,$FF,$00,$FF,$FF,$00
+                fcb     $00,$FF,$00,$FF,$FF,$00
+                fcb     $00,$BF,$00,$FE,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $C3,$3C,$C3,$3C,$FF,$00
+                fcb     $03,$54,$C0,$15,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FC,$03,$03,$FC,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $FC,$02,$03,$A8,$FF,$00
+                fcb     $F0,$0F,$00,$FF,$FF,$00
+                fcb     $C0,$3F,$00,$FF,$3F,$C0
+                fcb     $C0,$3F,$00,$FF,$3F,$C0
+                fcb     $C0,$2F,$00,$FF,$3F,$80
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $F0,$0F,$F0,$0F,$FF,$00
+                fcb     $C0,$15,$F0,$05,$3F,$40
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$00,$FF,$FF,$00
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $FF,$00,$00,$AA,$FF,$00
+                fcb     $FC,$03,$00,$FF,$3F,$C0
+                fcb     $F0,$0F,$00,$FF,$0F,$F0
+                fcb     $F0,$0F,$00,$FF,$0F,$F0
+                fcb     $F0,$0B,$00,$FF,$0F,$E0
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $FC,$03,$3C,$C3,$3F,$C0
+                fcb     $F0,$05,$3C,$41,$0F,$50
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$FF,$00,$FF,$00
+                fcb     $FF,$00,$C0,$3F,$3F,$C0
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FF,$00,$C0,$2A,$3F,$80
+                fcb     $FF,$00,$00,$FF,$0F,$F0
+                fcb     $FC,$03,$00,$FF,$03,$FC
+                fcb     $FC,$03,$00,$FF,$03,$FC
+                fcb     $FC,$02,$00,$FF,$03,$F8
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FF,$00,$0F,$F0,$0F,$F0
+                fcb     $FC,$01,$0F,$50,$03,$54
 CAR_H           equ     44
 SHAFT_B         equ     14  ; (the shaft's first byte)
 SIDE_L_B        equ     2  ; (the side shafts')

@@ -1,5 +1,5 @@
-; hirise.asm: HI-RISE SPIES, benchmarks 1 and 2: the building and its
-; scroll; the elevator car and its rider.
+; hirise.asm: HI-RISE SPIES, benchmarks 1-3: the building and its
+; scroll; the elevator cars; the enemy spies and their shots.
 ;
 ; RG6 in artifact color (as StarFall).  A building of line patterns
 ; (bench/hirise_bld.inc, made by tools/hirise.py): every row of the
@@ -15,6 +15,14 @@
 ;   1-8   scroll speed (lines an update: 1, 2, 3, 4, 6, 8, 12, 16)
 ;   R     the secret doors placed anew
 ;   L     the next level (1-6: 5 to 10 secret doors), placed anew
+;   S     enemy spies: none, one a floor, two a floor (one each side)
+;
+; Enemy spies walk their floor's stretch of doors (a pixel every second
+; update), now and then duck or jump, and fire: at most three shots each
+; in flight, none till one's gone.  A spy stands in its floor's door
+; lines, all one pattern: its 16 art rows made over that line's bytes
+; once a move (mask and art at its pixel shift, spy_art), each written
+; to its two lines; its old and new places in one pass, line by line.
 ;
 ; The doors are blue; the secret doors are orange-red: 4 + the level of
 ; them (10 at most), placed at random each time (place_secrets), spread
@@ -46,6 +54,38 @@ VT0             equ     HB_TOP-4        ; the first view (the roof's edge)
 CAR_SPD         equ     2               ; the car: lines an update,
 CAR_PAUSE       equ     30              ; ... updates at a floor
 NFL             equ     12              ; floors
+NSPY            equ     24              ; enemy spies at most (2 a floor)
+SREC            equ     16              ; an enemy's record:
+S_ROW           equ     0               ; ... its top row (standing),
+S_X             equ     2               ; ... its x (left pixel),
+S_DIR           equ     3               ; ... $01 right, $FF left, 0: none
+S_POSE          equ     4               ; ... 0, 1 walking, 2 ducking,
+S_XMIN          equ     5               ; ... its stretch,
+S_XMAX          equ     6
+S_WT            equ     7               ; ... updates till it may jump or duck,
+S_JT            equ     8               ; ... updates of a jump left,
+S_DT            equ     9               ; ... of a duck,
+S_FT            equ     10              ; ... till it fires,
+S_OT            equ     11              ; ... as drawn: its top line (signed),
+S_OX            equ     13              ; ... x, pose, drawn at all
+S_OP            equ     14
+S_OK            equ     15
+NSHOT           equ     3               ; shots each (in flight at most)
+NPOOL           equ     18              ; shots in all (a pool: 6 enemies'
+                                        ; ... worth: those near are few)
+HREC            equ     11              ; a shot's record:
+H_ON            equ     0               ; ... flying,
+H_X             equ     1               ; ... x,
+H_DIR           equ     2               ; ... way ($01, $FF),
+H_ROW           equ     3               ; ... row (2),
+H_MIN           equ     5               ; ... its stretch,
+H_MAX           equ     6
+H_OX            equ     7               ; ... as drawn: x, line, drawn
+H_OL            equ     8
+H_OK            equ     9
+H_OWN           equ     10              ; ... whose (the enemy's number)
+SHOT_ROW        equ     10              ; (rows below an enemy's top)
+SHOT_SPD        equ     3               ; (pixels an update)
 NCAR            equ     3               ; the cars: the center one, and
                                         ; ... one each side on the lower floors
 CAR_Y0          equ     HB_TOP+HB_FLOOR_H-4-CAR_H   ; (on floor 0's slab)
@@ -93,10 +133,42 @@ g_used          rmb     24              ; each group (2 a floor: NFLOORS
 g_md            rmb     24              ; ... checked below): chosen; its
 fl_slot         rmb     12              ; ... distance to the nearest chosen;
                                         ; ... each floor's slot ($FF: none)
-rkey            rmb     1               ; R held, L held
+rkey            rmb     1               ; R held, L held, S held
 lkey            rmb     1
+skey            rmb     1
+sh_new          rmb     1               ; shots_draw: old places (0), new (1)
+spf             rmb     1               ; enemies a floor (0-2)
+tick            rmb     1               ; updates (for taking turns)
+sp_rec          rmb     2               ; spy_draw: the record,
+sp_nt           rmb     2               ; ... its top line now,
+sp_lo           rmb     1               ; ... the lines to write, lo .. hi-1,
+sp_hi           rmb     1
+sp_u0           rmb     1               ; ... the bytes, from u0, uw of them,
+sp_uw           rmb     1
+sp_nb           rmb     1               ; ... its new byte, art,
+sp_art          rmb     2
+sp_new          rmb     1               ; ... on the view now, before
+sp_old          rmb     1
+sp_l            rmb     1               ; ... the line,
+sp_d            rmb     2               ; ... scratch
+sp_s            rmb     2
+sp_t            rmb     2
+sp_v            rmb     2
+sp_ob           rmb     1               ; ... its old byte,
+sp_cnt          rmb     1               ; ... rows left
+sp_own          rmb     1               ; fire: the enemy's number
+sp_first        rmb     2               ; the enemies near the view: from,
+sp_last         rmb     2               ; ... to (past)
+sp_bg           rmb     4               ; ... the background's bytes,
+sp_comp         rmb     16*4            ; ... each row over them
+BSS_USED        equ     *               ; (checked below: under BSS_END)
+
+                org     LOW             ; the big tables: the low segment's
+spies           rmb     NSPY*SREC       ; ... RAM (nothing loaded there)
+shots           rmb     NPOOL*HREC      ; their shots
 hb_slots        rmb     10*32           ; the secret doors' floors' door lines
                                         ; ... (NSLOT of them, checked below)
+LOW_USED        equ     *
 spd             rmb     1               ; lines an update
 nextt           rmb     1               ; the next update's tick
 t0              rmb     2               ; the update's start (FRC)
@@ -128,6 +200,22 @@ pr_x            rmb     2
 pr_s            rmb     2
 pr_v            rmb     2
 
+; PROF n: (debug builds) n and the cycles since the update began, to the
+; debug port: a profile of the update's parts
+PROF            macro   n
+                if      DEBUG
+                ldd     FRC
+                subd    t0
+                psha
+                ldaa    #n
+                DBGA
+                pula
+                DBGA
+                tba
+                DBGA
+                endif
+                endm
+
                 org     CODE
 start:          sei
                 lds     #STACK_TOP
@@ -140,6 +228,9 @@ start:          sei
                 ldaa    #1
                 staa    lvl
                 jsr     place_secrets
+                ldaa    #1
+                staa    spf
+                jsr     spies_init
                 ldaa    #TXT_WHITE
                 staa    txt_col
                 ldx     #TXT_AT(5,0)
@@ -166,6 +257,8 @@ ci_b1:          ldx     c_src
                 staa    spd
                 jsr     redraw
                 jsr     cars_draw
+                jsr     spies_draw
+                clr     scr
                 jsr     frame_init
                 ldaa    frame_count
                 staa    nextt
@@ -180,22 +273,25 @@ loop:           ldaa    frame_count     ; two ticks after the last began
                 jsr     keys
                 jsr     key_r
                 jsr     key_l
+                jsr     key_s
+                inc     tick
+                PROF    $F9
+                jsr     spies_move
+                PROF    $FA
                 jsr     cars_move
                 jsr     view_follow
                 jsr     view_move
                 jsr     redraw
-                if      DEBUG           ; (the scroll's part, for a profile:
-                ldd     FRC             ; ... $FD and its cycles)
-                subd    t0
-                psha
-                ldaa    #$FD
-                DBGA
-                pula
-                DBGA
-                tba
-                DBGA
-                endif
+                PROF    $FD             ; (the scroll's part, for a profile)
                 jsr     cars_draw
+                PROF    $FB
+                clr     sh_new          ; (the shots: old places first, so
+                jsr     shots_draw      ; ... none nicks an enemy drawn
+                jsr     spies_draw      ; ... before it; then the enemies,
+                PROF    $FC
+                inc     sh_new          ; ... then the shots' new places)
+                jsr     shots_draw
+                clr     scr             ; (the scroll's lines: all redrawn)
 lp_end:         ldd     FRC             ; its cycles: to the debug port
                 subd    t0
                 psha
@@ -205,7 +301,7 @@ lp_end:         ldd     FRC             ; its cycles: to the debug port
                 DBGA
                 tba
                 DBGA
-                bra     loop
+                jmp     loop
 
 ; keys: 1-8 the speed
 keys:           ldx     #keytab
@@ -542,6 +638,827 @@ rn_f1:          stab    xs_t+1
                 std     seed
                 rts
 
+; key_s: S pressed: enemies a floor 0, 1, 2 (placed anew)
+key_s:          ldaa    #$FF-$08        ; (column 3, row 2)
+                staa    P1DAT
+                ldab    KBD
+                ldaa    #$FF
+                staa    P1DAT
+                clra
+                bitb    #$04
+                bne     ks_f1
+                inca
+ks_f1:          cmpa    skey
+                beq     ks_r
+                staa    skey
+                tsta
+                beq     ks_r
+                ldaa    spf
+                inca
+                cmpa    #3
+                bcs     ks_f2
+                clra
+ks_f2:          staa    spf
+                jsr     spies_init
+                ldaa    #1
+                staa    first           ; (everything drawn again)
+ks_r:           rts
+
+; spies_init: spf enemies on each floor (one: on the left on even floors,
+; the right on odd; two: both), their shots none
+spies_init:     ldx     #spies
+si_b0:          clr     S_DIR,x
+                clr     S_OK,x
+                ldab    #SREC
+                abx
+                cpx     #spies+NSPY*SREC
+                bne     si_b0
+                ldx     #shots
+si_b1:          clr     H_ON,x
+                clr     H_OK,x
+                ldab    #HREC
+                abx
+                cpx     #shots+NPOOL*HREC
+                bne     si_b1
+                ldaa    spf
+                beq     si_r
+                clr     sp_l            ; (the floor)
+                ldx     #spies
+si_b2:          stx     sp_rec
+                ldab    sp_l            ; (side: the floor's parity, or both)
+                andb    #1
+                ldaa    spf
+                cmpa    #2
+                bne     si_f1
+                clrb
+si_f1:          bsr     si_one
+                ldaa    spf
+                cmpa    #2
+                bne     si_f2
+                ldx     sp_rec
+                ldab    #SREC
+                abx
+                stx     sp_rec
+                ldab    #1
+                bsr     si_one
+si_f2:          ldx     sp_rec
+                ldab    #SREC
+                abx
+                inc     sp_l
+                ldaa    sp_l
+                cmpa    #NFLOORS
+                bcs     si_b2
+si_r:           rts
+; si_one: B = side (0 left, 1 right): enemy sp_rec on floor sp_l
+si_one:         stab    sp_t
+                ldaa    sp_l            ; (its stretch)
+                ldab    #4
+                mul
+                addd    #hb_walk
+                std     sp_s
+                ldx     sp_s
+                tst     sp_t
+                beq     so_f1
+                inx
+                inx
+so_f1:          ldaa    0,x
+                ldab    1,x
+                ldx     sp_rec
+                staa    S_XMIN,x
+                stab    S_XMAX,x
+                staa    S_X,x
+                ldaa    sp_l            ; (its top row)
+                ldab    #HB_FLOOR_H
+                mul
+                addd    #HB_TOP+SPY_ROW
+                std     S_ROW,x
+                ldaa    #1
+                staa    S_DIR,x
+                clr     S_POSE,x
+                clr     S_JT,x
+                clr     S_DT,x
+                clr     S_OK,x
+                jsr     rnd
+                ldx     sp_rec
+                andb    #63
+                stab    S_FT,x
+                inc     S_FT,x
+                ldaa    #50
+                staa    S_WT,x
+                rts
+
+; spies_move: each enemy: a jump or a duck under way, or now and then
+; begun; else a pixel along its stretch every second update (turning at
+; its ends); its pose; and it fires when its time comes (a shot free)
+JUMP_T          equ     16
+spies_move:     jsr     sp_range        ; (only those near the view)
+                ldx     sp_first
+                cpx     sp_last
+                bne     smv_b1
+                jmp     shots_move
+smv_b1:         stx     sp_rec
+                tst     S_DIR,x
+                beq     smv_skip
+                jsr     sp_near         ; (its floor on the view, near it)
+                bcc     smv_f0
+smv_skip:       jmp     smv_nx
+smv_f0:         ldx     sp_rec
+                tst     S_JT,x          ; (jumping, ducking: on with it)
+                beq     smv_f1
+                dec     S_JT,x
+                bra     smv_walk
+smv_f1:         tst     S_DT,x
+                beq     smv_f2
+                dec     S_DT,x
+                bra     smv_pose
+smv_f2:         dec     S_WT,x          ; (now and then: a jump, a duck: at
+                bne     smv_walk        ; ... its own times)
+                jsr     rnd
+                ldx     sp_rec
+                tba
+                anda    #63
+                adda    #40
+                staa    S_WT,x
+                andb    #$C0
+                beq     smv_j           ; (a quarter: a jump; a quarter: a
+                cmpb    #$40            ; ... duck; else on walking)
+                bne     smv_walk
+                ldaa    #30
+                staa    S_DT,x
+                bra     smv_pose
+smv_j:          ldaa    #JUMP_T
+                staa    S_JT,x
+smv_walk:       ldaa    sp_rec+1        ; (a pixel every second update, the
+                lsra                    ; ... enemies taking turns: by the
+                lsra                    ; ... record's parity, SREC 16)
+                lsra
+                lsra
+                eora    tick
+                anda    #1
+                bne     smv_pose
+                ldaa    S_X,x
+                adda    S_DIR,x
+                cmpa    S_XMIN,x
+                bcs     smv_turn
+                cmpa    S_XMAX,x
+                bhi     smv_turn
+                staa    S_X,x
+                bra     smv_pose
+smv_turn:       neg     S_DIR,x
+smv_pose:       clra                    ; (ducking 2; else walking 0, 1 by
+                tst     S_DT,x          ; ... its x)
+                beq     smv_p1
+                ldaa    #2
+                bra     smv_p2
+smv_p1:         ldaa    S_X,x
+                lsra
+                lsra
+                anda    #1
+smv_p2:         staa    S_POSE,x
+                tst     S_DT,x          ; (fire: not ducking)
+                bne     smv_nx
+                dec     S_FT,x
+                bne     smv_nx
+                jsr     rnd
+                andb    #31
+                addb    #40
+                ldx     sp_rec
+                stab    S_FT,x
+                jsr     fire
+smv_nx:         ldx     sp_rec
+                ldab    #SREC
+                abx
+                cpx     sp_last
+                beq     smv_r
+                jmp     smv_b1
+smv_r:          jmp     shots_move
+
+; fire: enemy sp_rec fires, if one of its three shots is free: from its
+; front, at its chest, its way
+fire:           ldd     sp_rec          ; (its number: / SREC, 16)
+                subd    #spies
+                lsrd
+                lsrd
+                lsrd
+                lsrd
+                stab    sp_own
+                clr     sp_cnt          ; its shots flying, a free one
+                ldd     #0
+                std     sp_s
+                ldx     #shots
+fr_b1:          tst     H_ON,x
+                bne     fr_f0
+                tst     sp_s            ; (free: the first)
+                bne     fr_nx
+                stx     sp_s
+                bra     fr_nx
+fr_f0:          ldab    H_OWN,x
+                cmpb    sp_own
+                bne     fr_nx
+                inc     sp_cnt
+fr_nx:          ldab    #HREC
+                abx
+                cpx     #shots+NPOOL*HREC
+                bne     fr_b1
+                ldaa    sp_cnt          ; (three flying: no more)
+                cmpa    #NSHOT
+                bcc     fr_no
+                ldx     sp_s            ; (none free)
+                beq     fr_no
+fr_go:
+                ldx     sp_rec
+                ldaa    S_XMIN,x        ; (its stretch: the shot's 4 pixels
+                ldab    S_XMAX,x        ; ... from xmin to xmax+7)
+                addb    #4
+                std     sp_t
+                ldaa    S_X,x           ; (from its front: none if that's
+                ldab    S_DIR,x         ; ... past its stretch's end)
+                bmi     fr_f1
+                adda    #8
+                cmpa    sp_t+1
+                bhi     fr_no
+                bra     fr_f2
+fr_f1:          suba    #4
+                bcs     fr_no
+                cmpa    sp_t
+                bcs     fr_no
+fr_f2:          psha
+                ldd     S_ROW,x
+                addd    #SHOT_ROW
+                std     sp_d
+                ldaa    S_DIR,x
+                ldx     sp_s
+                staa    H_DIR,x
+                pula
+                staa    H_X,x
+                ldd     sp_d
+                std     H_ROW,x
+                ldd     sp_t
+                staa    H_MIN,x
+                stab    H_MAX,x
+                ldaa    #1
+                staa    H_ON,x
+                ldaa    sp_own
+                staa    H_OWN,x
+fr_no:          rts
+
+; shots_move: each shot SHOT_SPD pixels its way; past its stretch: gone
+shots_move:     ldx     #shots
+shm_b1:         tst     H_ON,x
+                beq     shm_nx
+                ldaa    H_DIR,x
+                bmi     shm_l
+                ldaa    H_X,x
+                adda    #SHOT_SPD
+                cmpa    H_MAX,x
+                bhi     shm_off
+                bra     shm_s
+shm_l:          ldaa    H_X,x
+                suba    #SHOT_SPD
+                bcs     shm_off
+                cmpa    H_MIN,x
+                bcs     shm_off
+shm_s:          staa    H_X,x
+                bra     shm_nx
+shm_off:        clr     H_ON,x
+shm_nx:         ldab    #HREC
+                abx
+                cpx     #shots+NPOOL*HREC
+                bne     shm_b1
+                rts
+
+; sp_near: enemy sp_rec: carry clear if its floor's rows are on the view
+; (or within a floor of it)
+sp_near:        ldx     sp_rec
+                ldd     S_ROW,x
+                addd    #HB_FLOOR_H
+                subd    vt
+                bcs     spn_no          ; (above the view)
+                subd    #VIEW+2*HB_FLOOR_H
+                bcc     spn_no          ; (below it)
+                clc
+                rts
+spn_no:         sec
+                rts
+
+; spies_draw: each enemy drawn where it is now (spy_draw)
+spies_draw:     ldx     sp_first        ; (the range: spies_move's)
+                cpx     sp_last
+                bne     sd_b1
+                rts
+sd_b1:          stx     sp_rec
+                tst     S_DIR,x
+                beq     sd_nx
+                tst     S_OK,x          ; (drawn: always looked at; else
+                bne     sd_go           ; ... only near the view)
+                jsr     sp_near
+                bcs     sd_nx
+sd_go:          jsr     spy_draw
+sd_nx:          ldx     sp_rec
+                ldab    #SREC
+                abx
+                cpx     sp_last
+                bne     sd_b1
+                rts
+
+; sp_range: sp_first .. sp_last: the records of the enemies on the floors
+; from the one above the view to the one below it (spf a floor, in floor
+; order)
+sp_range:       ldd     vt              ; (the floor at the view's top,
+                subd    #HB_TOP+HB_FLOOR_H  ; ... less one; 0 at least)
+                bcc     spr_f1
+                ldd     #0
+spr_f1:         clr     sp_cnt          ; (rows / floor height)
+spr_b1:         subd    #HB_FLOOR_H
+                bcs     spr_f2
+                inc     sp_cnt
+                bra     spr_b1
+spr_f2:         ldaa    sp_cnt
+                ldab    spf
+                mul
+                aslb                    ; (records: * SREC, 16)
+                rola
+                aslb
+                rola
+                aslb
+                rola
+                aslb
+                rola
+                addd    #spies
+                std     sp_first
+                ldaa    sp_cnt          ; (to: 5 floors on, the last at most:
+                adda    #5              ; ... above, 3 shown, below)
+                cmpa    #NFLOORS
+                bls     spr_f3
+                ldaa    #NFLOORS
+spr_f3:         ldab    spf
+                mul
+                aslb
+                rola
+                aslb
+                rola
+                aslb
+                rola
+                aslb
+                rola
+                addd    #spies
+                std     sp_last
+                rts
+
+; spy_draw: enemy sp_rec where it is now: its top line sp_nt (its row,
+; less its jump's height, less the view's top), its pose, its x.  If
+; nothing changed (and no scroll): nothing.  Else the lines of its old
+; and new places (on the view), the bytes of both (u0, uw: 3 or 4):
+; each line its row's art over the background (its floor's door line),
+; or the background alone
+spy_draw:       ldx     sp_rec
+                ldab    S_JT,x          ; (its jump's height)
+                ldx     #jumptab
+                abx
+                ldab    0,x
+                clra
+                std     sp_t
+                ldx     sp_rec
+                ldd     S_ROW,x
+                subd    sp_t
+                subd    vt
+                std     sp_nt
+                tst     scr             ; (the scroll: drawn anew)
+                bne     spd_go
+                tst     S_OK,x
+                beq     spd_go
+                subd    S_OT,x
+                bne     spd_go
+                ldaa    S_X,x
+                cmpa    S_OX,x
+                bne     spd_go
+                ldaa    S_POSE,x
+                cmpa    S_OP,x
+                bne     spd_go
+                rts
+spd_go:         ldaa    S_X,x           ; (its byte now, before)
+                lsra
+                lsra
+                staa    sp_nb
+                ldaa    S_OX,x
+                lsra
+                lsra
+                staa    sp_ob
+                tst     S_OK,x          ; the old lines it left: their
+                bne     sg_f0           ; ... background (each line its own
+                jmp     sg_draw         ; ... row's: a scroll may have moved
+sg_f0:          ldd     sp_nt           ; ... the building), 3 bytes at ob
+                subd    S_OT,x
+                bne     sg_f1
+                jmp     sg_col
+sg_f1:          std     sp_v            ; (d: the move on the screen)
+                bmi     sg_up
+                subd    #SPY_H
+                bcc     sg_all
+                ldd     S_OT,x          ; (down: ot .. ot+d-1)
+                std     sp_t
+                addd    sp_v
+                bra     sg_rng
+sg_up:          addd    #SPY_H
+                bmi     sg_all
+                ldd     sp_nt           ; (up: nt+32 .. ot+31)
+                addd    #SPY_H
+                std     sp_t
+                ldd     S_OT,x
+                addd    #SPY_H
+                bra     sg_rng
+sg_all:         ldd     S_OT,x          ; (a whole height or more: all)
+                std     sp_t
+                addd    #SPY_H
+sg_rng:         jsr     sg_clip         ; (on the view: lines lo .. hi-1)
+                bcs     sg_col
+                ldaa    sp_ob
+                staa    sp_u0
+sg_eb:          jsr     sf_bgline
+                inc     sp_l
+                ldaa    sp_l
+                cmpa    sp_hi
+                bcs     sg_eb
+sg_col:         ldx     sp_rec          ; the old byte column it left, on the
+                ldaa    sp_ob           ; ... lines both old and new
+                cmpa    sp_nb
+                bne     sg_c0
+                jmp     sg_draw
+sg_c0:          bcs     sg_c1           ; (old to the left: its first byte;
+                adda    #2              ; ... to the right: its last)
+sg_c1:          staa    sp_u0
+                ldd     S_OT,x          ; (the later top, the earlier end)
+                subd    sp_nt
+                bmi     sg_c2
+                ldd     S_OT,x
+                std     sp_t
+                ldd     sp_nt
+                bra     sg_c3
+sg_c2:          ldd     sp_nt
+                std     sp_t
+                ldd     S_OT,x
+sg_c3:          addd    #SPY_H
+                jsr     sg_clip
+                bcs     sg_draw
+                tst     scr             ; (no scroll: its own door line's
+                bne     sg_cb           ; ... byte, down the column)
+                jsr     sg_door
+                ldab    sp_u0
+                abx
+                ldaa    0,x
+                psha
+                ldaa    sp_l
+                adda    #BAR
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN
+                addb    sp_u0
+                adca    #0
+                std     sp_d
+                ldx     sp_d
+                ldaa    sp_hi
+                suba    sp_l
+                staa    sp_cnt
+                pula
+                ldab    #ROW_BYTES
+sg_cq:          staa    0,x
+                abx
+                dec     sp_cnt
+                bne     sg_cq
+                bra     sg_draw
+sg_cb:          jsr     sf_bgbyte       ; (a scroll: each line's own row)
+                inc     sp_l
+                ldaa    sp_l
+                cmpa    sp_hi
+                bcs     sg_cb
+sg_draw:        ldd     sp_nt           ; its lines now, on the view
+                std     sp_t
+                addd    #SPY_H
+                jsr     sg_clip
+                bcc     sg_d0
+                ldx     sp_rec          ; (none: not drawn)
+                clr     S_OK,x
+                rts
+sg_d0:          jsr     sg_door         ; its door line's 3 bytes at nb
+                ldab    sp_nb
+                abx
+                ldd     0,x
+                std     sp_bg
+                ldaa    2,x
+                staa    sp_bg+2
+                ldx     sp_rec          ; its art: pose, shift
+                ldaa    S_POSE,x
+                asla
+                asla
+                ldab    S_X,x
+                andb    #3
+                aba
+                ldab    #96
+                mul
+                addd    #spy_art
+                std     sp_art
+                ldab    sp_l            ; (the first line's place in it)
+                subb    sp_nt+1
+                lsrb                    ; (odd: the second line of a row:
+                bcc     sg_d1           ; ... that line alone)
+                jsr     sg_one
+                inc     sp_l
+sg_d1:          ldab    sp_hi           ; (lines left: rows, and a half)
+                subb    sp_l
+                lsrb
+                stab    sp_cnt
+                beq     sg_d2
+                ldab    sp_l            ; (the first full row's art)
+                subb    sp_nt+1
+                lsrb
+                ldaa    #6
+                mul
+                addd    sp_art
+                subd    #1
+                std     sp_s
+                ldaa    sp_l            ; (its first line on the screen)
+                adda    #BAR
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN
+                addb    sp_nb
+                adca    #0
+                std     sp_d
+                ldaa    sp_cnt          ; (past them: the line after)
+                asla
+                adda    sp_l
+                psha
+                ldx     sp_d
+                sei
+                sts     cl_s
+                lds     sp_s
+sg_b1:          pula                    ; (each byte: mask, art)
+                anda    sp_bg
+                pulb
+                aba
+                staa    0,x
+                staa    ROW_BYTES,x
+                pula
+                anda    sp_bg+1
+                pulb
+                aba
+                staa    1,x
+                staa    ROW_BYTES+1,x
+                pula
+                anda    sp_bg+2
+                pulb
+                aba
+                staa    2,x
+                staa    ROW_BYTES+2,x
+                ldab    #2*ROW_BYTES
+                abx
+                dec     sp_cnt
+                bne     sg_b1
+                lds     cl_s
+                cli
+                pula
+                staa    sp_l
+sg_d2:          ldaa    sp_l            ; (a half row at the end: that line)
+                cmpa    sp_hi
+                bcc     sg_d3
+                jsr     sg_one
+sg_d3:          ldx     sp_rec          ; (as drawn)
+                ldd     sp_nt
+                std     S_OT,x
+                ldaa    S_X,x
+                staa    S_OX,x
+                ldaa    S_POSE,x
+                staa    S_OP,x
+                ldaa    #1
+                staa    S_OK,x
+                rts
+
+; sg_one: line sp_l alone: its row's art over the door line's bytes
+sg_one:         ldab    sp_l
+                subb    sp_nt+1
+                lsrb
+                ldaa    #6
+                mul
+                addd    sp_art
+                std     sp_s
+                ldaa    sp_l
+                adda    #BAR
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN
+                addb    sp_nb
+                adca    #0
+                std     sp_d
+                ldx     sp_s
+                ldd     0,x
+                anda    sp_bg
+                aba
+                staa    sp_t
+                ldd     2,x
+                anda    sp_bg+1
+                aba
+                staa    sp_t+1
+                ldd     4,x
+                anda    sp_bg+2
+                aba
+                ldx     sp_d
+                staa    2,x
+                ldd     sp_t
+                std     0,x
+                rts
+
+; sg_door: X = enemy sp_rec's door line (its pattern's place)
+sg_door:        ldx     sp_rec
+                ldd     S_ROW,x
+                addd    #hb_rows
+                std     sp_s
+                ldx     sp_s
+                ldab    0,x
+                aslb
+                ldx     #hb_pp
+                abx
+                ldx     0,x
+                rts
+
+; sg_clip: lines sp_t .. D-1 (signed): those on the view, sp_l (= lo)
+; .. sp_hi-1; carry set if none
+sg_clip:        std     sp_v            ; (hi: no lower than the view's end)
+                bmi     sgc_no
+                beq     sgc_no
+                subd    #VIEW
+                bcs     sgc_f1
+                ldd     #VIEW
+                std     sp_v
+sgc_f1:         ldd     sp_t            ; (lo: no higher than 0)
+                bpl     sgc_f2
+                ldd     #0
+sgc_f2:         subd    #VIEW
+                bcc     sgc_no
+                addd    #VIEW
+                stab    sp_l
+                ldaa    sp_v+1
+                staa    sp_hi
+                cmpb    sp_hi
+                bcc     sgc_no
+                clc
+                rts
+sgc_no:         sec
+                rts
+
+; sf_bgline: line sp_l, 3 bytes from sp_u0: its row's background
+sf_bgline:      jsr     sf_src
+                ldd     0,x
+                std     sp_t
+                ldaa    2,x
+                ldx     sp_d
+                staa    2,x
+                ldd     sp_t
+                std     0,x
+                rts
+; sf_bgbyte: line sp_l, byte sp_u0: its row's background
+sf_bgbyte:      jsr     sf_src
+                ldaa    0,x
+                ldx     sp_d
+                staa    0,x
+                rts
+; sf_src: line sp_l, byte sp_u0: X = its row's pattern there, sp_d the
+; screen's place
+sf_src:         ldaa    sp_l
+                adda    #BAR
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN
+                addb    sp_u0
+                adca    #0
+                std     sp_d
+                ldab    sp_l
+                clra
+                addd    vt
+                addd    #hb_rows
+                std     sp_s
+                ldx     sp_s
+                ldab    0,x
+                aslb
+                ldx     #hb_pp
+                abx
+                ldab    sp_u0
+                clra
+                addd    0,x
+                std     sp_s
+                ldx     sp_s
+                rts
+jumptab:        fcb     0, 2, 4, 5, 6, 7, 8, 8, 8, 8, 7, 6, 5, 4, 2, 1, 0
+
+; shots_draw: each shot: sh_new 0: its old place given the background;
+; 1: its new drawn (4 white pixels, 2 lines, over its floor's door line)
+shots_draw:     ldx     #shots
+sh_b1:          stx     sp_rec
+                tst     sh_new          ; (old places: those drawn; new:
+                bne     sh_f1           ; ... those flying)
+                tst     H_OK,x
+                bne     sh_go
+                bra     sh_nx
+sh_f1:          tst     H_ON,x
+                beq     sh_nx
+sh_go:          jsr     shot_draw
+sh_nx:          ldx     sp_rec
+                ldab    #HREC
+                abx
+                cpx     #shots+NPOOL*HREC
+                bne     sh_b1
+                rts
+shot_draw:      ldd     H_ROW,x         ; (its background: the door line)
+                addd    #hb_rows
+                std     sp_s
+                ldx     sp_s
+                ldab    0,x
+                aslb
+                ldx     #hb_pp
+                abx
+                ldd     0,x
+                std     sp_bg           ; (the line's place)
+                tst     sh_new
+                bne     shd_f1
+                ldx     sp_rec          ; the old place: the background its
+                tst     H_OK,x          ; ... line shows now (the scroll may
+                beq     shd_r0          ; ... have moved the building)
+                ldd     sp_bg
+                std     sp_t
+                ldab    H_OL,x
+                clra
+                addd    vt
+                addd    #hb_rows
+                std     sp_s
+                ldx     sp_s
+                ldab    0,x
+                aslb
+                ldx     #hb_pp
+                abx
+                ldd     0,x
+                std     sp_bg
+                ldx     sp_rec
+                ldaa    H_OX,x
+                ldab    H_OL,x
+                jsr     shd_at
+                ldx     sp_s
+                ldd     0,x
+                ldx     sp_d
+                std     0,x
+                std     ROW_BYTES,x
+                ldx     sp_rec
+                clr     H_OK,x
+shd_r0:         rts
+shd_f1:         ldx     sp_rec
+                tst     H_ON,x
+                beq     shd_r
+                ldd     H_ROW,x         ; the new: on the view?
+                subd    vt
+                bmi     shd_r
+                std     sp_t
+                subd    #VIEW-1
+                bcc     shd_r
+                ldab    sp_t+1
+                stab    H_OL,x
+                ldaa    H_X,x
+                staa    H_OX,x
+                inc     H_OK,x
+                jsr     shd_at
+                ldx     sp_rec          ; (white over the background, at
+                ldab    H_X,x           ; ... its shift)
+                andb    #3
+                aslb
+                ldx     #shotm
+                abx
+                stx     sp_t
+                ldx     sp_s
+                ldd     0,x
+                ldx     sp_t
+                oraa    0,x
+                orab    1,x
+                ldx     sp_d
+                std     0,x
+                std     ROW_BYTES,x
+shd_r:          rts
+; shd_at: A = x, B = line: sp_d its 2 bytes on the screen, sp_s on the
+; background's line (sp_bg)
+shd_at:         lsra
+                lsra
+                staa    sp_l
+                tba
+                adda    #BAR
+                ldab    #ROW_BYTES
+                mul
+                addd    #SCREEN
+                addb    sp_l
+                adca    #0
+                std     sp_d
+                ldd     sp_bg
+                addb    sp_l
+                adca    #0
+                std     sp_s
+                rts
+shotm:          fcb     $FF,$00, $3F,$C0, $0F,$F0, $03,$FC   ; (4 white pixels)
+
 ; car_move: the car down (or up) CAR_SPD lines; at a floor, a pause;
 ; at the bottom or the top floor, the other way
 car_move:       tst     cpause
@@ -601,7 +1518,6 @@ cdr_b1:         stx     c_rec
                 abx
                 cpx     #cars+NCAR*CREC
                 bne     cdr_b1
-                clr     scr             ; (the scroll's lines: all redrawn)
                 rts
 car_load:       ldd     0,x
                 std     cy
@@ -1200,7 +2116,7 @@ i               set     i-2
                 cli
                 rts
 
-s_title:        fcc     "HI-RISE SPIES BENCH 2: ELEVATORS"
+s_title:        fcc     "HI-RISE SPIES BENCH 3: SPIES"
                 fcb     0
 
 #include "gfx.asm"
@@ -1209,6 +2125,9 @@ s_title:        fcc     "HI-RISE SPIES BENCH 2: ELEVATORS"
 #include "hirise_bld.inc"
                 if      (CPV_L<>SIDE_L_B)||(CPV_C<>SHAFT_B)||(CPV_R<>SIDE_R_B)
                 error   "CPV_L, CPV_C, CPV_R: not the building's shafts"
+                endif
+                if      (BSS_USED>BSS_END)||(LOW_USED>LOW_END)
+                error   "variables past their areas"
                 endif
                 if      (NFLOORS<>12)||(NSLOT<>10)
                 error   "g_used, fl_slot, hb_slots: sized for 12 floors, 10 slots"
