@@ -169,14 +169,19 @@ def main():
         print("                fcb     " + ",".join(f"${v:02X}" for v in p))
     print(f"NFLOORS         equ     {NFLOORS}")
     print(f"DOOR_LINES      equ     {DOOR}")
-    print(f"NSLOT           equ     6   ; (secret doors at most: patterns made at run time)")
+    print(f"NSLOT           equ     10  ; (floors with secret doors at most: their")
+    print(f"                                ; ... door lines made at run time)")
     print(f"HB_SLOT0        equ     {len(pats)}  ; (the first's pattern number)")
-    print("hb_floor:                        ; each floor: its door rows' first, its")
-    print("                                 ; ... doors' pattern, its doors, their list")
+    print("hb_floor:                        ; each floor (8 bytes): its door rows'")
+    print("                                 ; ... first, its doors' pattern, its doors,")
+    print("                                 ; ... their list, the right group's first")
     for f, (r, p) in enumerate(floors):
+        ds = doors(f)
+        split = sum(1 for d in ds if d < SHAFT_L)
         print(f"                fdb     {r}")
-        print(f"                fcb     {p}, {len(doors(f))}")
+        print(f"                fcb     {p}, {len(ds)}")
         print(f"                fdb     hb_doors{f}")
+        print(f"                fcb     {split}, 0")
     for f in range(NFLOORS):
         print(f"hb_doors{f}:                     ; a door's first byte, its fill's masks")
         for d in doors(f):
@@ -196,7 +201,7 @@ def main():
     print("hb_pp:                           ; each pattern's place (then the slots')")
     for i in range(len(pats)):
         print(f"                fdb     hb_pats+{i * 32}")
-    for i in range(6):
+    for i in range(10):
         print(f"                fdb     hb_slots+{i * 32}")
     print("hb_bnd:                          ; rows where the pattern changes")
     bnd = [r for r in range(1, len(rows)) if rows[r] != rows[r - 1]]

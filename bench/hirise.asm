@@ -14,11 +14,15 @@
 ;
 ;   1-8   scroll speed (lines an update: 1, 2, 3, 4, 6, 8, 12, 16)
 ;   R     the secret doors placed anew
+;   L     the next level (1-6: 5 to 10 secret doors), placed anew
 ;
-; The doors are blue; 5 or 6 of them, on as many floors, are the secret
-; doors (orange-red), chosen at random each time (place_secrets): each
-; such floor's door line copied to a slot (a pattern made at run time)
-; with that door recolored, the floor's door rows pointed at it.
+; The doors are blue; the secret doors are orange-red: 4 + the level of
+; them (10 at most), placed at random each time (place_secrets), spread
+; over the building: at most one in a group of doors (the doors between
+; a side of the building and a shaft, or two shafts), each group chosen
+; among those farthest from the ones already chosen.  A floor with a
+; secret door has its door line copied to a slot (a pattern made at run
+; time), the door recolored there, its door rows pointed at it.
 ;
 ; The elevator car (a spy riding in it) goes down a floor at a time,
 ; CAR_SPD lines an update, pausing at each; at the bottom it turns back
@@ -75,14 +79,23 @@ c_dst           rmb     2
 scr             rmb     1               ; the scroll drew lines this update
 seed            rmb     2               ; the random numbers
 xs_t            rmb     2
-ps_used         rmb     12              ; place_secrets: floors taken (one
-                                        ; ... each: NFLOORS, checked below),
-ps_n            rmb     1               ; ... secret doors still to place,
-ps_slot         rmb     1               ; ... the slot,
+lvl             rmb     1               ; the level (1-)
+ps_n            rmb     1               ; place_secrets: doors still to place,
+ps_slot         rmb     1               ; ... the next free slot,
+ps_g            rmb     1               ; ... the group (floor*2 + side),
+ps_best         rmb     1               ; ... the farthest's distance,
+ps_cnt          rmb     1               ; ... candidates, the one taken,
+ps_k            rmb     1               ; ... a counter,
 ps_f            rmb     2               ; ... the floor's record,
 ps_d            rmb     2               ; ... the slot's place
-rkey            rmb     1               ; R held
-hb_slots        rmb     6*32            ; the secret doors' floors' door lines
+ps_lo           rmb     1               ; ... the group's doors
+g_used          rmb     24              ; each group (2 a floor: NFLOORS
+g_md            rmb     24              ; ... checked below): chosen; its
+fl_slot         rmb     12              ; ... distance to the nearest chosen;
+                                        ; ... each floor's slot ($FF: none)
+rkey            rmb     1               ; R held, L held
+lkey            rmb     1
+hb_slots        rmb     10*32           ; the secret doors' floors' door lines
                                         ; ... (NSLOT of them, checked below)
 spd             rmb     1               ; lines an update
 nextt           rmb     1               ; the next update's tick
@@ -111,6 +124,8 @@ start:          sei
                 ldd     FRC             ; (a new game's secrets: from the
                 oraa    #1              ; ... time, never 0)
                 std     seed
+                ldaa    #1
+                staa    lvl
                 jsr     place_secrets
                 ldaa    #TXT_WHITE
                 staa    txt_col
@@ -151,6 +166,7 @@ loop:           ldaa    frame_count     ; two ticks after the last began
                 std     t0
                 jsr     keys
                 jsr     key_r
+                jsr     key_l
                 jsr     cars_move
                 jsr     view_follow
                 jsr     view_move
@@ -225,43 +241,146 @@ kr_f1:          cmpa    rkey
                 staa    first
 kr_r:           rts
 
+; key_l: L pressed: the next level (1-6), its secret doors placed
+key_l:          ldaa    #$FF-$10        ; (column 4, row 1)
+                staa    P1DAT
+                ldab    KBD
+                ldaa    #$FF
+                staa    P1DAT
+                clra
+                bitb    #$02
+                bne     kl_f1
+                inca
+kl_f1:          cmpa    lkey
+                beq     kl_r
+                staa    lkey
+                tsta
+                beq     kl_r
+                ldaa    lvl
+                inca
+                cmpa    #7
+                bcs     kl_f2
+                ldaa    #1
+kl_f2:          staa    lvl
+                jsr     place_secrets
+                ldaa    #1
+                staa    first
+kl_r:           rts
+
 ; place_secrets: every floor's door rows back to its all-blue line; then
-; 5 or 6 floors chosen, one door on each: the floor's line copied to a
-; slot, that door's fill made orange, the floor's door rows pointed there
+; 4 + level groups chosen (10 at most): the first at random, each next
+; at random among those (not chosen) farthest from all chosen, the
+; distance two a floor apart and one to the other side (simulated over
+; thousands of games: evenest spread, still varied); on each, a door at
+; random made orange-red
 place_secrets:  ldx     #hb_floor
 ps_b0:          stx     ps_f
                 ldaa    2,x             ; (the door line)
                 jsr     ps_rows
                 ldx     ps_f
-                ldab    #6
+                ldab    #8
                 abx
-                cpx     #hb_floor+NFLOORS*6
+                cpx     #hb_floor+NFLOORS*8
                 bne     ps_b0
-                ldx     #ps_used
+                ldx     #g_used         ; (nothing chosen: distances far)
 ps_b1:          clr     0,x
+                ldaa    #$FF
+                staa    24,x
                 inx
-                cpx     #ps_used+NFLOORS
+                cpx     #g_used+24
                 bne     ps_b1
-                jsr     rnd             ; (5 or 6)
-                andb    #1
-                addb    #5
-                stab    ps_n
+                ldx     #fl_slot
+ps_b1a:         staa    0,x
+                inx
+                cpx     #fl_slot+NFLOORS
+                bne     ps_b1a
+                ldaa    lvl             ; (how many: 4 + level, 10 at most)
+                adda    #4
+                cmpa    #10
+                bls     ps_f0
+                ldaa    #10
+ps_f0:          staa    ps_n
                 clr     ps_slot
-ps_b2:          jsr     rnd             ; a floor not taken
-                andb    #15
-                cmpb    #NFLOORS
+ps_b2:          jsr     rnd             ; the first: any group
+                andb    #31
+                cmpb    #24
                 bcc     ps_b2
-                ldx     #ps_used
+                stab    ps_g
+ps_b3:          jsr     ps_place        ; place it; then the next
+                dec     ps_n
+                bne     ps_f1
+                rts
+ps_f1:          clr     ps_best         ; (the farthest's distance)
+                ldx     #g_used
+ps_b4:          tst     0,x
+                bne     ps_f2
+                ldaa    24,x
+                cmpa    ps_best
+                bls     ps_f2
+                staa    ps_best
+ps_f2:          inx
+                cpx     #g_used+24
+                bne     ps_b4
+                bsr     ps_count        ; (candidates: how many that far)
+                stab    ps_cnt
+ps_b5:          jsr     rnd             ; (one of them at random)
+                andb    #31
+                cmpb    ps_cnt
+                bcc     ps_b5
+                stab    ps_k
+                ldx     #g_used         ; (the k'th)
+                clrb
+ps_b6:          tst     0,x
+                bne     ps_f4
+                ldaa    24,x
+                cmpa    ps_best
+                bcs     ps_f4
+                tst     ps_k
+                beq     ps_f5
+                dec     ps_k
+ps_f4:          inx
+                incb
+                bra     ps_b6
+ps_f5:          stab    ps_g
+                bra     ps_b3
+; ps_count: B = the groups not chosen at ps_best or farther
+ps_count:       ldx     #g_used
+                clrb
+pc_b1:          tst     0,x
+                bne     pc_f1
+                ldaa    24,x
+                cmpa    ps_best
+                bcs     pc_f1
+                incb
+pc_f1:          inx
+                cpx     #g_used+24
+                bne     pc_b1
+                rts
+
+; ps_place: group ps_g chosen: the floor's slot (made if it has none), a
+; door of the group made orange-red there, every group's distance
+; brought down to its distance from this one
+ps_place:       ldab    ps_g
+                ldx     #g_used
                 abx
-                tst     0,x
-                bne     ps_b2
                 inc     0,x
-                ldaa    #6              ; (its record)
+                lsrb                    ; (its floor's record)
+                ldaa    #8
                 mul
                 addd    #hb_floor
                 std     ps_f
-                ldab    ps_slot         ; the slot: the line copied there
-                ldaa    #32
+                ldab    ps_g
+                lsrb
+                ldx     #fl_slot
+                abx
+                ldaa    0,x             ; (a slot already?)
+                cmpa    #$FF
+                bne     pp_f1
+                ldaa    ps_slot         ; (no: the next, the line copied)
+                staa    0,x
+                inc     ps_slot
+                psha
+                ldab    #32
                 mul
                 addd    #hb_slots
                 std     ps_d
@@ -272,7 +391,7 @@ ps_b2:          jsr     rnd             ; a floor not taken
                 abx
                 ldx     0,x
                 ldab    #32
-ps_b3:          ldaa    0,x
+pp_b1:          ldaa    0,x
                 pshx
                 ldx     ps_d
                 staa    0,x
@@ -281,17 +400,37 @@ ps_b3:          ldaa    0,x
                 pulx
                 inx
                 decb
-                bne     ps_b3
-                ldd     ps_d            ; (back to the slot's start)
-                subd    #32
+                bne     pp_b1
+                pula                    ; (the floor's door rows: the slot)
+                psha
+                adda    #HB_SLOT0
+                jsr     ps_rows
+                pula
+pp_f1:          ldab    #32             ; (the slot's place)
+                mul
+                addd    #hb_slots
                 std     ps_d
-ps_b4:          jsr     rnd             ; a door of the floor's
-                andb    #7
-                ldx     ps_f
-                cmpb    3,x
-                bcc     ps_b4
+                ldx     ps_f            ; the group's doors: left lo .. split-1,
+                clra                    ; ... right split .. n-1
+                ldab    6,x
+                ldaa    ps_g
+                anda    #1
+                beq     pp_f2
+                ldaa    6,x             ; (right: from split, n - split doors)
+                ldab    3,x
+                subb    6,x
+                bra     pp_f3
+pp_f2:          clra                    ; (left: from 0, split doors)
+pp_f3:          staa    ps_lo
+                stab    ps_k
+pp_b2:          jsr     rnd             ; (one at random)
+                andb    #3
+                cmpb    ps_k
+                bcc     pp_b2
+                addb    ps_lo
                 aslb                    ; (its entry: 4 bytes)
                 aslb
+                ldx     ps_f
                 ldx     4,x
                 abx
                 ldab    0,x             ; (its first byte in the slot)
@@ -301,7 +440,7 @@ ps_b4:          jsr     rnd             ; a door of the floor's
                 stx     ps_d
                 pulx
                 ldab    #3              ; its fill's 3 bytes: orange
-ps_b5:          inx
+pp_b3:          inx
                 ldaa    0,x             ; (the mask)
                 pshx
                 ldx     ps_d
@@ -317,15 +456,35 @@ ps_b5:          inx
                 stx     ps_d
                 pulx
                 decb
-                bne     ps_b5
-                ldaa    ps_slot         ; the floor's door rows: the slot
-                adda    #HB_SLOT0
-                jsr     ps_rows
-                inc     ps_slot
-                dec     ps_n
-                beq     ps_r
-                jmp     ps_b2
-ps_r:           rts
+                bne     pp_b3
+                ldx     #g_used         ; every group's distance: no more
+                clrb                    ; ... than its distance from this
+pp_b4:          stab    ps_k
+                tba                     ; (2 * floors apart)
+                lsra
+                psha
+                ldaa    ps_g
+                lsra
+                staa    ps_cnt
+                pula
+                suba    ps_cnt
+                bcc     pp_f4
+                nega
+pp_f4:          asla
+                staa    ps_cnt
+                ldaa    ps_k            ; (+1 the other side)
+                eora    ps_g
+                anda    #1
+                adda    ps_cnt
+                cmpa    24,x
+                bcc     pp_f5
+                staa    24,x
+pp_f5:          inx
+                ldab    ps_k
+                incb
+                cmpb    #24
+                bcs     pp_b4
+                rts
 ; ps_rows: A = a pattern: the door rows of floor ps_f set to it
 ps_rows:        psha                    ; (LDD takes A)
                 ldx     ps_f
@@ -861,6 +1020,6 @@ s_title:        fcc     "HI-RISE SPIES BENCH 2: ELEVATORS"
 #include "frame.asm"
 #include "text.asm"
 #include "hirise_bld.inc"
-                if      (NFLOORS<>12)||(NSLOT<>6)
-                error   "ps_used, hb_slots: sized for 12 floors, 6 slots"
+                if      (NFLOORS<>12)||(NSLOT<>10)
+                error   "g_used, fl_slot, hb_slots: sized for 12 floors, 10 slots"
                 endif

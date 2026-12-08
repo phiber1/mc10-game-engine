@@ -21,46 +21,60 @@ hb_pats:
                 fcb     $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
 NFLOORS         equ     12
 DOOR_LINES      equ     40
-NSLOT           equ     6   ; (secret doors at most: patterns made at run time)
+NSLOT           equ     10  ; (floors with secret doors at most: their
+                                ; ... door lines made at run time)
 HB_SLOT0        equ     15  ; (the first's pattern number)
-hb_floor:                        ; each floor: its door rows' first, its
-                                 ; ... doors' pattern, its doors, their list
+hb_floor:                        ; each floor (8 bytes): its door rows'
+                                 ; ... first, its doors' pattern, its doors,
+                                 ; ... their list, the right group's first
                 fdb     44
                 fcb     4, 4
                 fdb     hb_doors0
+                fcb     2, 0
                 fdb     100
                 fcb     4, 4
                 fdb     hb_doors1
+                fcb     2, 0
                 fdb     156
                 fcb     4, 4
                 fdb     hb_doors2
+                fcb     2, 0
                 fdb     212
                 fcb     4, 4
                 fdb     hb_doors3
+                fcb     2, 0
                 fdb     268
                 fcb     8, 6
                 fdb     hb_doors4
+                fcb     3, 0
                 fdb     324
                 fcb     8, 6
                 fdb     hb_doors5
+                fcb     3, 0
                 fdb     380
                 fcb     8, 6
                 fdb     hb_doors6
+                fcb     3, 0
                 fdb     436
                 fcb     8, 6
                 fdb     hb_doors7
+                fcb     3, 0
                 fdb     492
                 fcb     12, 4
                 fdb     hb_doors8
+                fcb     2, 0
                 fdb     548
                 fcb     12, 4
                 fdb     hb_doors9
+                fcb     2, 0
                 fdb     604
                 fcb     12, 4
                 fdb     hb_doors10
+                fcb     2, 0
                 fdb     660
                 fcb     12, 4
                 fdb     hb_doors11
+                fcb     2, 0
 hb_doors0:                     ; a door's first byte, its fill's masks
                 fcb     7, $3F, $FF, $C0
                 fcb     10, $0F, $FF, $F0
@@ -201,6 +215,10 @@ hb_pp:                           ; each pattern's place (then the slots')
                 fdb     hb_slots+96
                 fdb     hb_slots+128
                 fdb     hb_slots+160
+                fdb     hb_slots+192
+                fdb     hb_slots+224
+                fdb     hb_slots+256
+                fdb     hb_slots+288
 hb_bnd:                          ; rows where the pattern changes
                 fdb     24,32,42,44,84,88,98,100,140,144,154,156
                 fdb     196,200,210,212,252,256,266,268,308,312,322,324
