@@ -13,6 +13,12 @@
 ; update's cycles go to the debug port: $FE, then the 16-bit count.
 ;
 ;   1-8   scroll speed (lines an update: 1, 2, 3, 4, 6, 8, 12, 16)
+;   R     the secret doors placed anew
+;
+; The doors are blue; 5 or 6 of them, on as many floors, are the secret
+; doors (orange-red), chosen at random each time (place_secrets): each
+; such floor's door line copied to a slot (a pattern made at run time)
+; with that door recolored, the floor's door rows pointed at it.
 ;
 ; The elevator car (a spy riding in it) goes down a floor at a time,
 ; CAR_SPD lines an update, pausing at each; at the bottom it turns back
@@ -67,6 +73,17 @@ c_rec           rmb     2               ; the car's record
 c_d             rmb     2
 c_dst           rmb     2
 scr             rmb     1               ; the scroll drew lines this update
+seed            rmb     2               ; the random numbers
+xs_t            rmb     2
+ps_used         rmb     12              ; place_secrets: floors taken (one
+                                        ; ... each: NFLOORS, checked below),
+ps_n            rmb     1               ; ... secret doors still to place,
+ps_slot         rmb     1               ; ... the slot,
+ps_f            rmb     2               ; ... the floor's record,
+ps_d            rmb     2               ; ... the slot's place
+rkey            rmb     1               ; R held
+hb_slots        rmb     6*32            ; the secret doors' floors' door lines
+                                        ; ... (NSLOT of them, checked below)
 spd             rmb     1               ; lines an update
 nextt           rmb     1               ; the next update's tick
 t0              rmb     2               ; the update's start (FRC)
@@ -91,6 +108,10 @@ start:          sei
                 jsr     gfx_init
                 ldaa    #1              ; nothing drawn yet
                 staa    first
+                ldd     FRC             ; (a new game's secrets: from the
+                oraa    #1              ; ... time, never 0)
+                std     seed
+                jsr     place_secrets
                 ldaa    #TXT_WHITE
                 staa    txt_col
                 ldx     #TXT_AT(5,0)
@@ -129,6 +150,7 @@ loop:           ldaa    frame_count     ; two ticks after the last began
                 ldd     FRC
                 std     t0
                 jsr     keys
+                jsr     key_r
                 jsr     cars_move
                 jsr     view_follow
                 jsr     view_move
@@ -182,6 +204,171 @@ keytab:         fcb     $FF-$02,$10,1   ; 1 (column 1, row 4)
                 fcb     $FF-$80,$10,12  ; 7
                 fcb     $FF-$01,$20,16  ; 8 (column 0, row 5)
                 fcb     0
+
+; key_r: R pressed: the secret doors placed anew (everything drawn again)
+key_r:          ldaa    #$FF-$04        ; (column 2, row 2)
+                staa    P1DAT
+                ldab    KBD
+                ldaa    #$FF
+                staa    P1DAT
+                clra
+                bitb    #$04
+                bne     kr_f1
+                inca
+kr_f1:          cmpa    rkey
+                beq     kr_r
+                staa    rkey
+                tsta
+                beq     kr_r
+                jsr     place_secrets
+                ldaa    #1
+                staa    first
+kr_r:           rts
+
+; place_secrets: every floor's door rows back to its all-blue line; then
+; 5 or 6 floors chosen, one door on each: the floor's line copied to a
+; slot, that door's fill made orange, the floor's door rows pointed there
+place_secrets:  ldx     #hb_floor
+ps_b0:          stx     ps_f
+                ldaa    2,x             ; (the door line)
+                jsr     ps_rows
+                ldx     ps_f
+                ldab    #6
+                abx
+                cpx     #hb_floor+NFLOORS*6
+                bne     ps_b0
+                ldx     #ps_used
+ps_b1:          clr     0,x
+                inx
+                cpx     #ps_used+NFLOORS
+                bne     ps_b1
+                jsr     rnd             ; (5 or 6)
+                andb    #1
+                addb    #5
+                stab    ps_n
+                clr     ps_slot
+ps_b2:          jsr     rnd             ; a floor not taken
+                andb    #15
+                cmpb    #NFLOORS
+                bcc     ps_b2
+                ldx     #ps_used
+                abx
+                tst     0,x
+                bne     ps_b2
+                inc     0,x
+                ldaa    #6              ; (its record)
+                mul
+                addd    #hb_floor
+                std     ps_f
+                ldab    ps_slot         ; the slot: the line copied there
+                ldaa    #32
+                mul
+                addd    #hb_slots
+                std     ps_d
+                ldx     ps_f
+                ldab    2,x
+                aslb
+                ldx     #hb_pp
+                abx
+                ldx     0,x
+                ldab    #32
+ps_b3:          ldaa    0,x
+                pshx
+                ldx     ps_d
+                staa    0,x
+                inx
+                stx     ps_d
+                pulx
+                inx
+                decb
+                bne     ps_b3
+                ldd     ps_d            ; (back to the slot's start)
+                subd    #32
+                std     ps_d
+ps_b4:          jsr     rnd             ; a door of the floor's
+                andb    #7
+                ldx     ps_f
+                cmpb    3,x
+                bcc     ps_b4
+                aslb                    ; (its entry: 4 bytes)
+                aslb
+                ldx     4,x
+                abx
+                ldab    0,x             ; (its first byte in the slot)
+                pshx
+                ldx     ps_d
+                abx
+                stx     ps_d
+                pulx
+                ldab    #3              ; its fill's 3 bytes: orange
+ps_b5:          inx
+                ldaa    0,x             ; (the mask)
+                pshx
+                ldx     ps_d
+                psha
+                coma
+                anda    0,x
+                staa    0,x
+                pula
+                anda    #TXT_ORANGE
+                oraa    0,x
+                staa    0,x
+                inx
+                stx     ps_d
+                pulx
+                decb
+                bne     ps_b5
+                ldaa    ps_slot         ; the floor's door rows: the slot
+                adda    #HB_SLOT0
+                jsr     ps_rows
+                inc     ps_slot
+                dec     ps_n
+                beq     ps_r
+                jmp     ps_b2
+ps_r:           rts
+; ps_rows: A = a pattern: the door rows of floor ps_f set to it
+ps_rows:        psha                    ; (LDD takes A)
+                ldx     ps_f
+                ldd     0,x
+                addd    #hb_rows
+                std     ps_d
+                ldx     ps_d
+                pula
+                ldab    #DOOR_LINES
+ps_r1:          staa    0,x
+                inx
+                decb
+                bne     ps_r1
+                rts
+
+; rnd: the next pseudo-random number in D (xorshift 7, 9, 8, as BUMPER
+; JUMPER's)
+rnd:            ldd     seed
+                std     xs_t
+                ldaa    xs_t+1
+                lsra
+                ldab    xs_t
+                lsrb
+                bcc     rn_f0
+                oraa    #$80
+rn_f0:          eora    xs_t
+                staa    xs_t
+                ldab    xs_t+1
+                lsrb
+                ldab    xs_t+1
+                bcc     rn_f1
+                eorb    #$80
+rn_f1:          stab    xs_t+1
+                ldaa    xs_t
+                lsra
+                eora    xs_t+1
+                staa    xs_t+1
+                ldaa    xs_t
+                eora    xs_t+1
+                staa    xs_t
+                ldd     xs_t
+                std     seed
+                rts
 
 ; car_move: the car down (or up) CAR_SPD lines; at a floor, a pause;
 ; at the bottom or the top floor, the other way
@@ -674,3 +861,6 @@ s_title:        fcc     "HI-RISE SPIES BENCH 2: ELEVATORS"
 #include "frame.asm"
 #include "text.asm"
 #include "hirise_bld.inc"
+                if      (NFLOORS<>12)||(NSLOT<>6)
+                error   "ps_used, hb_slots: sized for 12 floors, 6 slots"
+                endif

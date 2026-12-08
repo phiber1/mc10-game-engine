@@ -82,7 +82,7 @@ def line(f, kind, marked=()):
         for i, d in enumerate(doors(f)):
             px[d] = px[d + DOOR_W - 1] = W
             for x in range(d + 1, d + DOOR_W - 1):
-                px[x] = B if i in marked else O
+                px[x] = O if i in marked else B
     return px
 
 
@@ -149,12 +149,13 @@ def main():
 
     use(line(0, "sky"), SKY)
     use(line(0, "roof"), ROOF)
+    floors = []         # each floor: its door rows' first row, door pattern
     for f in range(NFLOORS):
-        nd = len(doors(f))
-        marked = set(rnd.sample(range(nd), 1 if f % 3 else 2))
         use(line(f, "wall"), WALL)
         use(line(f, "frame"), FRAME)
-        use(line(f, "door", marked), DOOR)
+        floors.append((len(rows), len(pats) if pack(line(f, "door")) not in index
+                       else index[pack(line(f, "door"))]))
+        use(line(f, "door"), DOOR)
         use(line(f, "slab"), SLAB)
     use(line(0, "street"), STREET)
 
@@ -166,6 +167,24 @@ def main():
     print("hb_pats:")
     for p in pats:
         print("                fcb     " + ",".join(f"${v:02X}" for v in p))
+    print(f"NFLOORS         equ     {NFLOORS}")
+    print(f"DOOR_LINES      equ     {DOOR}")
+    print(f"NSLOT           equ     6   ; (secret doors at most: patterns made at run time)")
+    print(f"HB_SLOT0        equ     {len(pats)}  ; (the first's pattern number)")
+    print("hb_floor:                        ; each floor: its door rows' first, its")
+    print("                                 ; ... doors' pattern, its doors, their list")
+    for f, (r, p) in enumerate(floors):
+        print(f"                fdb     {r}")
+        print(f"                fcb     {p}, {len(doors(f))}")
+        print(f"                fdb     hb_doors{f}")
+    for f in range(NFLOORS):
+        print(f"hb_doors{f}:                     ; a door's first byte, its fill's masks")
+        for d in doors(f):
+            b0 = (d + 1) // 4
+            m = [0, 0, 0]
+            for x in range(d + 1, d + DOOR_W - 1):
+                m[x // 4 - b0] |= 3 << (2 * (3 - x % 4))
+            print(f"                fcb     {b0}, ${m[0]:02X}, ${m[1]:02X}, ${m[2]:02X}")
     print(f"CAR_H           equ     {CAR_H}")
     print(f"SHAFT_B         equ     {SHAFT_L // 4}  ; (the shaft's first byte)")
     print(f"SIDE_L_B        equ     {SIDES[0][0] // 4}  ; (the side shafts')")
@@ -174,9 +193,11 @@ def main():
     print("car_art:                         ; the car's lines, 4 bytes each")
     for r in car():
         print("                fcb     " + ",".join(f"${v:02X}" for v in r))
-    print("hb_pp:                           ; each pattern's place")
+    print("hb_pp:                           ; each pattern's place (then the slots')")
     for i in range(len(pats)):
         print(f"                fdb     hb_pats+{i * 32}")
+    for i in range(6):
+        print(f"                fdb     hb_slots+{i * 32}")
     print("hb_bnd:                          ; rows where the pattern changes")
     bnd = [r for r in range(1, len(rows)) if rows[r] != rows[r - 1]]
     for i in range(0, len(bnd), 12):
