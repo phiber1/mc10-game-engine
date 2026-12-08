@@ -113,7 +113,20 @@ rw_lo           rmb     2               ; ... its lines lo .. hi-1,
 rw_hi           rmb     2
 rw_end          rmb     2               ; ... the lines drawn so far
 dr_n            rmb     1               ; draw_run: lines left, the row
-dr_rp           rmb     2               ; ... table's place
+dr_rp           rmb     2               ; ... table's place, past its last
+dr_hi           rmb     1               ; ... line
+pc_n            rmb     1               ; the cars as drawn: how many on
+pc_tab          rmb     3*5             ; ... the view, each its lines,
+                                        ; ... shaft, art base (pc_make)
+pr_n            rmb     1               ; draw_run: a car's edge on the run,
+pr_mask         rmb     1               ; ... the cars on all of it,
+pr_e            rmb     2               ; ... scratch
+pr_c            rmb     2
+pr_t            rmb     2
+pr_a            rmb     1
+pr_x            rmb     2
+pr_s            rmb     2
+pr_v            rmb     2
 
                 org     CODE
 start:          sei
@@ -874,7 +887,10 @@ rw_f00:         ldd     vt
                 subd    vt_old
                 bne     rw_f0
                 rts
-rw_f0:          std     rw_d            ; (signed: + down)
+rw_f0:          jsr     pc_make         ; (the cars as drawn: kept whole)
+                ldd     vt
+                subd    vt_old
+                std     rw_d            ; (signed: + down)
                 ldab    #1              ; (lines drawn: the car's too)
                 stab    scr
                 ldd     rw_d            ; (its sign again: LDD sets N)
@@ -948,6 +964,7 @@ rw_done:        ldd     vt
                 std     vt_old
                 rts
 rw_all:         clr     first
+                clr     pc_n            ; (every line: the cars drawn after)
                 ldaa    #1
                 staa    scr
                 ldaa    #VIEW
@@ -968,9 +985,54 @@ bf_r:           stx     bp
                 rts
 
 ; draw_run: A = lines (1-VIEW), B = the first: each drawn with its row's
-; pattern (the row's place and the line's stepped, not worked out anew)
+; pattern (the row's place and the line's stepped, not worked out anew).
+; A car shown on a line (pc_tab, made by redraw: where the cars are as
+; drawn) keeps its 4 bytes there: the line copied by a cp_line variant
+; that leaves those two words alone (cp_tab: one for each set of cars,
+; left 1, center 2, right 4).  So a car stays whole until car_draw moves
+; it, not cut by the shaft meanwhile (the beam would see it).  The cars
+; on the run: found once a run
 draw_run:       staa    dr_n
                 stab    li
+                adda    li
+                staa    dr_hi           ; (the run: li .. dr_hi-1)
+                clr     pr_mask         ; (the cars on it: those on all its
+                clr     pr_n            ; ... lines, as a set; any on only
+                ldx     #pc_tab         ; ... some (an edge within): line by
+                ldab    pc_n            ; ... line, pr_n set)
+                beq     dr_f0
+                stab    pr_t
+dr_c1:          ldaa    0,x             ; (lines lo .. hi-1: on the run?)
+                cmpa    dr_hi
+                bcc     dr_c2
+                ldaa    1,x
+                cmpa    li
+                bls     dr_c2
+                ldaa    0,x             ; (on all of it?)
+                cmpa    li
+                bhi     dr_c3
+                ldaa    1,x
+                cmpa    dr_hi
+                bcs     dr_c3
+                ldaa    2,x
+                oraa    pr_mask
+                staa    pr_mask
+                bra     dr_c2
+dr_c3:          inc     pr_n
+dr_c2:          inx
+                inx
+                inx
+                inx
+                inx
+                dec     pr_t
+                bne     dr_c1
+dr_f0:          ldab    pr_mask         ; (the variant for the whole run)
+                aslb
+                ldx     #cp_tab
+                abx
+                ldx     0,x
+                stx     dr_call+1
+                ldab    li
                 clra
                 addd    vt
                 addd    #hb_rows
@@ -989,16 +1051,141 @@ dr_b1:          ldx     dr_rp           ; (its pattern's place)
                 ldx     #hb_pp
                 abx
                 ldx     0,x
-                bsr     cp_line
-                ldd     cl_d
+                tst     pr_n
+                bne     dr_m
+dr_call:        jsr     cp_line         ; (patched: the run's variant)
+dr_nx:          ldd     cl_d
                 addd    #ROW_BYTES
                 std     cl_d
+                inc     li
                 dec     dr_n
                 bne     dr_b1
                 rts
+dr_m:           stx     pr_x            ; (cars on the run: those on this
+                ldx     #pc_tab         ; ... line, as a set)
+                ldab    pc_n
+                stab    pr_t
+                clrb
+dm_b1:          ldaa    li
+                cmpa    0,x
+                bcs     dm_nx
+                cmpa    1,x
+                bcc     dm_nx
+                orab    2,x
+dm_nx:          inx
+                inx
+                inx
+                inx
+                inx
+                dec     pr_t
+                bne     dm_b1
+                aslb                    ; (its variant)
+                ldx     #cp_tab
+                abx
+                ldx     0,x
+                stx     dm_call+1
+                ldx     pr_x
+dm_call:        jsr     cp_line         ; (patched: the variant)
+                bra     dr_nx
+
+; pc_make: pc_tab, pc_n: the cars as drawn (c_ot), each its lines on the
+; view (lo, past hi), shaft byte, art base (the art less 4 * its top:
+; + 4 * a line, that line's art)
+pc_make:        clr     pc_n
+                ldx     #pc_tab
+                stx     pr_e
+                ldx     #cars
+pm_b1:          stx     pr_c
+                tst     8,x             ; (drawn at all?)
+                beq     pm_nx
+                ldd     6,x             ; (its top as drawn)
+                std     pr_t
+                bpl     pm_f1           ; (lo: no higher than 0)
+                ldd     #0
+pm_f1:          subd    #VIEW
+                bcc     pm_nx           ; (below the view)
+                addd    #VIEW
+                stab    pr_a
+                ldd     pr_t            ; (hi: no lower than the view's)
+                addd    #CAR_H
+                bmi     pm_nx
+                beq     pm_nx
+                std     pr_v
+                subd    #VIEW
+                bcs     pm_f2
+                ldd     #VIEW
+                std     pr_v
+pm_f2:          ldx     pr_e
+                ldaa    pr_a
+                staa    0,x
+                ldaa    pr_v+1
+                staa    1,x
+                pshx
+                ldx     pr_c
+                ldaa    9,x             ; (its bit: by its shaft)
+                pulx
+                ldab    #1
+                cmpa    #SIDE_L_B
+                beq     pm_f3
+                ldab    #2
+                cmpa    #SHAFT_B
+                beq     pm_f3
+                ldab    #4
+pm_f3:          stab    2,x
+                ldd     pr_t            ; (the art's base: car_art - 4 * top)
+                asld
+                asld
+                std     pr_v
+                ldd     #car_art
+                subd    pr_v
+                std     3,x
+                ldab    #5
+                abx
+                stx     pr_e
+                inc     pc_n
+pm_nx:          ldx     pr_c
+                ldab    #CREC
+                abx
+                cpx     #cars+NCAR*CREC
+                bne     pm_b1
+                rts
 
 ; cp_line: X = a pattern: to the line ending at cl_d (32 bytes pushed,
-; the last first; interrupts off meanwhile, the stack being the screen)
+; the last first; interrupts off meanwhile, the stack being the screen).
+; cpv1-cpv7: the same, leaving alone the words of the cars in the set
+; (bit 0 left: bytes SIDE_L_B..+3, 1 center: SHAFT_B.., 2 right:
+; SIDE_R_B..): the stack stepped past them
+CPV_L           equ     2               ; (the shafts' first bytes, known
+CPV_C           equ     14              ; ... here: checked against the
+CPV_R           equ     26              ; ... building's at the end)
+cp_tab:         fdb     cp_line, cpv1, cpv2, cpv3, cpv4, cpv5, cpv6, cpv7
+CPV             macro   m
+                sei
+                sts     cl_s
+                lds     cl_d
+i               set     30
+                rept    16
+                if      ((m&1)&&(i>=CPV_L)&&(i<CPV_L+4))||((m&2)&&(i>=CPV_C)&&(i<CPV_C+4))||((m&4)&&(i>=CPV_R)&&(i<CPV_R+4))
+                des
+                des
+                else
+                ldd     i,x
+                pshb
+                psha
+                endif
+i               set     i-2
+                endm
+                lds     cl_s
+                cli
+                rts
+                endm
+cpv1:           CPV     1
+cpv2:           CPV     2
+cpv3:           CPV     3
+cpv4:           CPV     4
+cpv5:           CPV     5
+cpv6:           CPV     6
+cpv7:           CPV     7
 cp_line:        sei
                 sts     cl_s
                 lds     cl_d
@@ -1020,6 +1207,9 @@ s_title:        fcc     "HI-RISE SPIES BENCH 2: ELEVATORS"
 #include "frame.asm"
 #include "text.asm"
 #include "hirise_bld.inc"
+                if      (CPV_L<>SIDE_L_B)||(CPV_C<>SHAFT_B)||(CPV_R<>SIDE_R_B)
+                error   "CPV_L, CPV_C, CPV_R: not the building's shafts"
+                endif
                 if      (NFLOORS<>12)||(NSLOT<>10)
                 error   "g_used, fl_slot, hb_slots: sized for 12 floors, 10 slots"
                 endif
