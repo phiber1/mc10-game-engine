@@ -25,6 +25,11 @@ of a road-scrolling demo: a CG6 road redrawn only where it changes, at
 30 updates a second.  It lives in
 [proj-bumper](https://github.com/phiber1/proj-bumper).
 
+**HI-RISE SPIES**, an elevator-spy game in artifact color for the 8K mod
+and the MCX32-SD, grew out of benchmarks here: a building of line
+patterns scrolled a view at a time, elevator cars, enemy spies.  It
+lives in [proj-spies](https://github.com/phiber1/proj-spies).
+
 ## Building
 
 Needs [ASL](http://john.ccac.rwth-aachen.de:8000/as/) (`asl`), a C
