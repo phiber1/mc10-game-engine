@@ -263,10 +263,10 @@ ci_b1:          ldx     c_src
                 ldaa    frame_count
                 staa    nextt
 loop:           ldaa    frame_count     ; two ticks after the last began
-                suba    nextt
-                bmi     loop
-                ldaa    nextt
-                adda    #2
+                suba    nextt           ; ... (if it ran late, from now: a
+                bmi     loop            ; ... late update never made up by
+                ldaa    frame_count     ; ... quick ones after, which would
+                adda    #2              ; ... speed everything up a moment)
                 staa    nextt
                 ldd     FRC
                 std     t0
