@@ -16,8 +16,8 @@
 ;   ...
 ;   fcb  0
 ;
-; Keep HALF >= SND_MIN_HALF: the interrupt costs ~64 cycles, so very short
-; half-periods eat the CPU (and below ~100 cycles would starve it).
+; Keep HALF >= SND_MIN_HALF: the interrupt costs ~128 cycles, so very
+; short half-periods eat the CPU (~85% at SND_MIN_HALF).
 
 SND_REST        equ     0
 SND_TONE        equ     1

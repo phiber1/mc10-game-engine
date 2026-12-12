@@ -13,7 +13,9 @@ is its `engine/` submodule).  The engine has a beam-independent frame tick
 and sound interrupt, compiled halo sprites with a sprite manager, flight
 paths, a star field, text, and the MCX32-SD BIOS interface for loading
 overlays and files.  **[docs/ENGINE.md](docs/ENGINE.md) is the reference
-for writing programs with it.**
+for writing programs with it; its
+[Capabilities at a glance](docs/ENGINE.md#capabilities-at-a-glance)
+lists everything the engine can do.**
 
 **PLANET ZORP!**, a "stuff coming at you" shooter for an unmodified MC-10
 with Tandy's 16K pack, grew out of the split-screen demo
@@ -60,11 +62,11 @@ copy the `.BIN` to the SD card and type `RUNM"NAME"`.
 
 | Path | Contents |
 |---|---|
-| `engine/` | Hardware definitions, memory layout, graphics modes, frame tick, sound, sprite calls, sprite manager, text, input |
-| `bench/` | Benchmarks and demos (`tick`, `sprites`, `smdemo`, `shooter`, `waves`, `sndtest`, `cg6demo`) and the sprite viewer (`view`) |
+| `engine/` | Hardware definitions, memory layout, graphics modes, frame tick, sound, sprite calls, sprite manager, flight paths, star field, text, input, artifact color swap, MCX32-SD BIOS interface |
+| `bench/` | Benchmarks and demos (`tick`, `sprites`, `smdemo`, `shooter`, `waves`, `sndtest`, `cg6demo`, `split`) and the sprite viewer (`view`) |
 | `docs/` | `ENGINE.md`: the reference |
 | `sprites/` | Text-art sprites, compiled by `tools/spritec` |
-| `tools/` | `spritec` (sprite compiler), `sprview.py` (the viewer's layout), `p2decb` (ASL object file to a multi-segment DECB `.BIN`), `mkfont.py`, `mknotes.py`, `pathsim.py`, `ppm2png`, `mkc10` (legacy `.C10`) |
+| `tools/` | `spritec` (sprite compiler), `sprview.py` (the viewer's layout), `p2decb` (ASL object file to a multi-segment DECB `.BIN`), `mkfont.py`, `mknotes.py`, `nameless.py`, `pathsim.py`, `ppm2png`, `mkc10` (`.C10` cassette images) |
 
 ## Sprites
 

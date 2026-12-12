@@ -12,8 +12,8 @@
 ; done at once, so OCR is never left on a time already past.
 ; When silent, snd_half is a whole frame and the speaker events do nothing.
 ;
-; About 100 cycles per tone interrupt (noise ~120): a sound costs roughly
-; 100 / snd_half of the CPU.
+; About 128 cycles per tone interrupt (131 with the frame tick due too;
+; noise ~150): a sound costs roughly 128 / snd_half of the CPU.
 ;
 ; frame_init    install the ISR and start the tick (returns with
 ;               interrupts on).  Set vdg_shadow before, or right after.
