@@ -55,7 +55,8 @@ END_HOLD = 38                   # a fade out's last bit to the rest (sdm_next)
 # one at TOP.
 FC, BAND, TOP, WOUT = 2000, 0, 12000, -1
 BRIDGE_LF, BRIDGE_GLF = 300, 100
-G_LO, G_HI, TOL = 16, 300, 3.0  # a loop's groups; tuning tolerance (cents)
+G_LO, G_HI, TOL = 16, 300, 5.0  # a loop's groups; tuning tolerance (cents)
+TIME_TOL = 8.0                  # a note's length to within this (ms), if it can
 BRIDGE_G = 20                   # a fade: 20 groups (~7.8 ms)
 CONTEXT_G = 16                  # groups either side a fade is chosen with
 OFF_G = 16                      # a rest's loop of silence (~6.3 ms)
@@ -91,14 +92,30 @@ def cents(f, groups):
     return 1200 * math.log2(max(round(f * t), 1) / t / f)
 
 
-def best_groups(freqs):
+def fade_ms():
+    return 2 * BRIDGE_G * GROUP_CYCLES / CLOCK * 1000
+
+
+def timing_err(g, durs):
+    """The worst error (ms) of the note lengths `durs` in whole times round."""
+    t = loop_cycles(g) / CLOCK * 1000
+    return max((abs(max(1, round((d - fade_ms()) / t)) * t - (d - fade_ms())) for d in durs),
+               default=0)
+
+
+def best_groups(freqs, durs=()):
+    """The shortest loop that fits each pitch to within TOL cents and each
+    of the note's lengths to within TIME_TOL ms; failing that, the best
+    balance of the two."""
     best = None
     for g in range(G_LO, G_HI + 1):
         err = max(abs(cents(f, g)) for f in freqs)
-        if err <= TOL:
+        te = timing_err(g, durs)
+        if err <= TOL and te <= TIME_TOL:
             return g
-        if best is None or err < best[0]:
-            best = (err, g)
+        score = err / TOL + te / TIME_TOL
+        if best is None or score < best[0]:
+            best = (score, g)
     return best[1]
 
 
@@ -114,8 +131,8 @@ def run(sdopt, lines):
 
 def make_loop(job):
     """A note's loop: (groups, bytes, wrap bit)."""
-    sdopt, tl = job
-    g = best_groups([f for f, _ in tl])
+    sdopt, tl, durs = job
+    g = best_groups([f for f, _ in tl], durs)
     h = holds(g) + [WRAP_B]             # (the wrap bit: chosen too)
     cyc = loop_cycles(g)
     inp = ['%d %d %r %r %r %r %r 0 %r %r 0 2' % (len(h), len(tl), FC, BAND, TOP, WOUT, CLOCK,
@@ -213,7 +230,9 @@ def main():
     kinds = sorted({(fs, a) for fs, a, _ in notes if fs})
     jobs = int(os.environ.get('GEODE_JOBS', '8'))
     with Pool(min(jobs, 8), initializer=nice) as pool:
-        loops = pool.map(make_loop, [(sdopt, [(f, a) for f in fs]) for fs, a in kinds])
+        loops = pool.map(make_loop, [(sdopt, [(f, a) for f in fs],
+                                      [ms for f2, a2, ms in notes if (f2, a2) == (fs, a)])
+                                     for fs, a in kinds])
         bj = []
         for (fs, a), (g, by, wb) in zip(kinds, loops):
             tl = [(f, a) for f in fs]
@@ -223,15 +242,16 @@ def main():
     for i, (k, (g, by, wb)) in enumerate(zip(kinds, loops)):
         rec[k] = (g, by, wb, br[2 * i], br[2 * i + 1])
     off_ms = loop_cycles(OFF_G) / CLOCK * 1000
-    fade_ms = 2 * BRIDGE_G * GROUP_CYCLES / CLOCK * 1000
     if report:
         size = 0
         for i, (fs, a) in enumerate(kinds):
             g, by, _, bu, bd = rec[(fs, a)]
             size += len(by) + len(bu) + len(bd)
-            print('%-24s %3d groups %4d bytes %5.2f ms  %s' % (
+            durs = [ms for f2, a2, ms in notes if (f2, a2) == (fs, a)]
+            print('%-24s %3d groups %4d bytes %5.2f ms  %s  lengths off %.1f ms' % (
                 ' '.join('%.1f' % f for f in fs), g, len(by) + len(bu) + len(bd),
-                loop_cycles(g) / CLOCK * 1000, '  '.join('%+.1fc' % cents(f, g) for f in fs)))
+                loop_cycles(g) / CLOCK * 1000, '  '.join('%+.1fc' % cents(f, g) for f in fs),
+                timing_err(g, durs)))
         print('total %d bytes (and the rest, %d)' % (size, 4 * OFF_G + 8))
         return
     name = {k: 'sdn_%s_%d' % (label, i) for i, k in enumerate(kinds)}
@@ -241,7 +261,7 @@ def main():
     for fs, a, ms in notes:
         if fs:
             g = rec[(fs, a)][0]
-            n = max(1, round((ms - fade_ms) / (loop_cycles(g) / CLOCK * 1000)))
+            n = max(1, round((ms - fade_ms()) / (loop_cycles(g) / CLOCK * 1000)))
             r = name[(fs, a)]
         else:
             n = max(1, round(ms / off_ms))

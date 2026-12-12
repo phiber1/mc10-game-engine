@@ -1,0 +1,35 @@
+# demo.tun: a short piece in two sine voices: a melody over a bass line,
+# eight bars in C (C, Am, F, G, C, F, G, C), a beat 300 ms
+# (bass, melody, ms)
+C4 E5   300
+C4 G5   300
+C4 C6   300
+C4 G5   300
+A3 A5   300
+A3 C6   300
+A3 E5   300
+A3 C6   300
+F3 F5   300
+F3 A5   300
+F3 C6   300
+F3 A5   300
+G3 D5   300
+G3 G5   300
+G3 B5   300
+G3 D6   300
+C4 E5   300
+C4 D5   300
+C4 C5   300
+C4 E5   300
+F3 A5   300
+F3 G5   300
+F3 F5   300
+F3 A5   300
+G3 B5   600
+G3 D5   300
+G3 F5   300
+C4 E5   300
+C4 C5   300
+C4 G4   300
+-       100
+C4 C5   1000

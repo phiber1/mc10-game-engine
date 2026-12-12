@@ -1,6 +1,8 @@
 ; music.asm: the sine music player (engine/sdmusic.asm) on a graphics
-; screen.  Draws a picture in artifact color, plays tunes/test.tun over
-; it (the screen staying in its mode), then SPACE plays it again.  The
+; screen.  Draws a picture in artifact color, plays tunes/demo.tun over
+; it (a melody over a bass line; the screen staying in its mode), then
+; SPACE plays it again.  (tunes/test.tun: single pitches and pairs, for
+; checking pitch.)  The
 ; debug port gets $01 as the tune starts and $02 (or $03: a key stopped
 ; it) as it ends.
 
@@ -30,7 +32,7 @@ st_b2:          staa    0,x
                 jsr     txt_str
 play:           ldaa    #1
                 DBGA
-                ldx     #tune_test
+                ldx     #tune_demo
                 jsr     sdm_play
                 ldaa    #2
                 adca    #0
@@ -41,7 +43,7 @@ wait:           jsr     frame_wait      ; (SPACE: again)
                 bita    #J_FIRE
                 beq     wait
                 bra     play
-s_title:        fcc     "SINE MUSIC TEST"
+s_title:        fcc     "SINE MUSIC DEMO"
                 fcb     0
 
 #include "gfx.asm"
@@ -50,5 +52,5 @@ s_title:        fcc     "SINE MUSIC TEST"
 #include "input.asm"
 #include "text.asm"
 #include "sdmusic.asm"
-#include "test_tun.inc"
+#include "demo_tun.inc"
                 CODE_CHECK

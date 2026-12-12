@@ -642,10 +642,12 @@ a fade in before it and a fade out after it (20 groups of 4 bytes each,
 about 7.8 ms), the fades chosen together with the loop's bits so the
 joins are seamless.  Notes and rests meet at silence, so a tune's notes
 are slightly articulated, never clicking.  The loop's length is chosen so
-each pitch fits a whole number of cycles into it, to within 3 cents: the
-loop repeats in tune.  A note's length is rounded to whole times round its
-loop (loops last about 6 to 120 ms; two pitches far from a simple ratio
-need longer loops), and one entry holds at most 255 times round.
+each pitch fits a whole number of cycles into it, to within 5 cents (too
+little to hear in a note), and so that every length the tune gives that
+note comes out in whole times round to within 8 ms where it can: the
+loop repeats in tune and the rhythm stays even.  Loops last about 6 to
+110 ms (two pitches far from a simple ratio need longer ones); one entry
+holds at most 255 times round.
 
 **Memory.**  Each *different* note or pair costs its loop plus 160 bytes
 of fades: about 300 bytes for one pitch, 350 to 700 for a pair, and is
@@ -668,7 +670,9 @@ NOTE:     fdb FADEIN-1, FCNT           its fade in and first time round:
 
 `tools/sdmusic.py` reads the player's timing from the `SDM_T` comments in
 `engine/sdmusic.asm`; changing the player's loop means changing them.
-`bench/music.asm` plays `tunes/test.tun` over an artifact-color picture.
+`bench/music.asm` plays `tunes/demo.tun` (a melody over a bass line,
+about 10 s, 11K) over an artifact-color picture; `tunes/test.tun` holds
+single pitches and pairs for checking pitch.
 
 ## Sprites: files and spritec
 
@@ -1330,7 +1334,7 @@ Each `bench/NAME.asm` builds `build/NAME.bin` with `make`.
 | `cg6demo` | CG6 on a blue background: halo sprites with `bg B` bounce under text; SPACE switches the color set | `run-cg6demo` |
 | `shooter` | a playable sprite-engine test (mono): halo sprites through the sprite manager, curving aliens, shots, collisions, zap and explosion sounds (`NALIEN=n`) | `run-shooter`, `run-shooterk` (CPU meter) |
 | `smdemo` | sprite manager benchmark: `NSPR` halo sprites at mixed fixed-point speeds (`ART=0` mono ball, `ART=1` artifact orb) | `make smdemo`, then `run-sm_m`, `run-sm_a`, `run-sm_mk`, `run-sm_ak` (meter); `log-smdemo` |
-| `music` | the sine music player: `tunes/test.tun` (single pitches, pairs, a rest) over an artifact-color picture that stays on screen; SPACE plays it again; debug port $01 at the start, $02 at the end ($03: a key stopped it) | `run-music`, `log-music FRAMES=400` |
+| `music` | the sine music player: `tunes/demo.tun` (a melody over a bass line, eight bars) over an artifact-color picture that stays on screen; SPACE plays it again; debug port $01 at the start, $02 at the end ($03: a key stopped it) | `run-music`, `log-music FRAMES=400` |
 | `sndtest` | sound engine test: a tone, noise and two effects, logging the idle CPU left each frame | `log-sndtest FRAMES=300` |
 | `split` | changing the VDG's mode mid-picture by the timer on machines without the 8K mod: a CG6 band over CG3, CG2, RG1 or text | `run-split4k` (stock 4K + MCX32-SD), `run-split20k` (16K pack, cassette) |
 | `sprites` | sprite throughput: OR, XOR, self-erasing, delta and halo kinds (`ART`, `MODE`, `NSPR`, `SLOW`, `TRACE`) | `make variants`, then `run-sp_m0` ... `run-sp_a5` and `run-spk_*` (meter); `log-sprites` |
