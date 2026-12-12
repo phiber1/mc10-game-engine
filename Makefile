@@ -42,6 +42,7 @@ CFLAGS  ?= -O2 -Wall -Wextra -std=c11
 PROGS   := $(basename $(notdir $(wildcard bench/*.asm)))
 ENGINE  := $(wildcard engine/*.asm engine/*.inc)
 SPRITES := $(patsubst sprites/%.spr,build/%_spr.inc,$(wildcard sprites/*.spr))
+TUNES   := $(patsubst tunes/%.tun,build/%_tun.inc,$(wildcard tunes/*.tun))
 
 all: $(foreach p,$(PROGS),build/$(p).bin)
 
@@ -53,6 +54,15 @@ build/p2decb: tools/p2decb.c | build
 
 build/spritec: tools/spritec.c | build
 	$(CC) $(CFLAGS) -o $@ $<
+
+build/sdopt: tools/sdopt.c | build
+	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE -o $@ $< -lm
+
+# sine music (engine/sdmusic.asm): tunes/NAME.tun -> build/NAME_tun.inc,
+# the tune labelled tune_NAME (tools/sdmusic.py, the player's timing read
+# from engine/sdmusic.asm)
+build/%_tun.inc: tunes/%.tun tools/sdmusic.py engine/sdmusic.asm build/sdopt
+	python3 tools/sdmusic.py build/sdopt $< tune_$* > $@
 
 # compiled sprites: sprites/NAME.spr -> build/NAME_spr.inc (and only
 # their constants, NAME_equ.inc, for programs that load the code later)
@@ -67,7 +77,7 @@ build:
 
 # cpp handles #include/#define, then ASL assembles and p2bin extracts
 BENCHINC := $(wildcard bench/*.inc)
-build/%.s: bench/%.asm $(ENGINE) $(SPRITES) $(BENCHINC) | build
+build/%.s: bench/%.asm $(ENGINE) $(SPRITES) $(TUNES) $(BENCHINC) | build
 	$(CC) -E -P -w -x assembler-with-cpp -Iengine -Ibuild -DDEBUG=$(DEBUG) $(CPPDEFS) $< -o $@
 
 build/%.p: build/%.s

@@ -2,7 +2,8 @@
 
 A game engine for the TRS-80 MC-10's full-screen graphics modes, for
 machines with the internal 8K RAM mod and an MCX32-SD.  It has a software
-sprite engine and an interrupt-driven sound engine, in 6803 assembly.
+sprite engine, an interrupt-driven sound engine and a two-voice sine
+music player, in 6803 assembly.
 Three graphics modes are supported, chosen when assembling: 256x192
 monochrome (RG6), NTSC artifact color at 128x192 in four colors, and CG6
 at 128x192 in four real colors, which PAL machines show as well.
@@ -62,11 +63,12 @@ copy the `.BIN` to the SD card and type `RUNM"NAME"`.
 
 | Path | Contents |
 |---|---|
-| `engine/` | Hardware definitions, memory layout, graphics modes, frame tick, sound, sprite calls, sprite manager, flight paths, star field, text, input, artifact color swap, MCX32-SD BIOS interface |
-| `bench/` | Benchmarks and demos (`tick`, `sprites`, `smdemo`, `shooter`, `waves`, `sndtest`, `cg6demo`, `split`) and the sprite viewer (`view`) |
+| `engine/` | Hardware definitions, memory layout, graphics modes, frame tick, sound, sine music, sprite calls, sprite manager, flight paths, star field, text, input, artifact color swap, MCX32-SD BIOS interface |
+| `bench/` | Benchmarks and demos (`tick`, `sprites`, `smdemo`, `shooter`, `waves`, `sndtest`, `music`, `cg6demo`, `split`) and the sprite viewer (`view`) |
 | `docs/` | `ENGINE.md`: the reference |
 | `sprites/` | Text-art sprites, compiled by `tools/spritec` |
-| `tools/` | `spritec` (sprite compiler), `sprview.py` (the viewer's layout), `p2decb` (ASL object file to a multi-segment DECB `.BIN`), `mkfont.py`, `mknotes.py`, `nameless.py`, `pathsim.py`, `ppm2png`, `mkc10` (`.C10` cassette images) |
+| `tunes/` | Tunes for the sine music player, compiled by `tools/sdmusic.py` |
+| `tools/` | `spritec` (sprite compiler), `sprview.py` (the viewer's layout), `p2decb` (ASL object file to a multi-segment DECB `.BIN`), `sdmusic.py` and `sdopt` (sine music), `mkfont.py`, `mknotes.py`, `nameless.py`, `pathsim.py`, `ppm2png`, `mkc10` (`.C10` cassette images) |
 
 ## Sprites
 

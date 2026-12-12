@@ -1,0 +1,6 @@
+# test.tun: a check of the sine player: single and paired pitches, a rest
+A4          500
+C5 E5       500
+-           200
+A5          500
+G4 D5       500

@@ -20,6 +20,7 @@ emulator, the text says so.
 * [Graphics modes (gfx.asm)](#graphics-modes-gfxasm)
 * [The frame tick (frame.asm)](#the-frame-tick-frameasm)
 * [Sound (sound.asm)](#sound-soundasm)
+* [Sine music (sdmusic.asm)](#sine-music-sdmusicasm)
 * [Sprites: files and spritec](#sprites-files-and-spritec)
 * [Drawing sprites (sprite.asm)](#drawing-sprites-spriteasm)
 * [The sprite manager (sprman.asm)](#the-sprite-manager-sprmanasm)
@@ -96,6 +97,18 @@ emulator, the text says so.
 * Cost: about 128 cycles per half-period for a tone (about 149 for
   noise), so roughly 128 / HALF of the CPU: 7.5% at C4, 29% at 1 kHz.
 
+**Music** (foreground, in two sine voices: nothing else runs meanwhile)
+
+* Tunes of one or two pitches at a time as true sines, not square waves:
+  each note a loop of speaker bits chosen ahead of time (noise shaping),
+  played at about 80,000 bits a second, with ~8 ms fades in and out so
+  notes join without clicks (`sdmusic.asm`, `tools/sdmusic.py`).
+* Written as a text file of notes and lengths (`tunes/NAME.tun`).
+* Keeps the screen in its graphics mode; any key ends a tune cleanly.
+* Memory: about 300 to 700 bytes for each different note or pair of
+  notes in a tune (each used again for free); load tunes from the SD card
+  as overlays to keep them out of the main program.
+
 **Timing**
 
 * 60 Hz frame tick (exactly 14,934 cycles apart, whatever sound plays),
@@ -129,18 +142,17 @@ timer interrupt, two interrupts per period, so its cost grows with the
 pitch and the game keeps running while it plays.
 
 **Foreground** sound takes the whole CPU with interrupts off and can only
-run when nothing else has to happen (a title screen, a still picture).
-Two foreground techniques are used in games built on the engine.  They
-are **not engine modules**; their code lives in those games'
-repositories:
+run when nothing else has to happen (a title screen, a level's end, a
+game over): music.
 
 | Technique | Voices | How | Where |
 |---|---|---|---|
-| Two-voice square | 2 | Two 16-bit phase accumulators; the speaker takes the top bit of each in turn; a 58-cycle loop (about 15,400 updates a second) | `tone2` in Geode Runner's `src/title.inc` ([proj-geoderunner](https://github.com/phiber1/proj-geoderunner)) |
-| 1-bit sigma-delta sine | 1 or 2 | Bit loops computed ahead of time, played at about 82,000 bits a second (a bit every 10 to 48 cycles) | MCPHREAK's `src/mcphreak.asm` and `tools/tonegen.py` ([proj-mcphreak](https://github.com/phiber1/proj-mcphreak)) |
+| Sine music | 1 or 2 | Bit loops computed ahead of time (1-bit sigma-delta, noise shaped), played at about 80,000 bits a second | **engine**: `sdmusic.asm`, `tools/sdmusic.py` (see [Sine music](#sine-music-sdmusicasm)); first made for MCPHREAK's telephone tones ([proj-mcphreak](https://github.com/phiber1/proj-mcphreak)) |
+| Two-voice square | 2 | Two 16-bit phase accumulators; the speaker takes the top bit of each in turn; a 58-cycle loop (about 15,400 updates a second) | a game's code, not the engine: `tone2` in Geode Runner's `src/title.inc` ([proj-geoderunner](https://github.com/phiber1/proj-geoderunner)) |
 
-For the sine method the cost is set by the output bit rate, not by the
-number of voices, so one sine voice takes the CPU as fully as two.
+For sine the cost is set by the output bit rate, not by the number of
+voices, so one sine voice takes the CPU as fully as two; its price is
+memory, not time.
 
 ## Requirements
 
@@ -564,6 +576,99 @@ HALF):
 High pitches are expensive: keep sounds that play during heavy frames
 low or short.  Below about 170 cycles the interrupt can't finish before
 the next event is due (`FI_LEAD`), and the game all but stops.
+
+## Sine music (sdmusic.asm)
+
+Music in one or two true sine voices, for the moments a game can stop
+for it.  `sdm_play` takes the whole CPU with interrupts off while it
+plays: no frame ticks, no sound effects, nothing drawn.
+
+| Call | Does | Uses |
+|---|---|---|
+| `sdm_play` | X = a tune: play it to its end, or until a key is pressed (the note playing finishes its time round its loop and fades out, so no click).  Returns carry set if a key stopped it. | A, B, X; returns with interrupts **on** |
+
+* It needs `frame.asm` and `sound.asm`: it stops any sound effect first
+  (`snd_stop`) and restarts the frame tick after (`frame_init`), so
+  `frame_count` starts again from 0; a game that times its updates from
+  `frame_count` must start its count again.
+* The screen keeps its mode: every speaker write carries the mode bits
+  from `vdg_shadow` (read when the tune starts), at no cost in speed.
+* A key held when the tune starts doesn't stop it; a key pressed after
+  does.  The keyboard's columns are left all strobed (`P1DAT` = 0).
+* Its variables are in its own code, not the direct page (the timing
+  depends on it).
+
+**How it sounds like a sine.**  The speaker is one bit.  The player
+sends it a bit about every 10 cycles (about 80,000 a second; a bit held
+10 to 45 cycles, depending on where it falls in the player's loop), and
+each bit was chosen ahead of time by `tools/sdopt.c` so that the sound
+below a few kHz is as near as it can be to the notes: noise shaping, the
+way a 1-bit DAC works, computed for the player's exact timing.  The
+noise that remains is pushed up in pitch, where a TV and the ear hear it
+least; a faint hiss can remain.
+
+**A tune** is a text file, a note a line:
+
+```
+# fanfare.tun
+C5 E5   200         two pitches together, 200 ms (fades included)
+G4      150         one pitch
+-       50          a rest
+vol 0.8             the notes after this, at 0.8 of full loudness
+```
+
+Pitches use `notes.inc`'s names (`C3` .. `E6`, sharps `CS`, `DS` ...) or
+a frequency in Hz.  `tools/sdmusic.py` turns it into data:
+
+```
+python3 tools/sdmusic.py build/sdopt tunes/fanfare.tun tune_fanfare > build/fanfare_tun.inc
+python3 tools/sdmusic.py build/sdopt tunes/fanfare.tun x --report    (sizes, tuning)
+```
+
+The engine's Makefile does this for every `tunes/NAME.tun`
+(`build/NAME_tun.inc`, the tune labelled `tune_NAME`).  Include the file
+and play it:
+
+```
+#include "sdmusic.asm"
+#include "fanfare_tun.inc"
+                ...
+                ldx     #tune_fanfare
+                jsr     sdm_play
+```
+
+**Each note** (a pitch, or two together) is a loop of bits repeated, with
+a fade in before it and a fade out after it (20 groups of 4 bytes each,
+about 7.8 ms), the fades chosen together with the loop's bits so the
+joins are seamless.  Notes and rests meet at silence, so a tune's notes
+are slightly articulated, never clicking.  The loop's length is chosen so
+each pitch fits a whole number of cycles into it, to within 3 cents: the
+loop repeats in tune.  A note's length is rounded to whole times round its
+loop (loops last about 6 to 120 ms; two pitches far from a simple ratio
+need longer loops), and one entry holds at most 255 times round.
+
+**Memory.**  Each *different* note or pair costs its loop plus 160 bytes
+of fades: about 300 bytes for one pitch, 350 to 700 for a pair, and is
+shared by every use in the tune.  A short fanfare of a handful of chords
+comes to a few kilobytes: games can load tunes from the SD card as
+overlays (see [The SD card](#the-sd-card-files-and-overlays-mcx32-sd-bios))
+into memory they don't need while the music plays.
+
+**Format** (what sdmusic.py writes; for reference):
+
+```
+TUNE:     fdb NOTE ; fcb TIMES        each entry: a note's record, its
+          ...                         times round its loop (1-255)
+          fdb 0                       the end
+NOTE:     fdb FADEIN-1, FCNT           its fade in and first time round:
+          fdb LOOP-1, CNT              ... start, groups of 4 bytes; the loop;
+          fdb FADEOUT-1, TCNT          ... the fade out (just after the loop)
+          fcb WBIT                     the bit written at each wrap ($80 or 0)
+```
+
+`tools/sdmusic.py` reads the player's timing from the `SDM_T` comments in
+`engine/sdmusic.asm`; changing the player's loop means changing them.
+`bench/music.asm` plays `tunes/test.tun` over an artifact-color picture.
 
 ## Sprites: files and spritec
 
@@ -1203,6 +1308,8 @@ ovl_name:       fcc     "SFBOSS1"       ; SFBOSS1.BIN
 | `mknotes.py` | `python3 tools/mknotes.py` | regenerate `engine/notes.inc` | no |
 | `nameless.py` | `python3 tools/nameless.py FILE.asm > NEW.asm` | replace ASL's nameless labels (`+`, `-`) with named ones (`label_f1`, `label_b1`), assembling to the same code | no |
 | `pathsim.py` | `python3 tools/pathsim.py SCRIPT.py` | simulate flight paths with flight.asm's integer maths; SCRIPT.py is run with `run()` available | no |
+| `sdopt` (C) | `sdopt < JOB` | choose the bits of a loop or a fade for sine music (a trellis search and a polish, the error weighed as heard); run by `sdmusic.py` | yes: `build/sdopt` |
+| `sdmusic.py` | `python3 tools/sdmusic.py SDOPT TUNE.tun LABEL [--report] > OUT.inc` | a tune file to data for `sdmusic.asm` (see [Sine music](#sine-music-sdmusicasm)); `--report`: each note's loop, size and tuning | yes: `build/%_tun.inc` from `tunes/%.tun` |
 | `sprview.py` | `sprview.py NAME.spr build/view_spr.inc > build/view_list.inc`; `sprview.py --defs NAME.spr` | lay out every sprite of a file for `bench/view.asm`; `--defs` prints the cpp flags for the file's mode | yes: `make run-view` |
 
 **pathsim.** `run(script, x0, y0, box_w, box_h, frames, head0=64,
@@ -1223,6 +1330,7 @@ Each `bench/NAME.asm` builds `build/NAME.bin` with `make`.
 | `cg6demo` | CG6 on a blue background: halo sprites with `bg B` bounce under text; SPACE switches the color set | `run-cg6demo` |
 | `shooter` | a playable sprite-engine test (mono): halo sprites through the sprite manager, curving aliens, shots, collisions, zap and explosion sounds (`NALIEN=n`) | `run-shooter`, `run-shooterk` (CPU meter) |
 | `smdemo` | sprite manager benchmark: `NSPR` halo sprites at mixed fixed-point speeds (`ART=0` mono ball, `ART=1` artifact orb) | `make smdemo`, then `run-sm_m`, `run-sm_a`, `run-sm_mk`, `run-sm_ak` (meter); `log-smdemo` |
+| `music` | the sine music player: `tunes/test.tun` (single pitches, pairs, a rest) over an artifact-color picture that stays on screen; SPACE plays it again; debug port $01 at the start, $02 at the end ($03: a key stopped it) | `run-music`, `log-music FRAMES=400` |
 | `sndtest` | sound engine test: a tone, noise and two effects, logging the idle CPU left each frame | `log-sndtest FRAMES=300` |
 | `split` | changing the VDG's mode mid-picture by the timer on machines without the 8K mod: a CG6 band over CG3, CG2, RG1 or text | `run-split4k` (stock 4K + MCX32-SD), `run-split20k` (16K pack, cassette) |
 | `sprites` | sprite throughput: OR, XOR, self-erasing, delta and halo kinds (`ART`, `MODE`, `NSPR`, `SLOW`, `TRACE`) | `make variants`, then `run-sp_m0` ... `run-sp_a5` and `run-spk_*` (meter); `log-sprites` |
