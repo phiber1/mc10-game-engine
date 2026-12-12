@@ -252,7 +252,8 @@ def main():
                 ' '.join('%.1f' % f for f in fs), g, len(by) + len(bu) + len(bd),
                 loop_cycles(g) / CLOCK * 1000, '  '.join('%+.1fc' % cents(f, g) for f in fs),
                 timing_err(g, durs)))
-        print('total %d bytes (and the rest, %d)' % (size, 4 * OFF_G + 8))
+        rest = 4 * OFF_G + 8 + 13 if any(not fs for fs, _, _ in notes) else 0
+        print('total %d bytes (and a rest, %d)' % (size, rest))
         return
     name = {k: 'sdn_%s_%d' % (label, i) for i, k in enumerate(kinds)}
     out = ['; made by tools/sdmusic.py from %s (do not edit): for engine/sdmusic.asm'
@@ -287,12 +288,13 @@ def main():
         data(n + '_u', bu)              # (fade in, loop, fade out: in a row)
         data(n + '_l', by)
         data(n + '_d', bd)
-    r = 'sdn_%s_rest' % label
-    out.append('%-15s fdb     %s_u-1, %d, %s_l-1, %d, %s_d-1, 1' % (r + ':', r, 1 + OFF_G, r, OFF_G, r))
-    out.append('                fcb     0')
-    data(r + '_u', [0] * 4)
-    data(r + '_l', [0] * (4 * OFF_G))
-    data(r + '_d', [0] * 4)
+    if any(not fs for fs, _, _ in notes):  # (a rest: its silence, if used)
+        r = 'sdn_%s_rest' % label
+        out.append('%-15s fdb     %s_u-1, %d, %s_l-1, %d, %s_d-1, 1' % (r + ':', r, 1 + OFF_G, r, OFF_G, r))
+        out.append('                fcb     0')
+        data(r + '_u', [0] * 4)
+        data(r + '_l', [0] * (4 * OFF_G))
+        data(r + '_d', [0] * 4)
     print('\n'.join(out))
 
 
