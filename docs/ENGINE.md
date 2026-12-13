@@ -1427,6 +1427,8 @@ Each `bench/NAME.asm` builds `build/NAME.bin` with `make`.
 | `sndtest` | sound engine test: a tone, noise and two effects, logging the idle CPU left each frame | `log-sndtest FRAMES=300` |
 | `split` | changing the VDG's mode mid-picture by the timer on machines without the 8K mod: a CG6 band over CG3, CG2, RG1 or text | `run-split4k` (stock 4K + MCX32-SD), `run-split20k` (16K pack, cassette) |
 | `sprites` | sprite throughput: OR, XOR, self-erasing, delta and halo kinds (`ART`, `MODE`, `NSPR`, `SLOW`, `TRACE`) | `make variants`, then `run-sp_m0` ... `run-sp_a5` and `run-spk_*` (meter); `log-sprites` |
+| `pwm` | pulse-width tones (`SND_PW`): a square, a decay, a swell, widths held in turn, a plucked motif, a high bell | `run-pwm` |
+| `testcard` | an RG6 artifact-color test card: 48 labelled swatches of byte patterns (dithers, stripes, checkerboards, alternate lines) for photos on real displays; SPACE switches the color set ([docs/TESTCARD.md](TESTCARD.md)) | `run-testcard` |
 | `tick` | the frame tick: inverts a screen byte every tick; with `DEBUG_TICK` logs it | `run-tick`, `log-tick` |
 | `view` | a still display of every sprite in a sprite file, named | `run-view VIEW=sprites/NAME.spr` (default `sprites/waves.spr`) |
 | `waves` | attack waves on scripted flight paths in artifact color, with bombs (`P_EVENT`), animated explosions, a star field and sounds | `run-waves`, `run-wavesk` (meter) |
