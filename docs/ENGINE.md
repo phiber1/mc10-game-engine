@@ -1437,6 +1437,7 @@ ovl_name:       fcc     "SFBOSS1"       ; SFBOSS1.BIN
 | `pathsim.py` | `python3 tools/pathsim.py SCRIPT.py` | simulate flight paths with flight.asm's integer maths; SCRIPT.py is run with `run()` available | no |
 | `sdopt` (C) | `sdopt < JOB` | choose the bits of a loop or a fade for sine music (a trellis search and a polish, the error weighed as heard); run by `sdmusic.py` | yes: `build/sdopt` |
 | `sdmusic.py` | `python3 tools/sdmusic.py SDOPT TUNE.tun LABEL [--report] > OUT.inc` | a tune file to data for `sdmusic.asm` (see [Sine music](#sine-music-sdmusicasm)); `--report`: each note's loop, size and tuning | yes: `build/%_tun.inc` from `tunes/%.tun` |
+| `rg6view.py` | `rg6view.py SCREEN.bin OUT.png [--lut TABLE.json] [--glow G] [--both]` | an RG6 screen (6,144 bytes) as a display would show its artifact colors: crisp (pair colors: like VMC10, and digital adapters such as CoCoVGA and HDMI), or soft (each dot's color from its phase and two dots each side, from a table measured off a picture of `bench/testcard.asm` on a display or a CRT-simulating emulator, plus an approximate glow); `--both` side by side: for judging art in both | no |
 | `sprview.py` | `sprview.py NAME.spr build/view_spr.inc > build/view_list.inc`; `sprview.py --defs NAME.spr` | lay out every sprite of a file for `bench/view.asm`; `--defs` prints the cpp flags for the file's mode | yes: `make run-view` |
 
 **pathsim.** `run(script, x0, y0, box_w, box_h, frames, head0=64,
