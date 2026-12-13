@@ -92,6 +92,10 @@ emulator, the text says so.
   its half-period, for zaps, falls, rising alarms and deepening rumbles.
 * Effects are lists of segments (tone, noise, rest), any length.
 * **Priorities**: an effect can't interrupt one of higher priority.
+* **A background line** (`sndbg.asm`): a bass line, say, under the
+  effects: its notes in time (by the frame count, not slowed by slow
+  updates), each only when no effect is playing; with pulse-width
+  plucks, an effect cutting in reads as phrasing.
 * Musical note names C3-E6 (`notes.inc`) and `NOTE` / `REST` macros for
   simple tunes.
 * Cost: about 128 cycles per half-period for a tone (about 149 for
@@ -480,6 +484,36 @@ for that pending event, so a sound started from silence begins up to
 one frame late (the emulator shows a 60-frame tone segment started from
 silence sounding for 60 frames rather than 61).  A sound started while
 another plays switches within one of the old half-periods.
+
+### A background line (sndbg.asm)
+
+Music under the play on the one square-wave voice: a line of notes
+(effects) played in time, each only when no effect is playing.
+
+| Call | Does | Uses |
+|---|---|---|
+| `bg_start` | X = a line: play it from its start, round and round | A, X |
+| `bg_stop` | stop it (a note of it playing: silenced) | A, B, X |
+| `bg_frame` | once an update, after `snd_frame`: starts its notes when they're due | A, B, X |
+
+```
+line:           fcb     36              ; frames till the next note (1-127)
+                fdb     fx_d2           ; the note: an effect (or 0: a rest)
+                ...
+                fcb     0               ; round again
+```
+
+Its notes are played at priority 0, so any effect (priority 1 or more)
+takes the speaker from them; a note falling due while an effect plays is
+skipped, and the line comes back on its next note, so the beat never
+shifts.  It keeps time by `frame_count`, not by the calls: a slow update
+doesn't slow it.  After a long gap (sine music restarts the frame count;
+a scene that doesn't call `bg_frame`) it picks up at the note it was on.
+Short plucked notes (pulse-width decays, below) suit it best: a pluck
+cut off by a shot sounds like phrasing, where a held square would sound
+broken.  Its code and variables are together (about 90 bytes), so a game
+can load it anywhere in RAM.  HI-RISE SPIES plays a bass line with it,
+in D minor, plucked, under the play.
 
 ### Loudness and pulse-width tones (SND_PW)
 
