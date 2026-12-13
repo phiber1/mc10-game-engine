@@ -96,6 +96,12 @@ emulator, the text says so.
   simple tunes.
 * Cost: about 128 cycles per half-period for a tone (about 149 for
   noise), so roughly 128 / HALF of the CPU: 7.5% at C4, 29% at 1 kHz.
+* **Loudness**: a square wave has one loudness, the speaker's whole
+  swing (no volume control as such).  With `SND_PW` (an option),
+  **pulse-width tones**: the on time a share of the period, set and
+  stepped every frame: narrower is quieter and thinner, so a width
+  falling is a **decay** (a pluck, a bell), rising a **swell**; the same
+  cost as a square.
 
 **Music** (foreground, in two sine voices: nothing else runs meanwhile)
 
@@ -105,6 +111,12 @@ emulator, the text says so.
   notes join without clicks (`sdmusic.asm`, `tools/sdmusic.py`).
 * Written as a text file of notes and lengths (`tunes/NAME.tun`).
 * Keeps the screen in its graphics mode; any key ends a tune cleanly.
+* **Loudness** set in the tune (`vol`, `solo`): quieter, or past the
+  clean maximum, clipped where the voices peak together: louder (two
+  voices at `vol 2` come near a square wave's loudness) and with an
+  edge of urgency.  At `vol 1` sine music is about half as loud as the
+  square-wave sounds, so a player who turns the volume down for those
+  hears the music faint: match them.
 * Memory: about 300 to 700 bytes for each different note or pair of
   notes in a tune (each used again for free); load tunes from the SD card
   as overlays to keep them out of the main program.
@@ -335,6 +347,7 @@ Set with `#define` **before** `#include "layout.inc"` (or with
 | `AN_BASE` | 0 | offset within the game bytes of the 3 animation bytes |
 | `FL_HALFX` | 0 | 1: flight paths move half as fast across (for the 4-color modes) |
 | `STAR_TOP` | 0 | first screen row of the star field |
+| `SND_PW` | 0 | 1: pulse-width tones in `sound.asm` (`SND_PWM`: a width, stepped every frame: decays, swells, quieter notes); 0 leaves them out (they take 146 bytes of code, 8 of direct page) |
 
 ## Graphics modes (gfx.asm)
 
@@ -467,6 +480,52 @@ for that pending event, so a sound started from silence begins up to
 one frame late (the emulator shows a 60-frame tone segment started from
 silence sounding for 60 frames rather than 61).  A sound started while
 another plays switches within one of the old half-periods.
+
+### Loudness and pulse-width tones (SND_PW)
+
+The speaker is one bit: a square wave swings it fully, and there is no
+volume to turn down.  What can change is how long it's on.  Holding the
+period (the pitch) but narrowing the on time takes loudness out of the
+fundamental: at a width of W 256ths of the period it is sin(pi x W /
+256) of a square's, while the overtones stay, so the note also thins.
+
+| Width | Fundamental | |
+|---|---|---|
+| 128 | 1 (0 dB) | a square: the loudest |
+| 64 | 0.71 (-3 dB) | |
+| 32 | 0.38 (-8 dB) | |
+| 16 | 0.20 (-14 dB) | |
+| 8 | 0.10 (-20 dB) | |
+
+Measured in the emulator at D4: 23, 16, 10 and 4.5 for 128, 64, 32 and
+16 (predicted 23, 16, 9, 4.6).  Stepping the width every frame makes an
+envelope from a square-wave voice: falling, a decay (a plucked string, a
+bell); rising, a swell.  The period never changes, so it costs what a
+square costs: the same two interrupts a period (a few cycles more in
+each).
+
+Assemble with `SND_PW` 1 (`#define SND_PW 1` before `layout.inc`).  A
+segment then may be a pulse-width tone: mode `SND_TONE|SND_PWM`, with
+two more bytes:
+
+```
+fx_pluck:       fcb     16, SND_TONE|SND_PWM
+                fdb     N_D3, 0         ; HALF, SWEEP as a tone's
+                fcb     96, -6          ; WIDTH (1-128), WSTEP (signed, a frame)
+                fcb     0
+```
+
+The width is kept within 1 .. 128 as it steps; the on time is kept to
+`SND_MIN_HALF` at least, so a high note's narrowest is wider (quieter
+less far).  Segments of other modes are as before (6 bytes) and may be
+mixed with these in an effect.  `bench/pwm.asm` (`make run-pwm`) plays a
+square, a decay, a swell, the widths held in turn, a plucked motif and a
+high bell.
+
+Sine music's loudness is set in its tune instead (`vol`, `solo`: see
+[Sine music](#sine-music-sdmusicasm)); at its clean maximum it is about
+half a square's loudness (two voices), so match the two: `vol 2` for the
+music, or narrower widths for the effects.
 
 **Priorities.**  `snd_play` compares A with `snd_pri` (unsigned): if A is
 lower, the call is ignored; if equal or higher, the new effect replaces
@@ -615,7 +674,21 @@ C5 E5   200         two pitches together, 200 ms (fades included)
 G4      150         one pitch
 -       50          a rest
 vol 0.8             the notes after this, at 0.8 of full loudness
+solo 1.4            one-pitch notes after this at 1.4 instead (default: vol)
 ```
+
+**Loudness.**  `vol 1` is the loudest a note gets cleanly (its sines'
+peaks summed to 0.88 of the speaker's swing).  Past 1 the peaks clip
+where the voices line up: louder, and edgier: a sense of intensity or
+urgency that can suit the music.  Measured in the emulator, two voices
+at `vol 1` are about half as loud (RMS) as a square-wave sound; `vol
+1.3` +2.5 dB, `vol 1.6` +3.5 dB, `vol 2` +4.5 dB, near a square's.  A
+game whose sound effects are square waves should match them (players
+turn the volume to the effects; the music then comes out faint):
+HI-RISE SPIES plays all its music at `vol 2`.  `vol` scales the sum of
+a note's sines, so a one-pitch note at `vol 2` clips almost to a square;
+`solo` sets one-pitch notes apart (about 1.4 matches two voices at
+`vol 2`).  Loudness doesn't change a tune's size.
 
 Pitches use `notes.inc`'s names (`C3` .. `E6`, sharps `CS`, `DS` ...) or
 a frequency in Hz.  `tools/sdmusic.py` turns it into data:

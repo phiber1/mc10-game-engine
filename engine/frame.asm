@@ -105,6 +105,19 @@ fi_out:
                 staa    vdg_shadow
                 staa    VDG
                 bra     fi_count
+                if      SND_PW
+fi_pw:                                  ; a tone with a width: toggle, and
+                ldaa    vdg_shadow      ; ... the next event's time: the
+                eora    #VDG_SND        ; ... state after it (snd_half is
+                staa    vdg_shadow      ; ... added before the toggle)
+                staa    VDG
+                ldx     snd_hon
+                bita    #VDG_SND
+                beq     +
+                ldx     snd_hoff
++               stx     snd_half
+                jmp     fi_count
+                endif
 fi_noise:                               ; noise: a random speaker bit
                 ldd     snd_lfsr
                 lsrd

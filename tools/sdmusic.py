@@ -12,6 +12,14 @@ SDOPT is the built tools/sdopt.c.  A tune file, a note a line:
     -       50          a rest
     vol 0.8             the notes after it at this loudness (1: the most
                         the speaker gives without clipping; default 1)
+    solo 1.4            one-pitch notes after it at this loudness instead
+                        (default: as vol)
+
+Loudness past 1 clips where the voices peak together: louder (vol 2
+nears a square wave's loudness, about +4.5 dB on vol 1 for two voices)
+and edgier, an intensity that can suit the music.  vol scales the sum of
+a note's sines, so a one-pitch note at vol 2 clips nearly to a square;
+solo sets those apart (about 1.4 matches two voices at vol 2).
 
 Pitches as notes.inc names them (C3 .. E6, sharps CS, DS ...), or a
 frequency in Hz (440).  The speaker is one bit: the player sends it about
@@ -202,7 +210,7 @@ def make_bridge(job):
 
 def parse(path):
     """The tune: [(pitches, amplitude each, ms)] (pitches () for a rest)."""
-    notes, vol = [], 1.0
+    notes, vol, solo = [], 1.0, None
     for n, line in enumerate(open(path), 1):
         line = line.split('#')[0].split(';')[0].split()
         if not line:
@@ -210,11 +218,15 @@ def parse(path):
         if line[0].lower() == 'vol':
             vol = float(line[1])
             continue
+        if line[0].lower() == 'solo':
+            solo = float(line[1])
+            continue
         *ps, ms = line
         fs = () if ps == ['-'] else tuple(sorted(freq(p) for p in ps))
         if len(fs) > 2:
             sys.exit(f'{path}:{n}: two pitches at most')
-        notes.append((fs, PEAK * vol / max(len(fs), 1), float(ms)))
+        v = solo if len(fs) == 1 and solo is not None else vol
+        notes.append((fs, PEAK * v / max(len(fs), 1), float(ms)))
     return notes
 
 

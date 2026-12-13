@@ -53,6 +53,9 @@
 #ifndef DEBUG_TICK
 #define DEBUG_TICK 0
 #endif
+#ifndef SND_PW
+#define SND_PW 0                        /* sound.asm: pulse-width tones */
+#endif
 
 #include "hw.inc"
 #include "macros.inc"
@@ -168,6 +171,13 @@ snd_ptr         rmb     2               ; next segment of the effect
 snd_sweep       rmb     2               ; per-frame change of snd_half
 snd_left        rmb     1               ; frames left in this segment
 snd_pri         rmb     1               ; priority of the playing effect
+                if      SND_PW
+snd_per         rmb     2               ; a pulse-width tone: its half-period,
+snd_w           rmb     1               ; ... its width (1-128: 128 a square),
+snd_wstep       rmb     1               ; ... the width's change a frame,
+snd_hon         rmb     2               ; ... the speaker's on time, off
+snd_hoff        rmb     2               ; ... time (E cycles)
+                endif
 ht_a            rmb     2               ; sprman.asm hit_test: the two objects
 ht_b            rmb     2
 fl_obj          rmb     2               ; flight.asm

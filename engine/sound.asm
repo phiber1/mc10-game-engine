@@ -16,12 +16,29 @@
 ;   ...
 ;   fcb  0
 ;
+; With SND_PW (a compile-time option, 1), a tone can have a width:
+;
+;   fcb  FRAMES, SND_TONE|SND_PWM
+;   fdb  HALF, SWEEP
+;   fcb  WIDTH, WSTEP       WIDTH: the speaker's on time, of 256ths of the
+;                           period (128: half, a square, the loudest; 64:
+;                           a quarter; to 1).  WSTEP: added every frame
+;                           (signed), the width kept within 1 .. 128.
+;
+; The speaker has one loudness, but a narrower pulse at the same pitch is
+; quieter (its fundamental falls as sin(pi * WIDTH / 256): 64 is about
+; -3 dB, 32 -8 dB, 16 -14 dB, 8 -20 dB), and thinner.  A width falling
+; every frame is a decay (a pluck, a bell); rising, a swell.  The period
+; stays the same: the same interrupts, the same cost.  The on time is
+; kept to SND_MIN_HALF at least (a high note's narrowest is wider).
+;
 ; Keep HALF >= SND_MIN_HALF: the interrupt costs ~128 cycles, so very
 ; short half-periods eat the CPU (~85% at SND_MIN_HALF).
 
 SND_REST        equ     0
 SND_TONE        equ     1
 SND_NOISE       equ     $80
+SND_PWM         equ     $40             ; (with SND_PW: a width follows)
 SND_MIN_HALF    equ     150
 
 snd_play:
@@ -49,6 +66,11 @@ snd_frame:
                 ldaa    snd_left
                 beq     sf_next
                 dec     snd_left
+                if      SND_PW
+                ldaa    snd_mode        ; (a width: its own steps)
+                bita    #SND_PWM
+                bne     sf_pw
+                endif
                 ldd     snd_half        ; slide the pitch
                 addd    snd_sweep
                 bmi     sf_clamp        ; slid below zero
@@ -75,6 +97,10 @@ sf_next:
                 staa    snd_mode        ; (sets the flags for the branches)
                 beq     sf_rest
                 bmi     +
+                if      SND_PW
+                bita    #SND_PWM
+                bne     sf_pwnew
+                endif
                 ldx     #fi_tone        ; point the interrupt at its handler
                 bra     ++
 +               ldx     #fi_noise
@@ -91,3 +117,68 @@ sf_rest:
                 ldd     #FRAME_CYCLES
                 std     snd_half
                 bra     sf_adv
+
+                if      SND_PW
+; a tone with a width: its period, width, the on and off times from them
+sf_pwnew:       ldd     2,x
+                std     snd_per
+                ldd     6,x
+                staa    snd_w
+                stab    snd_wstep
+                bsr     sf_pwset
+                ldd     snd_hon         ; (the first event: as if it were off)
+                std     snd_half
+                ldx     #fi_pw
+                stx     fi_disp+1
+                ldx     snd_ptr         ; (8 bytes)
+                ldab    #8
+                abx
+                stx     snd_ptr
+                rts
+sf_pw:          ldd     snd_per         ; (a frame on: the pitch slid, the
+                addd    snd_sweep       ; ... width stepped)
+                subd    #SND_MIN_HALF
+                bpl     sfp_f1
+                ldd     #0
+sfp_f1:         addd    #SND_MIN_HALF
+                std     snd_per
+                ldaa    snd_w           ; (the width, unsigned, kept to
+                ldab    snd_wstep       ; ... 1 .. 128)
+                bmi     sfp_dn
+                aba
+                cmpa    #128
+                bls     sfp_f2
+                ldaa    #128
+                bra     sfp_f2
+sfp_dn:         aba                     ; (down: no carry, or 0: below 1)
+                bcc     sfp_lo
+                tsta
+                bne     sfp_f2
+sfp_lo:         ldaa    #1
+sfp_f2:         staa    snd_w
+; sf_pwset: the on time = the half-period * width / 128 (SND_MIN_HALF at
+; least), the off time the rest of the period; each one STD (the
+; interrupt sees both bytes)
+sf_pwset:       ldaa    snd_per+1       ; (per * w: 24 bits; / 128)
+                ldab    snd_w
+                mul
+                std     snd_hon         ; (scratch: lo * w)
+                ldaa    snd_per
+                ldab    snd_w
+                mul
+                addb    snd_hon
+                adca    #0
+                asl     snd_hon+1
+                rolb
+                rola
+                subd    #SND_MIN_HALF
+                bcc     sfp_f3
+                ldd     #0
+sfp_f3:         addd    #SND_MIN_HALF
+                std     snd_hon
+                ldd     snd_per
+                asld
+                subd    snd_hon
+                std     snd_hoff
+                rts
+                endif
