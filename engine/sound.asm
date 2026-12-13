@@ -24,13 +24,18 @@
 ;                           period (128: half, a square, the loudest; 64:
 ;                           a quarter; to 1).  WSTEP: added every frame
 ;                           (signed), the width kept within 1 .. 128.
+;                           A decay (WSTEP < 0) falls silent at its floor
+;                           (the on time at SND_MIN_HALF: see below).
 ;
 ; The speaker has one loudness, but a narrower pulse at the same pitch is
 ; quieter (its fundamental falls as sin(pi * WIDTH / 256): 64 is about
 ; -3 dB, 32 -8 dB, 16 -14 dB, 8 -20 dB), and thinner.  A width falling
 ; every frame is a decay (a pluck, a bell); rising, a swell.  The period
 ; stays the same: the same interrupts, the same cost.  The on time is
-; kept to SND_MIN_HALF at least (a high note's narrowest is wider).
+; kept to SND_MIN_HALF at least (a high note's narrowest is wider); a
+; decay that reaches that floor stops there, silent for the rest of its
+; segment (held at the floor, a high note would ring on, thin but still
+; loud: a tail that isn't part of the sound).
 ;
 ; Keep HALF >= SND_MIN_HALF: the interrupt costs ~128 cycles, so very
 ; short half-periods eat the CPU (~85% at SND_MIN_HALF).
@@ -156,6 +161,17 @@ sfp_dn:         aba                     ; (down: no carry, or 0: below 1)
                 bne     sfp_f2
 sfp_lo:         ldaa    #1
 sfp_f2:         staa    snd_w
+                bsr     sf_pwset
+                tst     snd_wstep       ; (a decay at its floor, the on
+                bpl     sfp_r           ; ... time as short as it can be:
+                ldd     snd_hon         ; ... silent now, not a thin tail
+                subd    #SND_MIN_HALF   ; ... ringing on: a high note's
+                bne     sfp_r           ; ... floor is still loud)
+                ldx     #fi_count
+                stx     fi_disp+1
+                ldd     #FRAME_CYCLES
+                std     snd_half
+sfp_r:          rts
 ; sf_pwset: the on time = the half-period * width / 128 (SND_MIN_HALF at
 ; least), the off time the rest of the period; each one STD (the
 ; interrupt sees both bytes)
