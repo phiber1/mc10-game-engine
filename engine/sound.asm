@@ -25,17 +25,22 @@
 ;                           a quarter; to 1).  WSTEP: added every frame
 ;                           (signed), the width kept within 1 .. 128.
 ;                           A decay (WSTEP < 0) falls silent at its floor
-;                           (the on time at SND_MIN_HALF: see below).
+;                           (the on time at SND_PW_MIN: see below).
 ;
 ; The speaker has one loudness, but a narrower pulse at the same pitch is
 ; quieter (its fundamental falls as sin(pi * WIDTH / 256): 64 is about
 ; -3 dB, 32 -8 dB, 16 -14 dB, 8 -20 dB), and thinner.  A width falling
 ; every frame is a decay (a pluck, a bell); rising, a swell.  The period
 ; stays the same: the same interrupts, the same cost.  The on time is
-; kept to SND_MIN_HALF at least (a high note's narrowest is wider); a
-; decay that reaches that floor stops there, silent for the rest of its
-; segment (held at the floor, a high note would ring on, thin but still
-; loud: a tail that isn't part of the sound).
+; kept to SND_PW_MIN (400 cycles) at least; a decay that reaches that
+; floor stops there, silent for the rest of its segment.  Why 400: a
+; speaker event can land up to ~170 cycles late (the interrupt's own
+; time, a frame tick beside it); a square hides that, a short pulse
+; doesn't: shorter on times crackle.  So this is for low notes: a bass
+; decays far before the floor (D2: to a width of 8, -20 dB), the middle
+; less (A3: 25, -10 dB; C5: 60, -3.5 dB), a high note hardly at all (E5:
+; 75, -2 dB; above, none): those it silences at the floor, rather than a
+; thin tail ringing on.
 ;
 ; Keep HALF >= SND_MIN_HALF: the interrupt costs ~128 cycles, so very
 ; short half-periods eat the CPU (~85% at SND_MIN_HALF).
@@ -45,6 +50,7 @@ SND_TONE        equ     1
 SND_NOISE       equ     $80
 SND_PWM         equ     $40             ; (with SND_PW: a width follows)
 SND_MIN_HALF    equ     150
+SND_PW_MIN      equ     400             ; a pulse-width tone's shortest on time
 
 snd_play:
                 cmpa    snd_pri         ; lower priority than what's playing?
@@ -165,14 +171,14 @@ sfp_f2:         staa    snd_w
                 tst     snd_wstep       ; (a decay at its floor, the on
                 bpl     sfp_r           ; ... time as short as it can be:
                 ldd     snd_hon         ; ... silent now, not a thin tail
-                subd    #SND_MIN_HALF   ; ... ringing on: a high note's
+                subd    #SND_PW_MIN     ; ... ringing on: a high note's
                 bne     sfp_r           ; ... floor is still loud)
                 ldx     #fi_count
                 stx     fi_disp+1
                 ldd     #FRAME_CYCLES
                 std     snd_half
 sfp_r:          rts
-; sf_pwset: the on time = the half-period * width / 128 (SND_MIN_HALF at
+; sf_pwset: the on time = the half-period * width / 128 (SND_PW_MIN at
 ; least), the off time the rest of the period; each one STD (the
 ; interrupt sees both bytes)
 sf_pwset:       ldaa    snd_per+1       ; (per * w: 24 bits; / 128)
@@ -187,10 +193,10 @@ sf_pwset:       ldaa    snd_per+1       ; (per * w: 24 bits; / 128)
                 asl     snd_hon+1
                 rolb
                 rola
-                subd    #SND_MIN_HALF
+                subd    #SND_PW_MIN  
                 bcc     sfp_f3
                 ldd     #0
-sfp_f3:         addd    #SND_MIN_HALF
+sfp_f3:         addd    #SND_PW_MIN  
                 std     snd_hon
                 ldd     snd_per
                 asld

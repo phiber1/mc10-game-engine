@@ -100,7 +100,7 @@ emulator, the text says so.
   swing (no volume control as such).  With `SND_PW` (an option),
   **pulse-width tones**: the on time a share of the period, set and
   stepped every frame: narrower is quieter and thinner, so a width
-  falling is a **decay** (a pluck, a bell), rising a **swell**; the same
+  falling is a **decay** (a plucked bass, a pluck), rising a **swell**: for low notes (high ones crackle and barely decay); the same
   cost as a square.
 
 **Music** (foreground, in two sine voices: nothing else runs meanwhile)
@@ -347,7 +347,7 @@ Set with `#define` **before** `#include "layout.inc"` (or with
 | `AN_BASE` | 0 | offset within the game bytes of the 3 animation bytes |
 | `FL_HALFX` | 0 | 1: flight paths move half as fast across (for the 4-color modes) |
 | `STAR_TOP` | 0 | first screen row of the star field |
-| `SND_PW` | 0 | 1: pulse-width tones in `sound.asm` (`SND_PWM`: a width, stepped every frame: decays, swells, quieter notes); 0 leaves them out (they take 146 bytes of code, 8 of direct page) |
+| `SND_PW` | 0 | 1: pulse-width tones in `sound.asm` (`SND_PWM`: a width, stepped every frame: decays, swells, quieter notes, for low notes); 0 leaves them out (they take 172 bytes of code, 8 of direct page) |
 
 ## Graphics modes (gfx.asm)
 
@@ -516,8 +516,24 @@ fx_pluck:       fcb     16, SND_TONE|SND_PWM
 ```
 
 The width is kept within 1 .. 128 as it steps; the on time is kept to
-`SND_MIN_HALF` at least, so a high note's narrowest is wider (quieter
-less far).  Segments of other modes are as before (6 bytes) and may be
+`SND_PW_MIN` (400 cycles) at least, and a decay that reaches that floor
+falls silent for the rest of its segment.  **It's for low notes.** A
+speaker event can land up to about 170 cycles late (the interrupt's own
+time, a frame tick beside it); a square hides that, but a short pulse
+doesn't, and shorter on times crackle.  So the floor is where a decay
+must end, and how far a note can fall before it depends on its pitch:
+
+| Note | Narrowest width | Fundamental there |
+|---|---|---|
+| D2 | 8 | -20 dB |
+| A3 | 25 | -10 dB |
+| C5 | 60 | -3.5 dB |
+| E5 | 75 | -2 dB |
+
+A bass plucks and fades beautifully; a middle note thins and fades a
+little; a high note barely decays at all (it plays, then stops at the
+floor: held there, it would only ring on thin, a tail that isn't part
+of the sound).  Use plain squares, and their lengths, for high sounds.  Segments of other modes are as before (6 bytes) and may be
 mixed with these in an effect.  `bench/pwm.asm` (`make run-pwm`) plays a
 square, a decay, a swell, the widths held in turn, a plucked motif and a
 high bell.
