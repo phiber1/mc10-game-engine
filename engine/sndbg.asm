@@ -12,6 +12,10 @@
 ;          ...              ... 0 for a rest
 ;          fcb 0            the end: round again from the start
 ;
+; bg_rate       the tempo: 16 as written (the default), 24 half as fast
+;               again, 8 half the speed (frames counted times it / 16).
+;               Set it any time: the note playing keeps its start.
+;
 ; Its notes are effects played at priority 0, so any effect (priority 1
 ; or more) takes the speaker from them; a note falling due while one
 ; plays is skipped, and the line comes back on its next note: the beat
@@ -24,6 +28,7 @@
 bg_start:       stx     bg_line
                 stx     bg_ptr
                 clr     bg_left
+                clr     bg_left+1
                 ldaa    frame_count
                 staa    bg_last
                 rts
@@ -44,17 +49,25 @@ bg_frame:       ldx     bg_line
                 cmpa    #64             ; (a long gap: as if one)
                 bcs     bgf_f0
                 ldaa    #1
-bgf_f0:         nega
-                adda    bg_left
-                staa    bg_left
+bgf_f0:         ldab    bg_rate         ; (in 16ths of a frame, at its tempo)
+                mul
+                std     bg_t
+                ldd     bg_left
+                subd    bg_t
+                std     bg_left
                 bgt     bgf_r
                 ldx     bg_ptr          ; (its next note)
                 ldab    0,x
                 bne     bgf_f1
                 ldx     bg_line
                 ldab    0,x
-bgf_f1:         aba                     ; (from when it was due: no drift)
-                staa    bg_left
+bgf_f1:         clra                    ; (from when it was due: no drift)
+                asld
+                asld
+                asld
+                asld
+                addd    bg_left
+                std     bg_left
                 pshx
                 inx
                 inx
@@ -71,5 +84,7 @@ bgf_r:          rts
 
 bg_line:        fdb     0               ; (its variables: here)
 bg_ptr:         fdb     0
-bg_left:        fcb     0
+bg_left:        fdb     0               ; (16ths of a frame)
 bg_last:        fcb     0
+bg_rate:        fcb     16
+bg_t:           fdb     0

@@ -495,6 +495,7 @@ Music under the play on the one square-wave voice: a line of notes
 | `bg_start` | X = a line: play it from its start, round and round | A, X |
 | `bg_stop` | stop it (a note of it playing: silenced) | A, B, X |
 | `bg_frame` | once an update, after `snd_frame`: starts its notes when they're due | A, B, X |
+| `bg_rate` | (a byte) the tempo: 16 as written, 24 half as fast again, 8 half the speed; set any time | |
 
 ```
 line:           fcb     36              ; frames till the next note (1-127)
