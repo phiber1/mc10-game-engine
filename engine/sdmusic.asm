@@ -11,6 +11,8 @@
 ;               (frame_init: frame_count from 0; a game timing its
 ;               updates by it starts its count again).
 ;               Uses A, B, X; returns with interrupts on.
+;               #define SDM_NOSKIP: no key stops it (a tune that must
+;               play whole: keys held or pressed in play go on unheard).
 ;
 ; The speaker is one bit.  A sine is made of many bits a second, chosen
 ; ahead of time (tools/sdmusic.py, tools/sdopt.c) so that their sound below
@@ -121,8 +123,12 @@ sdm_key:        tab
                 eorb    sdm_kq          ; (rows that changed)
                 andb    sdm_kq          ; (of them, those that were up)
                 staa    sdm_kq
+#ifdef SDM_NOSKIP
+                bra     sdm_cont        ; (no key stops it: watched only)
+#else
                 tstb
                 beq     sdm_cont        ; (only let go)
+#endif
                 stab    sdm_quit
                 tst     sdm_pass        ; (in its fade out already: as is)
                 beq     sdm_cont
