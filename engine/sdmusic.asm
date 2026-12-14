@@ -13,6 +13,8 @@
 ;               Uses A, B, X; returns with interrupts on.
 ;               #define SDM_NOSKIP: no key stops it (a tune that must
 ;               play whole: keys held or pressed in play go on unheard).
+;               #define SDM_HOLD: sdm_hold, a byte: not 0, no key stops
+;               it (some tunes skippable, some not: set it, then clear it).
 ;
 ; The speaker is one bit.  A sine is made of many bits a second, chosen
 ; ahead of time (tools/sdmusic.py, tools/sdopt.c) so that their sound below
@@ -126,6 +128,10 @@ sdm_key:        tab
 #ifdef SDM_NOSKIP
                 bra     sdm_cont        ; (no key stops it: watched only)
 #else
+#ifdef SDM_HOLD
+                tst     sdm_hold        ; (held: no key stops it)
+                bne     sdm_cont
+#endif
                 tstb
                 beq     sdm_cont        ; (only let go)
 #endif
@@ -184,5 +190,8 @@ sdm_tl:         fdb     0               ; its fade out (less 1), groups
 sdm_tcnt:       fdb     0
 sdm_pass:       fcb     0               ; times round left (0: in the fade out)
 sdm_wbit:       fcb     0               ; the wrap bit, in the mode
+#ifdef SDM_HOLD
+sdm_hold:       fcb     0               ; not 0: no key stops it (set, clear)
+#endif
 sdm_kq:         fcb     0               ; the keys' rows, as last seen
 sdm_quit:       fcb     0               ; a key pressed: the end
