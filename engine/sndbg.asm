@@ -1,8 +1,9 @@
 ; sndbg.asm: a background line under the sound effects (a bass, say):
 ; its notes played in time, each only if no effect is playing.
 ;
-; bg_start      X = a line: play it from its start, round and round.
-;               Uses A, X.
+; bg_start      X = a line, D = a wait before its first note (16ths of
+;               a frame: 0, at once): play it from its start, round and
+;               round (the wait only before it begins).  Uses A, X.
 ; bg_stop       stop it (a note of it playing: silenced).  Uses A, B, X.
 ; bg_frame      call once an update, after snd_frame: starts its notes
 ;               when they're due.  Uses A, B, X.
@@ -27,8 +28,7 @@
 
 bg_start:       stx     bg_line
                 stx     bg_ptr
-                clr     bg_left
-                clr     bg_left+1
+                std     bg_left
                 ldaa    frame_count
                 staa    bg_last
                 rts
