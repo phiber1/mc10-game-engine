@@ -56,6 +56,9 @@
 #ifndef SND_PW
 #define SND_PW 0                        /* sound.asm: pulse-width tones */
 #endif
+#ifndef SND_CLOCK
+#define SND_CLOCK 0                     /* sound.asm: steps by the clock */
+#endif
 
 #include "hw.inc"
 #include "macros.inc"
@@ -171,6 +174,9 @@ snd_ptr         rmb     2               ; next segment of the effect
 snd_sweep       rmb     2               ; per-frame change of snd_half
 snd_left        rmb     1               ; frames left in this segment
 snd_pri         rmb     1               ; priority of the playing effect
+                if      SND_CLOCK
+snd_last        rmb     1               ; sound.asm: frame_count at its last step
+                endif
                 if      SND_PW
 snd_per         rmb     2               ; a pulse-width tone: its half-period,
 snd_w           rmb     1               ; ... its width (1-128: 128 a square),

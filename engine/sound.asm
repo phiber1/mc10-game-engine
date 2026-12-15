@@ -3,7 +3,14 @@
 ; snd_play      X = effect, A = priority: start the effect unless one of
 ;               higher priority is playing.  Uses A, B, X.
 ; snd_frame     call once per frame (after frame_wait): steps the effect.
-;               Uses A, B, X.
+;               Uses A, B, X.  With SND_CLOCK (a compile-time option, n):
+;               call it once an update; it steps the effect once every n
+;               frames of the clock (frame_count), as many times as are
+;               due: a slow update (a full scroll, say) doesn't stretch an
+;               effect, its segments, slides and decays.  (A gap of 8
+;               steps or more, as when sine music restarts the count:
+;               one step.)  n: the game's frames an update (2 at 30 a
+;               second), so its effects are written in updates as ever.
 ; snd_stop      silence.
 ;
 ; An effect is a list of segments, ended by a 0 byte:
@@ -58,6 +65,11 @@ snd_play:
                 staa    snd_pri
                 stx     snd_ptr
                 clr     snd_left        ; snd_frame loads the first segment
+                if      SND_CLOCK
+                ldab    frame_count     ; (its first step at the next call,
+                subb    #SND_CLOCK      ; ... the rest by the clock from now)
+                stab    snd_last
+                endif
 sp_done:        rts
 
 snd_stop:
@@ -73,7 +85,28 @@ sf_silence:
                 clr     snd_pri
                 rts
 
+                if      SND_CLOCK
+snd_frame:      ldaa    frame_count     ; (the frames since its last step)
+                suba    snd_last
+                cmpa    #8*SND_CLOCK
+                bcs     sfc_b1
+                ldaa    frame_count     ; (a long gap: one step)
+                suba    #SND_CLOCK
+                staa    snd_last
+sfc_b1:         ldaa    frame_count     ; each step due: one
+                suba    snd_last
+                cmpa    #SND_CLOCK
+                bcs     sfc_r
+                ldaa    snd_last
+                adda    #SND_CLOCK
+                staa    snd_last
+                bsr     snd_step
+                bra     sfc_b1
+sfc_r:          rts
+snd_step:
+                else
 snd_frame:
+                endif
                 ldaa    snd_left
                 beq     sf_next
                 dec     snd_left

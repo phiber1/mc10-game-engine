@@ -352,6 +352,7 @@ Set with `#define` **before** `#include "layout.inc"` (or with
 | `FL_HALFX` | 0 | 1: flight paths move half as fast across (for the 4-color modes) |
 | `STAR_TOP` | 0 | first screen row of the star field |
 | `SND_PW` | 0 | 1: pulse-width tones in `sound.asm` (`SND_PWM`: a width, stepped every frame: decays, swells, quieter notes, for low notes); 0 leaves them out (they take 172 bytes of code, 8 of direct page) |
+| `SND_CLOCK` | 0 | n: `snd_frame` steps the effect by the clock, once every n frames (`frame_count`), as many steps as are due: a slow update (a full scroll) no longer stretches an effect's segments, slides and decays.  Set n to the game's frames an update (2 at 30 a second) and call `snd_frame` once an update; effects stay written in updates.  0: one step a call, as always (about 40 bytes of code more, 1 of direct page) |
 
 ## Graphics modes (gfx.asm)
 
@@ -441,7 +442,7 @@ plays.  Include `frame.asm` too.
 | Call | In | Does | Uses |
 |---|---|---|---|
 | `snd_play` | X = effect, A = priority | start the effect at the next `snd_frame`, unless the playing effect's priority is higher than A | A, X (documented as A, B, X) |
-| `snd_frame` | | call once per frame, after `frame_wait`: advance the effect | A, B, X |
+| `snd_frame` | | call once per frame, after `frame_wait`: advance the effect (with `SND_CLOCK`: once an update, the steps due by the clock) | A, B, X |
 | `snd_stop` | | silence; the priority drops to 0 | A, B, X |
 
 ### Effect format
