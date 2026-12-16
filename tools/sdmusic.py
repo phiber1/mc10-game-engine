@@ -14,6 +14,12 @@ SDOPT is the built tools/sdopt.c.  A tune file, a note a line:
                         the speaker gives without clipping; default 1)
     solo 1.4            one-pitch notes after it at this loudness instead
                         (default: as vol)
+    carry               keep the beat: each note's rounding to whole loops
+                        (a few ms, more for long loops) carried into the
+                        next's, so the tune never drifts; without it each
+                        note is rounded alone (tunes made before it), and
+                        a long run of notes rounded the same way drags
+                        or rushes (60-80 ms over 40 notes, heard)
 
 Loudness past 1 clips where the voices peak together: louder (vol 2
 nears a square wave's loudness, about +4.5 dB on vol 1 for two voices)
@@ -210,6 +216,7 @@ def make_bridge(job):
 
 def parse(path):
     """The tune: [(pitches, amplitude each, ms)] (pitches () for a rest)."""
+    global CARRY
     notes, vol, solo = [], 1.0, None
     for n, line in enumerate(open(path), 1):
         line = line.split('#')[0].split(';')[0].split()
@@ -221,6 +228,9 @@ def parse(path):
         if line[0].lower() == 'solo':
             solo = float(line[1])
             continue
+        if line[0].lower() == 'carry':
+            CARRY = True
+            continue
         *ps, ms = line
         fs = () if ps == ['-'] else tuple(sorted(freq(p) for p in ps))
         if len(fs) > 2:
@@ -228,6 +238,9 @@ def parse(path):
         v = solo if len(fs) == 1 and solo is not None else vol
         notes.append((fs, PEAK * v / max(len(fs), 1), float(ms)))
     return notes
+
+
+CARRY = False   # (a tune's 'carry': see parse)
 
 
 def nice():
@@ -271,14 +284,20 @@ def main():
     out = ['; made by tools/sdmusic.py from %s (do not edit): for engine/sdmusic.asm'
            % os.path.basename(path), '%s:' % label]
     total = 0
+    late = 0.0      # (carry: the time played so far less the time written)
     for fs, a, ms in notes:
+        want = ms - late if CARRY else ms
         if fs:
             g = rec[(fs, a)][0]
-            n = max(1, round((ms - fade_ms()) / (loop_cycles(g) / CLOCK * 1000)))
+            loop = loop_cycles(g) / CLOCK * 1000
+            n = max(1, round((want - fade_ms()) / loop))
+            played = fade_ms() + n * loop
             r = name[(fs, a)]
         else:
-            n = max(1, round(ms / off_ms))
+            n = max(1, round(want / off_ms))
+            played = n * off_ms
             r = 'sdn_%s_rest' % label
+        late += played - ms
         if n > 255:
             sys.exit(f'{path}: a note of {ms} ms is too long for one entry: split it')
         out.append('                fdb     %s' % r)

@@ -727,6 +727,7 @@ G4      150         one pitch
 -       50          a rest
 vol 0.8             the notes after this, at 0.8 of full loudness
 solo 1.4            one-pitch notes after this at 1.4 instead (default: vol)
+carry               keep the beat (see below)
 ```
 
 **Loudness.**  `vol 1` is the loudest a note gets cleanly (its sines'
@@ -740,7 +741,17 @@ turn the volume to the effects; the music then comes out faint):
 HI-RISE SPIES plays all its music at `vol 2`.  `vol` scales the sum of
 a note's sines, so a one-pitch note at `vol 2` clips almost to a square;
 `solo` sets one-pitch notes apart (about 1.4 matches two voices at
-`vol 2`).  Loudness doesn't change a tune's size.
+`vol 2`).  Loudness doesn't change a tune's size.  Clipping also mixes the two
+voices into beat tones: an octave up they turn into an audible wobble
+between the notes, where `vol 1` stays clean.
+
+**Keeping the beat (`carry`).**  Each note lasts a whole number of its
+loop (its fades added), so each is a few ms off its written length,
+more for dyads with long loops (80-120 ms).  Rounded alone, a run of
+notes off the same way adds up: 60-80 ms over 40 notes, heard as a
+drag or a rush.  `carry` anywhere in the tune carries each note's
+rounding into the next's, so the tune keeps its beat to within one
+loop; without it each note is rounded alone, as tunes made before it.
 
 Pitches use `notes.inc`'s names (`C3` .. `E6`, sharps `CS`, `DS` ...) or
 a frequency in Hz.  `tools/sdmusic.py` turns it into data:
