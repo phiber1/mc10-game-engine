@@ -129,7 +129,9 @@ snd_frame:
                 if      SND_PW
                 ldaa    snd_mode        ; (a width: its own steps)
                 bita    #SND_PWM
-                bne     sf_pw
+                beq     sf_slide
+                jmp     sf_pw
+sf_slide:
                 endif
                 ldd     snd_half        ; slide the pitch
                 addd    snd_sweep
@@ -150,12 +152,13 @@ sf_next:
                 staa    snd_left
                 ldd     4,x
                 std     snd_sweep
-                ldd     2,x
-                std     snd_half
                 stx     snd_ptr
-                ldaa    1,x
+                ldaa    1,x             ; (a rest: its HALF, 0, never stored: an
+                beq     sf_rest0        ; ... interrupt between that and sf_rest's
+                ldd     2,x             ; ... FRAME_CYCLES saw a period of 0 and
+                std     snd_half        ; ... spun on one event till the counter
+                ldaa    1,x             ; ... came round: ticks lost)
                 staa    snd_mode        ; (sets the flags for the branches)
-                beq     sf_rest
                 bmi     +
                 if      SND_PW
                 bita    #SND_PWM
@@ -178,6 +181,7 @@ sf_adv:
                 abx
                 stx     snd_ptr
                 rts
+sf_rest0:       clr     snd_mode
 sf_rest:
                 ldx     #fi_count       ; a rest: silent, frame-length events
                 stx     fi_disp+1
