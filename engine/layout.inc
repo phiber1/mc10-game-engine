@@ -56,6 +56,9 @@
 #ifndef SND_PW
 #define SND_PW 0                        /* sound.asm: pulse-width tones */
 #endif
+#ifndef SND_MIX
+#define SND_MIX 0                       /* sound.asm: noise with a tone in it */
+#endif
 #ifndef SND_CLOCK
 #define SND_CLOCK 0                     /* sound.asm: steps by the clock */
 #endif

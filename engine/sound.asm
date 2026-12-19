@@ -49,6 +49,21 @@
 ; 75, -2 dB; above, none): those it silences at the floor, rather than a
 ; thin tail ringing on.
 ;
+; With SND_MIX (a compile-time option, 1), noise can carry a tone (two
+; voices on the one speaker):
+;
+;   fcb  FRAMES, SND_NOISE|SND_MIXT
+;   fdb  HALF, SWEEP
+;   fcb  K, 0               K: the tone's half-period in speaker events
+;                           (1-255): frequency = 447443 / (HALF * K) Hz
+;
+; The events take turns: one the tone's level, the next a random bit,
+; each held HALF cycles, so each voice is heard at about half its
+; strength (a buzz with a pitch in it: a zap, an electrocution).  Not
+; the two XORed: a random bit XOR anything is still just noise.  The
+; SWEEP slides both (the tone keeps its place in the noise).  The cost
+; of noise at the same HALF.
+;
 ; Keep HALF >= SND_MIN_HALF: the interrupt costs ~128 cycles, so very
 ; short half-periods eat the CPU (~85% at SND_MIN_HALF).
 
@@ -56,6 +71,7 @@ SND_REST        equ     0
 SND_TONE        equ     1
 SND_NOISE       equ     $80
 SND_PWM         equ     $40             ; (with SND_PW: a width follows)
+SND_MIXT        equ     $20             ; (with SND_MIX, on noise: a tone in it)
 SND_MIN_HALF    equ     150
 SND_PW_MIN      equ     400             ; a pulse-width tone's shortest on time
 
@@ -147,7 +163,14 @@ sf_next:
                 endif
                 ldx     #fi_tone        ; point the interrupt at its handler
                 bra     ++
-+               ldx     #fi_noise
++
+                if      SND_MIX
+                bita    #SND_MIXT
+                beq     sf_noise
+                jmp     sf_mixnew
+sf_noise:
+                endif
+                ldx     #fi_noise
 +               stx     fi_disp+1
 sf_adv:
                 ldx     snd_ptr
@@ -236,4 +259,23 @@ sfp_f3:         addd    #SND_PW_MIN
                 subd    snd_hon
                 std     snd_hoff
                 rts
+                endif
+
+                if      SND_MIX
+; noise with a tone: the tone's half-period (events), its count, its level
+sf_mixnew:      ldaa    6,x
+                staa    snd_mixk
+                staa    snd_mixc
+                clr     snd_mixp
+                ldx     #fi_mix
+                stx     fi_disp+1
+                ldx     snd_ptr         ; (8 bytes)
+                ldab    #8
+                abx
+                stx     snd_ptr
+                rts
+snd_mixk:       fcb     0               ; (its variables: here, not the direct
+snd_mixc:       fcb     0               ; ... page)
+snd_mixp:       fcb     0
+snd_mixs:       fcb     0
                 endif

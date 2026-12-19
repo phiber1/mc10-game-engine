@@ -118,6 +118,22 @@ fi_pw:                                  ; a tone with a width: toggle, and
 +               stx     snd_half
                 jmp     fi_count
                 endif
+                if      SND_MIX
+fi_mix:                                 ; noise with a tone: the tone's level
+                dec     snd_mixc        ; ... and a random bit by turns (the
+                bne     +               ; ... tone's phase kept by every
+                ldaa    snd_mixk        ; ... event, both kinds)
+                staa    snd_mixc
+                ldaa    snd_mixp
+                eora    #VDG_SND
+                staa    snd_mixp
++               com     snd_mixs
+                bpl     fi_noise        ; (its turn: noise)
+                ldaa    vdg_shadow      ; (the tone's)
+                anda    #~VDG_SND&$FF
+                oraa    snd_mixp
+                bra     fi_out
+                endif
 fi_noise:                               ; noise: a random speaker bit
                 ldd     snd_lfsr
                 lsrd
