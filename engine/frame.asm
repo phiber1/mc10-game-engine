@@ -63,6 +63,13 @@ frame_init:
 
 frame_isr:
                 ldaa    TCSR            ; clear OCF: read TCSR (OCR written below)
+                ldd     OCR             ; a spurious one (its time still ahead:
+                subd    FRC             ; ... the flag set again by a time the
+                subd    #FI_LEAD        ; ... loop below took as now, after
+                bmi     fi_due          ; ... the TCSR read): the flag cleared,
+                ldd     OCR             ; ... nothing done (it took a whole
+                std     OCR             ; ... step as passed: a speaker event
+                rti                     ; ... thousands of cycles early)
 fi_due:         ldd     snd_tt          ; the speaker event: due?
                 subd    fi_step
                 bgt     fi_nt
