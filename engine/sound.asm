@@ -240,19 +240,25 @@ sfp_f2:         staa    snd_w
 sfp_r:          rts
 ; sf_pwset: the on time = the half-period * width / 128 (SND_PW_MIN at
 ; least), the off time the rest of the period; each one STD (the
-; interrupt sees both bytes)
+; interrupt sees both bytes).  Its scratch on the stack, never in
+; snd_hon: the interrupt reads that any moment (a part-product there
+; once held the speaker on ~20 ms: a "bounce" in a long note).  Uses X.
 sf_pwset:       ldaa    snd_per+1       ; (per * w: 24 bits; / 128)
                 ldab    snd_w
                 mul
-                std     snd_hon         ; (scratch: lo * w)
+                pshb                    ; (scratch: lo * w)
+                psha
                 ldaa    snd_per
                 ldab    snd_w
                 mul
-                addb    snd_hon
+                tsx
+                addb    0,x
                 adca    #0
-                asl     snd_hon+1
+                asl     1,x
                 rolb
                 rola
+                ins
+                ins
                 subd    #SND_PW_MIN  
                 bcc     sfp_f3
                 ldd     #0
