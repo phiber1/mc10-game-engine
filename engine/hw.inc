@@ -45,6 +45,7 @@ BIOS_CLOSE      equ     0               ; close a data file (PB_MODE bit 7: writ
 BIOS_OPEN       equ     $42             ; open a data file (fn 2; bit 6 as BASIC)
 BIOS_READ       equ     6               ; read PB_LEN bytes to PB_BUF
 BIOS_WRITE      equ     12              ; write PB_LEN bytes from PB_BUF
+BIOS_SEEK       equ     8               ; set a data file's position (PB_BUF:PB_LEN, 32 bits)
 BIOS_LOAD       equ     22              ; LOAD a file (mode in PB_MODE)
 PB_SIZE         equ     18              ; parameter block: its size,
 PB_NAME         equ     4               ; ... the name's address,

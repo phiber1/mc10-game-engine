@@ -1298,10 +1298,10 @@ After a read or write, `PB_LEN` holds the bytes actually transferred and
   44 FN, 46 FS, 48 IE, 50 FD, 52 AO, 54 NO, 56 DS, 58 AE, 60 DF, 62 CR.
   A missing file on open is an error (carry set): treat it as "no
   saved data".
-* **Seeking:** not defined in `hw.inc`.  Geode Runner defines
-  `BIOS_SEEK equ 8` ('P', set the file position: 32 bits, the high word
-  in `PB_BUF` and the low word in `PB_LEN`, `PB_MODE` = the file number)
-  to read one record of its level file.
+* **Seeking:** `BIOS_SEEK` (8, 'P') sets the file position: 32 bits,
+  the high word in `PB_BUF` and the low word in `PB_LEN`, `PB_MODE` =
+  the file number.  Geode Runner reads one record of its level file
+  this way; `overlay.asm` one overlay of its file.
 * **LOADM does no range checks:** a loaded file overwrites whatever is at
   its addresses.
 
@@ -1414,6 +1414,52 @@ ovl_load:       ldx     #pb             ; all zero: offset 0, no callback
                 ...
 ovl_name:       fcc     "SFBOSS1"       ; SFBOSS1.BIN
 ```
+
+### The overlay module (overlay.asm)
+
+StarFall's overlays above are separate programs, each in its own file.
+`overlay.asm` is the general form: the overlays are assembled **with the
+game** (sharing all its labels: an overlay calls any resident routine
+and uses any variable, no addresses copied from listings), and all of
+them go into **one file** of fixed-size records, read on demand into one
+RAM area (as on the PDP-11 under RSTS/E: a program bigger than its
+memory, its rarely used parts taking turns in one place).
+
+The game defines, before `#include "overlay.asm"`:
+
+| Name | Meaning |
+|---|---|
+| `OVL_BASE` | the area: any RAM the game doesn't need while an overlay runs (e.g. a buffer it fills afresh afterwards: the area then costs nothing) |
+| `OVL_SIZE` | the area's size and each overlay's record in the file (a multiple of 256) |
+| `OVL_PHYS` | where the overlays are assembled: an address no program loads (`$C000`: ROM) |
+| `OVL_FILE` | the BIOS file number (1 or 2) |
+| `s_ovl`, `S_OVL_LEN` | the file's name (e.g. `"AMOS.OVL"`) and its length |
+
+Each overlay sits between `OVL_BEGIN N` and `OVL_END` (`macros.inc`),
+after the main segment's `CODE_CHECK`: it's placed at `OVL_PHYS + N *
+OVL_SIZE` but assembled to run at `OVL_BASE` (ASL's `phase`);
+`OVL_END` fails the build if it's bigger than `OVL_SIZE`.  Its entry is
+at `OVL_BASE` (or put a table of jumps there).
+
+`p2decb IN.p OUT.bin EXEC -o FILE LO-HI [LIMITS]` writes the bytes from
+`LO` to `HI` (the overlays: e.g. `C000-FFFF`) to `FILE` instead of the
+`.BIN`; copy it to the card with the program.
+
+* `ovl_load`: A = an overlay: read in unless it's the one there.  Carry
+  set if it can't be read (B = the BIOS's error).  The file is opened,
+  sought, read and closed each time (the last record may be short: its
+  "end of file" error is fine).
+* `ovl_drop`: the area is about to be used for something else: the next
+  `ovl_load` reads again.
+* Rules: an overlay may call anything resident; resident code calls
+  only into the overlay loaded; an overlay never loads another over
+  itself (return to resident code first).
+* A load takes the BIOS's time: for moments that can wait (a game's
+  start, its end, a title), not mid-play, until measured on the card.
+
+AMOS keeps its new game's setup (the object placements: 32 plays proven
+solvable) in overlay 0, read into the room's cell buffer: the first room
+is then drawn whole.
 
 ## Debugging and measuring
 

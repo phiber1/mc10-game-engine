@@ -98,3 +98,20 @@ CODE_CHECK      macro
                 error   "the main segment ($6000-$ADFF) is full: it ends at \{*}"
                 endif
                 endm
+
+; Overlays (overlay.asm): code or data kept on the SD, read into one RAM
+; area (OVL_BASE, OVL_SIZE bytes) when needed.  Each is assembled with the
+; game (sharing all its labels) between OVL_BEGIN N and OVL_END: placed at
+; OVL_PHYS + N * OVL_SIZE (an address no program loads: p2decb -o writes
+; those bytes to the overlay file instead, at the same offset) but made to
+; run at OVL_BASE.  Put them after the main segment's CODE_CHECK.
+OVL_BEGIN       macro   N
+                org     OVL_PHYS+(N)*OVL_SIZE
+                phase   OVL_BASE
+                endm
+OVL_END         macro
+                if      * > OVL_BASE+OVL_SIZE
+                error   "an overlay is bigger than OVL_SIZE"
+                endif
+                dephase
+                endm
