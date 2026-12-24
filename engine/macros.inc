@@ -108,9 +108,15 @@ CODE_CHECK      macro
 OVL_BEGIN       macro   N
                 org     OVL_PHYS+(N)*OVL_SIZE
                 phase   OVL_BASE
+OVL_AT          set     OVL_BASE
+                endm
+OVL_BEGIN_AT    macro   N,BASE          ; (one to run elsewhere: ovl_load_to)
+                org     OVL_PHYS+(N)*OVL_SIZE
+                phase   BASE
+OVL_AT          set     BASE
                 endm
 OVL_END         macro
-                if      * > OVL_BASE+OVL_SIZE
+                if      * > OVL_AT+OVL_SIZE
                 error   "an overlay is bigger than OVL_SIZE"
                 endif
                 dephase
