@@ -5,10 +5,10 @@
 ; ovl_load      A = an overlay (0-255): read into OVL_BASE, unless it's the
 ;               one there already.  Carry set if it can't be read (B: the
 ;               BIOS's error), the area then holding nothing.  Uses A, B, X.
-; ovl_load_to   A = an overlay, X = where, B = its length in pages (256
-;               bytes): read there, always (an overlay assembled with
-;               OVL_BEGIN_AT for that place, or data: a table put back as
-;               it was).  Carry as ovl_load.
+; ovl_load_to   A = an overlay, X = where, ovl_len = its length (bytes,
+;               set first): read there, always (an overlay assembled with
+;               OVL_BEGIN_AT for that place, or data: tables put back as
+;               they were).  Carry as ovl_load.
 ; ovl_drop      the area about to be used for something else: the next
 ;               ovl_load reads its overlay again.
 ;
@@ -45,8 +45,8 @@ ovl_load:
 +               staa    ovl_n
                 ldx     #OVL_BASE       ; (the area, all of it)
                 stx     ovl_to
-                ldab    #OVL_SIZE/256
-                stab    ovl_pages
+                ldx     #OVL_SIZE
+                stx     ovl_len
                 ldaa    #$FF            ; (nothing there till it's read)
                 staa    ovl_cur
                 bsr     ovl_read
@@ -57,10 +57,9 @@ ovl_load:
 ovl_load_to:
                 staa    ovl_n
                 stx     ovl_to
-                stab    ovl_pages
                 ldaa    #$FF            ; (what the area holds: no longer known
                 staa    ovl_cur         ; ... for sure: read again next time)
-ovl_read:                               ; overlay ovl_n: ovl_pages to ovl_to
+ovl_read:                               ; overlay ovl_n: ovl_len bytes to ovl_to
                 ldaa    #OVL_FILE       ; closed first (as BASIC does; an
                 bsr     ovl_pb0         ; ... error ignored)
                 ldab    #BIOS_CLOSE
@@ -84,8 +83,7 @@ ovl_read:                               ; overlay ovl_n: ovl_pages to ovl_to
                 bcs     ovl_e
                 ldd     ovl_to          ; read
                 std     ovl_pb+PB_BUF
-                ldaa    ovl_pages
-                clrb
+                ldd     ovl_len
                 std     ovl_pb+PB_LEN
                 ldab    #BIOS_READ      ; (the last one short: the end of
                 bsr     ovl_bios        ; ... the file, an error, but read:
@@ -127,5 +125,5 @@ ovl_pb0:                                ; the block cleared, A its mode, the nam
 ovl_cur:        fcb     $FF             ; (the one there: $FF none,
 ovl_n:          fcb     0               ; ... the one wanted,
 ovl_to:         fdb     0               ; ... where it goes,
-ovl_pages:      fcb     0               ; ... its pages,
+ovl_len:        fdb     0               ; ... its length,
 ovl_pb:         rmb     PB_SIZE         ; ... the BIOS's block)
