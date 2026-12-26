@@ -352,6 +352,8 @@ Set with `#define` **before** `#include "layout.inc"` (or with
 | `FL_HALFX` | 0 | 1: flight paths move half as fast across (for the 4-color modes) |
 | `STAR_TOP` | 0 | first screen row of the star field |
 | `SND_PW` | 0 | 1: pulse-width tones in `sound.asm` (`SND_PWM`: a width, stepped every frame: decays, swells, quieter notes, for low notes); 0 leaves them out (they take 172 bytes of code, 8 of direct page) |
+| `SPR_ART_ONLY` | undefined | defined: `sprite.asm` leaves out `spr_mono` and `spr_mono_d` (an artifact game never calls them; 18 bytes) |
+| `TXT_NO_STR2` | undefined | defined: `text.asm` leaves out `txt_str2` (`txt_char2` stays; 22 bytes) |
 | `SND_CLOCK` | 0 | n: `snd_frame` steps the effect by the clock, once every n frames (`frame_count`), as many steps as are due: a slow update (a full scroll) no longer stretches an effect's segments, slides and decays.  Set n to the game's frames an update (2 at 30 a second) and call `snd_frame` once an update; effects stay written in updates.  0: one step a call, as always (about 40 bytes of code more, 1 of direct page) |
 
 ## Graphics modes (gfx.asm)

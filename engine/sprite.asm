@@ -10,7 +10,11 @@
 ; must run from RAM.
 ;
 ; spr_mono_d, spr_art_d   XOR delta moves; see below.
+;
+; SPR_ART_ONLY defined: spr_mono and spr_mono_d left out (an artifact
+; game never calls them).
 
+#ifndef SPR_ART_ONLY
 spr_mono:
                 pshb                    ; y
                 tab
@@ -19,6 +23,7 @@ spr_mono:
                 lsra
                 staa    spr_col
                 andb    #7              ; shift = x & 7
+#endif
 spr_go:
                 aslb
                 abx
@@ -48,6 +53,7 @@ spr_art:
 ; A = OLD x, B = OLD y, X = NAME_dt<d>, the table for the move direction.
 ; The delta routines expect X one row up and one byte left of the old
 ; position, so these subtract 33 from the screen address.
+#ifndef SPR_ART_ONLY
 spr_mono_d:
                 pshb
                 tab
@@ -56,6 +62,7 @@ spr_mono_d:
                 lsra
                 staa    spr_col
                 andb    #7
+#endif
 spr_go_d:
                 aslb
                 abx

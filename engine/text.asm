@@ -13,7 +13,8 @@
 ;               Returns X = the next cell.  ~130 cycles.
 ; txt_str       X = screen address, D = string (0 = end): draw it.
 ;               Returns X = the next cell.
-; txt_char2, txt_str2   the same in double height (10 rows)
+; txt_char2, txt_str2   the same in double height (10 rows) (TXT_NO_STR2
+;               defined: txt_str2 left out)
 ; txt_bcd       X = screen address, D = BCD bytes, tx_n = how many: draw
 ;               2 digits per byte.  Returns X = the next cell.
 ; TXT_AT row, col   assemble the screen address of a text cell (row in
@@ -151,6 +152,7 @@ txt_bgb2:       ldab    0,x
                 inx
                 rts
 
+#ifndef TXT_NO_STR2
 ; txt_str2: txt_str in double height
 txt_str2:
                 std     tx_s
@@ -165,6 +167,7 @@ txt_str2:
                 bra     -
 +               ldx     tx_scr2
                 rts
+#endif
 
 txt_str:
                 std     tx_s
