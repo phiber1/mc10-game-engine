@@ -216,7 +216,7 @@ def make_bridge(job):
 
 def parse(path):
     """The tune: [(pitches, amplitude each, ms)] (pitches () for a rest)."""
-    global CARRY
+    global CARRY, TOL
     notes, vol, solo = [], 1.0, None
     for n, line in enumerate(open(path), 1):
         line = line.split('#')[0].split(';')[0].split()
@@ -231,6 +231,12 @@ def parse(path):
         if line[0].lower() == 'carry':
             CARRY = True
             continue
+        if line[0].lower() == 'mark':           # (a list ends: the next, NAME, goes on from it)
+            MARKS[len(notes)] = line[1]
+            continue
+        if line[0].lower() == 'tol':            # (this tune's tuning tolerance, cents)
+            TOL = float(line[1])
+            continue
         *ps, ms = line
         fs = () if ps == ['-'] else tuple(sorted(freq(p) for p in ps))
         if len(fs) > 2:
@@ -241,6 +247,7 @@ def parse(path):
 
 
 CARRY = False   # (a tune's 'carry': see parse)
+MARKS = {}      # (a tune's 'mark NAME' lines: the note they come before -> NAME)
 
 
 def nice():
@@ -285,7 +292,11 @@ def main():
            % os.path.basename(path), '%s:' % label]
     total = 0
     late = 0.0      # (carry: the time played so far less the time written)
-    for fs, a, ms in notes:
+    for i, (fs, a, ms) in enumerate(notes):
+        if i in MARKS:                  # (a list ends; the next goes on from it)
+            out.append('                fdb     0               ; (%.0f ms)' % total)
+            out.append('%s:' % MARKS[i])
+            total = 0
         want = ms - late if CARRY else ms
         if fs:
             g = rec[(fs, a)][0]
@@ -310,9 +321,15 @@ def main():
         for i in range(0, len(by), 16):
             out.append('                fcb     ' + ','.join('$%02X' % v for v in by[i:i + 16]))
 
+    split = next((int(a.split('=')[1]) for a in sys.argv if a.startswith('--split=')), None)
+    placed = 0
     for k in kinds:
         g, by, wb, bu, bd = rec[k]
         n = name[k]
+        size = 13 + len(bu) + len(by) + len(bd)   # (its header: 6 words, a byte)
+        if split is not None and placed <= split < placed + size:
+            out.append('                SDM_SPLIT               ; (the records past here: another place)')
+        placed += size
         out.append('%-15s fdb     %s_u-1, %d, %s_l-1, %d, %s_d-1, %d' % (
             n + ':', n, BRIDGE_G + g, n, g, n, BRIDGE_G))
         out.append('                fcb     %s' % ('$80' if wb else '0'))
