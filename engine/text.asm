@@ -14,7 +14,7 @@
 ; txt_str       X = screen address, D = string (0 = end): draw it.
 ;               Returns X = the next cell.
 ; txt_char2, txt_str2   the same in double height (10 rows) (TXT_NO_STR2
-;               defined: txt_str2 left out)
+;               defined: txt_str2 left out; TXT_NO_TALL: both)
 ; txt_bcd       X = screen address, D = BCD bytes, tx_n = how many: draw
 ;               2 digits per byte.  Returns X = the next cell.
 ; TXT_AT row, col   assemble the screen address of a text cell (row in
@@ -84,6 +84,7 @@ txt_bgb1:       ldab    0,x
                 inx
                 rts
 
+#ifndef TXT_NO_TALL
 ; txt_char2: the same, double height (each row twice: 10 rows)
 txt_char2:
                 stx     tx_scr
@@ -151,8 +152,9 @@ txt_bgb2:       ldab    0,x
                 ldx     tx_scr
                 inx
                 rts
+#endif
 
-#ifndef TXT_NO_STR2
+#if !defined(TXT_NO_STR2) && !defined(TXT_NO_TALL)
 ; txt_str2: txt_str in double height
 txt_str2:
                 std     tx_s
