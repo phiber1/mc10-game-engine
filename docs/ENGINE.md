@@ -740,10 +740,11 @@ from the first: play the first, do something brief (redraw a screen in
 a rest), play the second.  Their notes share one set of loops.
 
 **Its records in two places (`--split=BYTES`).**  With
-`tools/sdmusic.py ... --split=N` the output has a line `SDM_SPLIT` after
-about N bytes of note records; define it as a macro that moves on to
-another free area (`org`): a tune bigger than any one free stretch of
-memory.  Each record stays whole.
+`tools/sdmusic.py ... --split=N` the first N bytes (the lists, then the
+note records that fill the room best, largest first) come before a line
+`SDM_SPLIT`, the other records after it; define it as a macro that moves
+on to another free area (`org`): a tune bigger than any one free stretch
+of memory.  Each record stays whole.
 
 **Loudness.**  `vol 1` is the loudest a note gets cleanly (its sines'
 peaks summed to 0.88 of the speaker's swing).  Past 1 the peaks clip

@@ -322,14 +322,23 @@ def main():
             out.append('                fcb     ' + ','.join('$%02X' % v for v in by[i:i + 16]))
 
     split = next((int(a.split('=')[1]) for a in sys.argv if a.startswith('--split=')), None)
-    placed = 0
-    for k in kinds:
+    size = {k: 13 + sum(len(b) for b in rec[k][1:2] + rec[k][3:5]) for k in kinds}    # (a header: 6 words, a byte)
+    order, second = list(kinds), []
+    if split is not None:               # (the first place filled best: largest first, each that
+        first = []                      # ... still fits; the rest after SDM_SPLIT; the
+        room = split - 3 * len(notes) - 2 * (len(MARKS) + 1)    # ... lists first)
+        for k in sorted(kinds, key=lambda k: -size[k]):
+            if size[k] <= room:
+                first.append(k)
+                room -= size[k]
+            else:
+                second.append(k)
+        order = first + second
+    for k in order:
         g, by, wb, bu, bd = rec[k]
         n = name[k]
-        size = 13 + len(bu) + len(by) + len(bd)   # (its header: 6 words, a byte)
-        if split is not None and placed <= split < placed + size:
+        if second and k == second[0]:
             out.append('                SDM_SPLIT               ; (the records past here: another place)')
-        placed += size
         out.append('%-15s fdb     %s_u-1, %d, %s_l-1, %d, %s_d-1, %d' % (
             n + ':', n, BRIDGE_G + g, n, g, n, BRIDGE_G))
         out.append('                fcb     %s' % ('$80' if wb else '0'))
