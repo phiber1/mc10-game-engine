@@ -100,6 +100,9 @@ emulator, the text says so.
   simple tunes.
 * Cost: about 128 cycles per half-period for a tone (about 149 for
   noise), so roughly 128 / HALF of the CPU: 7.5% at C4, 29% at 1 kHz.
+* **Noise with a tone in it** (`SND_MIX`, an option): two voices on the
+  one speaker, taking turns event by event: a buzz with a pitch in it
+  (a zap, an electrocution), at the cost of plain noise.
 * **Loudness**: a square wave has one loudness, the speaker's whole
   swing (no volume control as such).  With `SND_PW` (an option),
   **pulse-width tones**: the on time a share of the period, set and
@@ -144,6 +147,10 @@ emulator, the text says so.
 * SD card through the MCX32-SD BIOS: load overlays (`LOADM` of a DECB
   binary while the game runs) and read and write data files (high
   scores, level data).
+* **The overlay module** (`overlay.asm`): overlays assembled with the
+  game (sharing its labels), kept in one file of fixed records, read on
+  demand into one RAM area, or to any place and length (data lent and
+  put back).
 * Debug port writes (`DBGA` / `DBGB`, emulator only, dropped from
   release builds) and an on-screen CPU meter (`METER`).
 * Build-time checks for direct-page, BSS, low and main segment overflow.
@@ -355,6 +362,7 @@ Set with `#define` **before** `#include "layout.inc"` (or with
 | `SPR_ART_ONLY` | undefined | defined: `sprite.asm` leaves out `spr_mono` and `spr_mono_d` (an artifact game never calls them; 18 bytes) |
 | `TXT_NO_STR2` | undefined | defined: `text.asm` leaves out `txt_str2` (`txt_char2` stays; 22 bytes) |
 | `TXT_NO_TALL` | undefined | defined: `text.asm` leaves out both tall routines, `txt_char2` and `txt_str2` (52 bytes) |
+| `SND_MIX` | 0 | 1: noise with a tone in it (`SND_MIXT` on a noise segment: see [Effect format](#effect-format)); 0 leaves it out |
 | `SND_CLOCK` | 0 | n: `snd_frame` steps the effect by the clock, once every n frames (`frame_count`), as many steps as are due: a slow update (a full scroll) no longer stretches an effect's segments, slides and decays.  Set n to the game's frames an update (2 at 30 a second) and call `snd_frame` once an update; effects stay written in updates.  0: one step a call, as always (about 40 bytes of code more, 1 of direct page) |
 
 ## Graphics modes (gfx.asm)
@@ -476,6 +484,23 @@ Exactly how `snd_frame` runs a segment:
    number).  This test runs even when SWEEP is 0.
 3. On the frame after that, the next segment is loaded (or, at the 0
    byte, the sound stops and the priority drops to 0).
+
+**Noise with a tone in it (`SND_MIX`).**  Assembled with `SND_MIX` 1, a
+noise segment can carry a tone: two voices on the one speaker.
+
+```
+                fcb     FRAMES, SND_NOISE|SND_MIXT
+                fdb     HALF, SWEEP
+                fcb     K, 0                    ; K: the tone's half-period in speaker events (1-255)
+```
+
+The tone's frequency is 447,443 / (HALF x K) Hz.  The speaker events
+take turns, one the tone's level and the next a random bit, each held
+HALF cycles, so each voice is heard at about half its strength: a buzz
+with a pitch in it.  (Not the two XORed: a random bit XOR anything is
+still just noise.)  SWEEP slides both, the tone keeping its place in
+the noise.  It costs what noise at the same HALF costs.  Such a segment
+is 8 bytes, not 6.
 
 So **a segment sounds for FRAMES + 1 frames**, with FRAMES sweep steps,
 and its final half-period is HALF + FRAMES x SWEEP (clamped as above).
@@ -1458,6 +1483,10 @@ OVL_SIZE` but assembled to run at `OVL_BASE` (ASL's `phase`);
 `OVL_END` fails the build if it's bigger than `OVL_SIZE`.  Its entry is
 at `OVL_BASE` (or put a table of jumps there).
 
+**An overlay somewhere else.**  `OVL_BEGIN_AT N, BASE` assembles
+overlay N to run at BASE instead of `OVL_BASE`, for `ovl_load_to` below.
+`OVL_END` checks each overlay's size from the place it runs.
+
 `p2decb IN.p OUT.bin EXEC -o FILE LO-HI [LIMITS]` writes the bytes from
 `LO` to `HI` (the overlays: e.g. `C000-FFFF`) to `FILE` instead of the
 `.BIN`; copy it to the card with the program.
@@ -1466,6 +1495,12 @@ at `OVL_BASE` (or put a table of jumps there).
   set if it can't be read (B = the BIOS's error).  The file is opened,
   sought, read and closed each time (the last record may be short: its
   "end of file" error is fine).
+* `ovl_load_to`: A = an overlay, X = where, `ovl_len` = its length in
+  bytes (set it first): read there, always.  For an overlay assembled
+  with `OVL_BEGIN_AT` for that place, or for data: a table lent to an
+  overlay and put back as it was.  Carry as `ovl_load`.  The next
+  `ovl_load` reads its overlay again (the area's contents are no longer
+  known for sure).
 * `ovl_drop`: the area is about to be used for something else: the next
   `ovl_load` reads again.
 * Rules: an overlay may call anything resident; resident code calls
@@ -1504,7 +1539,7 @@ is then drawn whole.
 | Tool | Command line | Does | Used by the Makefile |
 |---|---|---|---|
 | `spritec` (C) | `spritec [-e] IN.spr > OUT.inc` | compile sprites (see above); `-e`: constants only | yes: `build/%_spr.inc`, `build/%_equ.inc` |
-| `p2decb` (C) | `p2decb IN.p OUT.bin EXEC [LO-HI ...]` | ASL object file to a DECB `.BIN`, one segment per contiguous block (at most `$FF00` bytes each); EXEC and the ranges in hex; fails if any byte is outside every range; prints the segments | yes: every `build/NAME.bin` |
+| `p2decb` (C) | `p2decb IN.p OUT.bin EXEC [-o FILE LO-HI] [LO-HI ...]` | ASL object file to a DECB `.BIN`, one segment per contiguous block (at most `$FF00` bytes each); EXEC and the ranges in hex; fails if any byte is outside every range; prints the segments.  `-o FILE LO-HI`: those bytes to FILE instead, raw, at their offset from LO (the overlay file: see [The overlay module](#the-overlay-module-overlayasm)) | yes: every `build/NAME.bin` |
 | `mkc10` (C) | `mkc10 IN.raw OUT.c10\|OUT.bin NAME LOAD EXEC` | wrap a raw binary as an MC-10 cassette image (`.C10`, for `CLOADM`; NAME up to 8 characters) or, if OUT ends in `.bin`, a single-load DECB binary | yes: `build/%.c10`, `build/%20k.c10` |
 | `ppm2png` (C) | `ppm2png IN.ppm OUT.png` | binary PPM (P6) to an uncompressed PNG, no libraries | no: build it with `cc` (for `make shot-NAME` pictures) |
 | `mkfont.py` | `python3 tools/mkfont.py` | regenerate `engine/font.asm` from the glyph art in the script | no |
@@ -1512,7 +1547,7 @@ is then drawn whole.
 | `nameless.py` | `python3 tools/nameless.py FILE.asm > NEW.asm` | replace ASL's nameless labels (`+`, `-`) with named ones (`label_f1`, `label_b1`), assembling to the same code | no |
 | `pathsim.py` | `python3 tools/pathsim.py SCRIPT.py` | simulate flight paths with flight.asm's integer maths; SCRIPT.py is run with `run()` available | no |
 | `sdopt` (C) | `sdopt < JOB` | choose the bits of a loop or a fade for sine music (a trellis search and a polish, the error weighed as heard); run by `sdmusic.py` | yes: `build/sdopt` |
-| `sdmusic.py` | `python3 tools/sdmusic.py SDOPT TUNE.tun LABEL [--report] > OUT.inc` | a tune file to data for `sdmusic.asm` (see [Sine music](#sine-music-sdmusicasm)); `--report`: each note's loop, size and tuning | yes: `build/%_tun.inc` from `tunes/%.tun` |
+| `sdmusic.py` | `python3 tools/sdmusic.py SDOPT TUNE.tun LABEL [--report] [--split=BYTES] > OUT.inc` | a tune file to data for `sdmusic.asm` (see [Sine music](#sine-music-sdmusicasm)); `--report`: each note's loop, size and tuning; `--split`: the records in two places (the first BYTES filled best) | yes: `build/%_tun.inc` from `tunes/%.tun` |
 | `rg6view.py` | `rg6view.py SCREEN.bin OUT.png [--lut TABLE.json] [--glow G] [--both]` | an RG6 screen (6,144 bytes) as a display would show its artifact colors: crisp (pair colors: like VMC10, and digital adapters such as CoCoVGA and HDMI), or soft (each dot's color from its phase and two dots each side, from a table measured off a picture of `bench/testcard.asm` on a display or a CRT-simulating emulator, plus an approximate glow); `--both` side by side: for judging art in both | no |
 | `sprview.py` | `sprview.py NAME.spr build/view_spr.inc > build/view_list.inc`; `sprview.py --defs NAME.spr` | lay out every sprite of a file for `bench/view.asm`; `--defs` prints the cpp flags for the file's mode | yes: `make run-view` |
 
